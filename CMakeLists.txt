@@ -16,6 +16,7 @@ option(GRMS_BUILD_TESTS "Build the unit and integration tests" OFF)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(dependencies)
 include(warnings)
+include(build_solvers)
 
 # L1 to L4 (kit, modules, instruments, scene) without JUCE: headers included from the repository root
 # ("kit/...", "models/...", "constants/..."), on top of the GRM engine

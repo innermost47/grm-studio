@@ -12,3 +12,13 @@ grms_add_test(test_wav wav_files)
 grms_add_test(test_offline_renderer offline_renderer)
 grms_add_test(test_level_meter level_meter)
 grms_add_test(test_spectrum_probe spectrum_probe)
+grms_add_test(test_constants_materials constants_materials)
+
+# GRM Hand Pan v0.2.3: every module the studio took from it, compared bit for bit
+include(handpan_reference)
+grms_add_test(test_reference_constants reference_constants WITH grmh_reference)
+grms_add_test(test_reference_biquad reference_biquad WITH grmh_reference)
+grms_add_test(test_reference_radiation reference_radiation WITH grmh_reference)
+grms_add_test(test_reference_helmholtz reference_helmholtz WITH grmh_reference)
+grms_add_test(test_reference_couplings reference_couplings WITH grmh_reference)
+grms_add_test(test_reference_modal_bank reference_modal_bank WITH grmh_reference)

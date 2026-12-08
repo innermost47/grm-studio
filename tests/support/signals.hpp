@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <random>
 #include <vector>
 
 namespace grms::test
@@ -30,6 +31,18 @@ inline std::vector<float> tones(const std::vector<Tone>& parts, double sample_ra
             sample += part.amplitude * std::sin(2.0 * std::numbers::pi * part.frequency * t);
         out[n] = static_cast<float>(sample);
     }
+    return out;
+}
+
+// `count` samples of uniform noise in [-1, 1], the same for a given seed within one program: what drives a filter
+// through every state when two implementations of it are compared
+inline std::vector<double> noise(std::size_t count, unsigned seed)
+{
+    std::mt19937 generator(seed);
+    std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+    std::vector<double> out(count);
+    for (double& sample : out)
+        sample = uniform(generator);
     return out;
 }
 } // namespace grms::test

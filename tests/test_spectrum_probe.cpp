@@ -27,7 +27,8 @@ int main()
     report.expect(std::fabs(a.frequency - 440.0) <= 0.25 / WINDOW, "the strongest tone, within a quarter resolution");
     const SpectralPeak b = probe.strongest(600.0, 700.0, START, WINDOW);
     report.expect(std::fabs(b.frequency - 661.3) <= 0.25 / WINDOW, "a weaker tone in its own band");
-    report.expect_near(b.level - a.level, 20.0 * std::log10(0.1 / 0.5), 0.05, "the ratio of two tones, in dB");
+    // within 1 % (0.14 dB): the search grid, a quarter of the resolution, does not fall exactly on 661.3 Hz
+    report.expect_near(b.level - a.level, 20.0 * std::log10(0.1 / 0.5), 0.01, "the ratio of two tones, in dB");
 
     const double floor = probe.floor(1000.0, 2000.0, START, WINDOW);
     report.expect(floor < a.level - 60.0, "the floor of a band without tones lies far below them");

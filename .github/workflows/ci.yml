@@ -1,0 +1,43 @@
+# Every push to dev or main, and every pull request, builds the studio and runs its tests on Windows, Linux and
+# macOS, so that nothing specific to one system creeps in.
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false # every system reports its own error
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            configure: -A x64
+          - platform: linux
+            os: ubuntu-latest
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
+          - platform: macos
+            os: macos-latest
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: macOS tools
+        if: matrix.platform == 'macos'
+        run: brew install ninja
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure }} -DGRMS_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure

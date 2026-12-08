@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Anthony Charretier
+cmake_minimum_required(VERSION 3.25)
+project(GRMStudio VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(GRMS_BUILD_TESTS "Build the unit and integration tests" OFF)
+
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(dependencies)
+include(warnings)
+
+# L1 to L4 (kit, modules, instruments, scene) without JUCE: headers included from the repository root
+# ("kit/...", "models/...", "constants/..."), on top of the GRM engine
+add_library(grms_kit INTERFACE)
+target_include_directories(grms_kit INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(grms_kit INTERFACE cppgrm)
+
+if(GRMS_BUILD_TESTS)
+    include(testing)
+    add_subdirectory(tests)
+endif()

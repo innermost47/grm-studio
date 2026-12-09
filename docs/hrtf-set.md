@@ -30,8 +30,9 @@ Every value above was read from the files with an HDF5 reader (`h5py`): the glob
 
 ## The choice: SADIE II
 
-**SADIE II is shipped. The default head is D1, the Neumann KU100. D2, the KEMAR, ships beside it.** Which of the two
-sounds best is for Anthony to judge by ear once the scene renders (ticket 09).
+**SADIE II is shipped. The default head is D2, the KEMAR. D1, the Neumann KU100, ships beside it.** Anthony chose
+by ear on 09/12/2026, from the hand pan rendered in the 8 m studio through each head (ticket 09,
+`tools/render_scene.cpp`): the KEMAR gives more depth.
 
 Why SADIE II:
 

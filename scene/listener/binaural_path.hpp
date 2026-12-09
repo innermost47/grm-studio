@@ -35,6 +35,14 @@ public:
         delay_.set(path.delay);
     }
 
+    // the path fades out to silence over scene::PATH_FADE_SECONDS (a reflection a new design no longer has); its delay
+    // stays
+    void fade_out()
+    {
+        left_.fade_out(fade_);
+        right_.fade_out(fade_);
+    }
+
     // the source's `count` samples, heard: added into each ear
     void render(const float* source, float* left, float* right, int count)
     {

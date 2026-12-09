@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// A source in the 8 m test studio, heard through the KU100 of SADIE II (scene/scene_designer.hpp,
+// scene/room_scene.hpp): an impulse. Until the first reflection arrives, the scene is the direct sound alone, sample
+// for sample; the first reflection then joins it; every path arrives within the direct sound plus the mixing time;
+// after the last path has ended, the late reverberation is still heard in each ear; every sample is finite; two
+// renders are the same, bit for bit.
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "constants/audio.hpp"
+#include "models/air_conditions.hpp"
+#include "models/hrir_set.hpp"
+#include "models/listener_head.hpp"
+#include "models/pose.hpp"
+#include "models/source_design.hpp"
+#include "scene/listener/binaural_path.hpp"
+#include "scene/listener/head_files.hpp"
+#include "scene/listener/sofa_reader.hpp"
+#include "scene/room_scene.hpp"
+#include "scene/scene_designer.hpp"
+#include "scene/sources/omnidirectional.hpp"
+#include "support/test_report.hpp"
+#include "support/test_rooms.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr double RATE = 48000.0;
+constexpr double TAIL_SECONDS = 0.2; // rendered past the last path's end
+
+struct Heard
+{
+    std::vector<float> left, right;
+};
+
+Heard heard_through_scene(const SceneDesigner& designer, const SourceDesign& source, const AirConditions& air,
+                          std::size_t length)
+{
+    RoomScene scene;
+    scene.prepare(RATE, air, 1, source.paths.size(), designer.max_delay(), audio::OFFLINE_BLOCK_FRAMES);
+    scene.set(designer.room());
+    scene.set(0, source);
+    std::vector<float> impulse(length, 0.0f);
+    impulse[0] = 1.0f;
+    const float* sources[] = {impulse.data()};
+    Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
+    scene.render(sources, heard.left.data(), heard.right.data(), static_cast<int>(length));
+    return heard;
+}
+
+Heard heard_through_direct(const SceneDesigner& designer, const SourceDesign& source, std::size_t length)
+{
+    BinauralPath path;
+    path.prepare(RATE, designer.max_delay());
+    path.set(source.paths.front());
+    std::vector<float> impulse(length, 0.0f);
+    impulse[0] = 1.0f;
+    Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
+    path.render(impulse.data(), heard.left.data(), heard.right.data(), static_cast<int>(length));
+    return heard;
+}
+
+double energy(const std::vector<float>& x, std::size_t from, std::size_t to)
+{
+    double sum = 0.0;
+    for (std::size_t n = from; n < to; ++n)
+        sum += static_cast<double>(x[n]) * x[n];
+    return sum;
+}
+} // namespace
+
+int main()
+{
+    test::TestReport report("room_scene");
+    const AirConditions air;
+    const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::ku100, RATE));
+    const SceneDesigner designer(head, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio), air, RATE);
+    const Omnidirectional omni;
+    const Pose source{{3.0, 3.0, 0.8}};
+    const Pose listener{{4.5, 3.0, 1.2}, 180.0};
+    const SourceDesign design = designer.source(source, omni, listener);
+
+    double last_arrival = 0.0;
+    for (const PathResponse& path : design.paths)
+        last_arrival = std::max(last_arrival, path.delay);
+    const double direct = design.paths.front().delay;
+    report.expect(design.paths.size() > 1 && last_arrival <= direct + designer.mixing_time() * RATE + 1e-9,
+                  std::to_string(design.paths.size()) + " paths, all arriving within the direct sound plus the "
+                                                         "mixing time");
+
+    const std::size_t taps = design.paths.front().left.size();
+    const auto last_end = static_cast<std::size_t>(std::ceil(last_arrival)) + taps;
+    const std::size_t length = last_end + static_cast<std::size_t>(TAIL_SECONDS * RATE);
+    const Heard scene = heard_through_scene(designer, design, air, length);
+    const Heard alone = heard_through_direct(designer, design, length);
+
+    // the first reflection's earliest sample: the interpolation reads one sample newer than its delay
+    const double first_reflection = design.paths[1].delay;
+    const auto before = static_cast<std::size_t>(std::floor(first_reflection)) - 1;
+    const auto until = [&](const std::vector<float>& x) { return x.begin() + static_cast<std::ptrdiff_t>(before); };
+    const bool direct_alone = std::equal(scene.left.begin(), until(scene.left), alone.left.begin()) &&
+                              std::equal(scene.right.begin(), until(scene.right), alone.right.begin());
+    report.expect(direct_alone, "until the first reflection, the scene is the direct sound alone, sample for sample");
+
+    std::vector<float> added(length);
+    for (std::size_t n = 0; n < length; ++n)
+        added[n] = scene.left[n] - alone.left[n];
+    report.expect(energy(added, before, before + taps) > 0.0, "the first reflection then joins the direct sound");
+
+    const double late_left = energy(scene.left, last_end, length), late_right = energy(scene.right, last_end, length);
+    report.expect(late_left > 0.0 && late_right > 0.0, "after the last path has ended, the reverberation is heard");
+
+    const bool finite = std::ranges::all_of(scene.left, [](float x) { return std::isfinite(x); }) &&
+                        std::ranges::all_of(scene.right, [](float x) { return std::isfinite(x); });
+    report.expect(finite, "every sample is finite");
+
+    const Heard again = heard_through_scene(designer, design, air, length);
+    report.expect(again.left == scene.left && again.right == scene.right, "two renders are the same, bit for bit");
+    return report.finish();
+}

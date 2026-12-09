@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The convolver plays its response without latency, and a new response crossfades in: linearly, over the samples
-// asked, after which only the new one is heard.
+// asked, after which only the new one is heard. Faded out, it falls to silence the same way.
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -62,6 +62,18 @@ int main()
     for (int n = 0; n < 3 * FADE; ++n)
         previous = busy.process(1.0f);
     report.expect(std::fabs(previous - 0.8f) < 1e-6f, "the newest response is the one heard in the end");
+
+    // faded out: linearly down to silence, then nothing
+    FirConvolver<8> fading;
+    fading.set(a, FADE);
+    for (int n = 0; n < 4; ++n)
+        fading.process(1.0f);
+    fading.fade_out(FADE);
+    bool down = true;
+    for (int n = 0; n < FADE; ++n)
+        down = down && std::fabs(fading.process(1.0f) - static_cast<float>(FADE - n) / FADE * sum_a) < 1e-6f;
+    report.expect(down, "faded out, the response falls linearly");
+    report.expect(fading.process(1.0f) == 0.0f, "after the fade out, silence");
 
     FirConvolver<8> empty;
     report.expect(empty.process(1.0f) == 0.0f, "with no response, silence");

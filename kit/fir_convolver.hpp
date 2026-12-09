@@ -35,10 +35,16 @@ public:
             return;
         }
         load(next_, response, taps);
-        next_fade_ = std::max(1, fade);
-        waiting_ = true;
-        if (fade_ == 0)
-            start_fade();
+        wait(fade);
+    }
+
+    // fades the response playing out to silence over `fade` samples, as set() would to a response of zeros
+    void fade_out(int fade)
+    {
+        if (taps_ == 0)
+            return;
+        kernels_[next_].fill(0.0f);
+        wait(fade);
     }
 
     void reset()
@@ -66,6 +72,15 @@ public:
     }
 
 private:
+    // the response loaded in `next_` waits to fade in over `fade` samples; at once when no fade is under way
+    void wait(int fade)
+    {
+        next_fade_ = std::max(1, fade);
+        waiting_ = true;
+        if (fade_ == 0)
+            start_fade();
+    }
+
     // the waiting response starts playing; the one playing fades out
     void start_fade()
     {

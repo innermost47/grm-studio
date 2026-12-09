@@ -24,6 +24,14 @@ add_library(grms_kit INTERFACE)
 target_include_directories(grms_kit INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(grms_kit INTERFACE cppgrm)
 
+# L3, the instruments: each one the kit and the calibrations its build solves
+add_library(grms_handpan INTERFACE)
+target_link_libraries(grms_handpan INTERFACE grms_kit)
+grms_add_build_solver(solve_handpan_calibration
+    SOURCE   tools/solve_handpan_calibration.cpp
+    HEADER   solved_handpan_calibration.hpp
+    CONSUMER grms_handpan)
+
 if(GRMS_BUILD_TESTS)
     include(testing)
     add_subdirectory(tests)

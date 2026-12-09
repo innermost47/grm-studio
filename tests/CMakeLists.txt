@@ -13,6 +13,7 @@ grms_add_test(test_offline_renderer offline_renderer)
 grms_add_test(test_level_meter level_meter)
 grms_add_test(test_spectrum_probe spectrum_probe)
 grms_add_test(test_constants_materials constants_materials)
+grms_add_test(test_constants_handpan constants_handpan)
 
 # GRM Hand Pan v0.2.3: every module the studio took from it, compared bit for bit
 include(handpan_reference)
@@ -26,3 +27,7 @@ grms_add_test(test_reference_finger_strike reference_finger_strike WITH grmh_ref
 grms_add_test(test_reference_finger_contacts reference_finger_contacts WITH grmh_reference)
 grms_add_test(test_reference_resting_finger reference_resting_finger WITH grmh_reference)
 grms_add_test(test_reference_finger_kicks reference_finger_kicks WITH grmh_reference)
+grms_add_test(test_reference_handpan reference_handpan WITH grms_handpan grmh_reference)
+grms_add_test(test_reference_handpan_networks reference_handpan_networks WITH grms_handpan grmh_reference)
+grms_add_test(test_reference_handpan_calibration reference_handpan_calibration WITH grms_handpan grmh_reference)
+grms_add_test(test_handpan_solver handpan_solver WITH grms_handpan grmh_reference)

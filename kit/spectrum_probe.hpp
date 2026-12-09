@@ -33,12 +33,13 @@ public:
         if (count < 2)
             throw std::invalid_argument("a spectral window needs two samples at least");
         const double w = 2.0 * std::numbers::pi * frequency / rate_;
-        const double hann = 2.0 * std::numbers::pi / static_cast<double>(count - 1);
+        const double span = static_cast<double>(count - 1);
         double re = 0.0, im = 0.0;
         for (std::size_t n = 0; n < count && first + n < samples_.size(); ++n)
         {
             const double t = static_cast<double>(n);
-            const double sample = (0.5 - 0.5 * std::cos(hann * t)) * samples_[first + n];
+            // the Hann window: 2 pi n multiplied out before the division, as the instruments measured with it did
+            const double sample = (0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * t / span)) * samples_[first + n];
             re += sample * std::cos(w * t);
             im -= sample * std::sin(w * t);
         }

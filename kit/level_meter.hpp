@@ -45,15 +45,16 @@ public:
         return std::sqrt(sum / static_cast<double>(samples.size()));
     }
 
-    // when the sound first reaches a share of its peak, in seconds; nothing for silence
+    // when the sound first rises above a share of its peak, in seconds; nothing for silence. The threshold is a float,
+    // as the samples are (the instruments' calibrations were measured so)
     static std::optional<double> onset(std::span<const float> samples, double sample_rate,
                                        double fraction = audio::ONSET_FRACTION)
     {
-        const double threshold = fraction * peak(samples);
-        if (!(threshold > 0.0))
+        const float threshold = static_cast<float>(fraction) * peak(samples);
+        if (!(threshold > 0.0f))
             return std::nullopt;
         const auto first = std::find_if(samples.begin(), samples.end(),
-                                        [threshold](float s) { return std::fabs(s) >= threshold; });
+                                        [threshold](float s) { return std::fabs(s) > threshold; });
         return static_cast<double>(first - samples.begin()) / sample_rate;
     }
 

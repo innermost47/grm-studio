@@ -16,9 +16,10 @@ already exist, in milestones chosen so that nothing is done twice ([architecture
 
 1. **The kit** (done): a lock-free mailbox, the solver worker, measured values and network helpers, calibrations
    solved at build time, offline rendering, WAV files, level and spectrum probes.
-2. **A first room you can sit in** (under way): the hand pan as the first native instrument, cut into modules that
-   other instruments reuse (a modal bank, a Helmholtz resonator, multipole radiation, couplings between bodies, a
-   finger exciter), then the room and the binaural listener.
+2. **A first room you can sit in** (under way): the hand pan is the first native instrument (done, the same as GRM
+   Hand Pan v0.2.3 to the last bit), cut into modules that other instruments reuse (a modal bank, a Helmholtz
+   resonator, multipole radiation, couplings between bodies, a finger exciter); next, the room and the binaural
+   listener.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session**: clip launcher beside the arrangement, mixer, effects solved by the GRM.
@@ -85,7 +86,8 @@ constants: nothing to wait for when it starts.
 Every module has its test, against measurements or against the instrument it comes from. The modules taken from GRM
 Hand Pan are checked **bit for bit**: the tests fetch GRM Hand Pan v0.2.3, build it with the studio's own engine,
 solve its calibrations with its own tool, and compare each module with its original over every scale, sample rate,
-velocity and place of a strike.
+velocity and place of a strike. The whole instrument is null-tested: every sample it renders, in one channel and in
+two, is the original's.
 
 ## Layout
 
@@ -94,6 +96,8 @@ constants/     sourced data by theme (air, materials, finger, acoustics...)
 models/        the structs
 kit/           L1: mailbox, solver worker, network helpers, build-time solving, renderer, WAV, probes, filters
 modules/       L2: exciters/, resonators/, couplings/, radiation/
+instruments/   L3: handpan/
+tools/         the solvers the build runs
 cmake/         dependencies, warnings, tests, build-time solvers, the hand pan reference
 tests/         one test per module and per network
 docs/          the architecture and the conventions

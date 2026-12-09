@@ -252,7 +252,8 @@ launcher and external plugins sit on a session that already plays several native
   qualifies, binaural is not dropped: a head modelled physically (a sphere and the ears' reflections, solved by the
   GRM like any other body) needs no licence. First candidates, licences to be
   confirmed from the files themselves: HUTUBS (TU Berlin, CC BY 4.0 per its documentation), SONICOM (Imperial College),
-  SADIE II (University of York). A ticket of milestone 2 compares them.
+  SADIE II (University of York). A ticket of milestone 2 compares them: SADIE II is chosen
+  ([the HRTF set](hrtf-set.md)).
 - **Systems**: Windows first (where the studio is developed and tested), macOS and Linux built by the CI from the
   first commit, as the plugins are, so that nothing Windows-only creeps in; installers per system at milestone 7.
 - **GRML**: not now, so that it does not take time from the essentials. Later, a **live-coding module**: a module

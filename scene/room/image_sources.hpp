@@ -61,6 +61,33 @@ public:
         return images;
     }
 
+    // the most images any source and listener in `room` can have within `max_distance` of the listener: every copy of
+    // the room holds one image, and along an axis of length L the image in copy k (|k| >= 1) stands at least
+    // (|k| - 1) L from a listener inside the room, wherever both are; the copies whose nearest possible image comes
+    // within reach are counted
+    static std::size_t bound(const ShoeboxRoom& room, double max_distance)
+    {
+        const std::array<double, rooms::AXES> size{room.size.x, room.size.y, room.size.z};
+        std::array<std::vector<double>, rooms::AXES> nearest; // the squared distances along each axis, copy by copy
+        for (std::size_t a = 0; a < rooms::AXES; ++a)
+        {
+            const auto reach = static_cast<long>(std::floor(max_distance / size[a])) + 1;
+            for (long k = -reach; k <= reach; ++k)
+            {
+                const double d = static_cast<double>(std::max(0L, (k < 0 ? -k : k) - 1)) * size[a];
+                nearest[a].push_back(d * d);
+            }
+        }
+        const double reach = max_distance * max_distance;
+        std::size_t count = 0;
+        for (const double x : nearest[0])
+            for (const double y : nearest[1])
+                for (const double z : nearest[2])
+                    if (x + y + z <= reach)
+                        ++count;
+        return count;
+    }
+
 private:
     // one axis of an image: the copy it stands in, where, and the faces at 0 (low) and at L (high) its sound meets
     struct Unfolded

@@ -26,6 +26,10 @@ inline constexpr std::size_t PATH_MAX_TAPS = std::ranges::max(hrtf::SADIE2_LENGT
 // a new path (a source or the listener moved) glides in over this time: its response crossfades, its delay slides
 inline constexpr double PATH_FADE_SECONDS = 0.02; // s
 
+// a scene in motion rendered offline (scene/moving_scene_render.hpp) is designed again this often: as the solver
+// worker would, every audio block of a few milliseconds at most
+inline constexpr double OFFLINE_REDESIGN_SECONDS = 0.01; // s
+
 // the transform that weights a head's response by the path is this many times longer than the response
 inline constexpr std::size_t PATH_TRANSFORM_FACTOR = 4;
 

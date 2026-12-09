@@ -5,7 +5,7 @@
 // (every sequence up to the third reflection, built here independently), each met face counted; the direct sound comes
 // first, the others nearest first; far away, their number grows as the sphere's volume over the room's. Each image
 // names its copy of the room (Allen & Berkley: k L + s along an axis when k is even, k L + L - s when odd), one image
-// per copy.
+// per copy. No source and listener have more images within a distance than the room's bound.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -156,6 +156,25 @@ int main()
     }
     report.expect(placed && copies.size() == images.size() && images.front().copy == ImageCopy{},
                   "each image stands in its copy of the room, one image per copy, the direct sound in the room itself");
+
+    // the bound: never fewer than the images of any source and listener in the room, here placed on a grid (corners
+    // included)
+    bool bounded = true;
+    std::size_t most = 0;
+    constexpr double REACH = 25.0;
+    const std::size_t bound = ImageSources::bound(room, REACH);
+    for (int i = 0; i <= 2; ++i)
+        for (int j = 0; j <= 2; ++j)
+            for (int k = 0; k <= 2; ++k)
+            {
+                const Vector3 at{i * room.size.x / 2.0, j * room.size.y / 2.0, k * room.size.z / 2.0};
+                const Vector3 far{room.size.x - at.x, room.size.y - at.y, room.size.z - at.z};
+                const std::size_t count = ImageSources::within(room, at, far, REACH).size();
+                most = std::max(most, count);
+                bounded = bounded && count <= bound;
+            }
+    report.expect(bounded, "within 25 m, no placement has more images than the bound (" + std::to_string(most) +
+                               " at most, bound " + std::to_string(bound) + ")");
 
     // far away, as many images as rooms fit in the sphere: 4 pi R^3 / (3 V)
     const double radius = 60.0;

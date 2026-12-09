@@ -65,12 +65,21 @@ public:
     const RoomDesign& room() const { return design_; }
 
     double mixing_time() const { return mixing_time_; } // s, from the direct sound
+    const AirConditions& air() const { return air_; }
+    double sample_rate() const { return sample_rate_; }
 
     // the longest delay a path or a send of this room can have, whatever the source's and the listener's places in
     // it: its diagonal travelled, then the mixing time (s)
     double max_delay() const
     {
         return distance({}, room_.size) / acoustics_.sound_speed() + mixing_time_;
+    }
+
+    // the most paths a source of this room can have, whatever its and the listener's places in it: every image up to
+    // the mixing time, the direct sound as long as the room's diagonal (scene/room/image_sources.hpp)
+    std::size_t max_paths() const
+    {
+        return ImageSources::bound(room_, distance({}, room_.size) + acoustics_.sound_speed() * mixing_time_);
     }
 
     // the power a source radiating as `directivity` does sends into the tail, wherever it stands (dB; long: once per

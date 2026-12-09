@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// One way from a source to the listener's ears, played on the audio thread: the sound travels (a delay line), then
-// each ear hears it through its response (a convolution). A new design (the source or the listener moved) glides in:
-// the delay slides to its new value, which plays the Doppler shift, and the responses crossfade, both over
-// scene::PATH_FADE_SECONDS. prepare() allocates; set() and render() allocate nothing.
+// One way from a source to the listener's ears, played on the audio thread: the sound travels (a delay that glides,
+// kit/gliding_delay.hpp), then each ear hears it through its response (a convolution). A new design (the source or the
+// listener moved) glides in: the delay slides to its new value, which plays the Doppler shift, and the responses
+// crossfade, both over scene::PATH_FADE_SECONDS. prepare() allocates; set() and render() allocate nothing.
 #pragma once
 
 #include <cmath>
 #include <cstddef>
 
 #include "constants/scene.hpp"
-#include "kit/delay_line.hpp"
 #include "kit/fir_convolver.hpp"
+#include "kit/gliding_delay.hpp"
 #include "models/path_response.hpp"
 
 namespace grms
@@ -23,9 +23,8 @@ public:
     // a path at `sample_rate` whose delay never exceeds `max_delay` seconds
     void prepare(double sample_rate, double max_delay)
     {
-        line_.prepare(static_cast<std::size_t>(std::ceil(max_delay * sample_rate)) + 1);
         fade_ = static_cast<int>(std::lround(scene::PATH_FADE_SECONDS * sample_rate));
-        started_ = false;
+        delay_.prepare(static_cast<std::size_t>(std::ceil(max_delay * sample_rate)) + 1, fade_);
     }
 
     // plays `path` from now on, gliding from the one playing
@@ -33,15 +32,7 @@ public:
     {
         left_.set(path.left, fade_);
         right_.set(path.right, fade_);
-        if (!started_)
-        {
-            delay_ = path.delay;
-            glide_ = 0;
-            started_ = true;
-            return;
-        }
-        glide_ = fade_;
-        step_ = (path.delay - delay_) / static_cast<double>(fade_);
+        delay_.set(path.delay);
     }
 
     // the source's `count` samples, heard: added into each ear
@@ -49,13 +40,7 @@ public:
     {
         for (int n = 0; n < count; ++n)
         {
-            line_.write(source[n]);
-            if (glide_ > 0)
-            {
-                delay_ += step_;
-                --glide_;
-            }
-            const auto arrived = static_cast<float>(line_.read(delay_));
+            const float arrived = delay_.process(source[n]);
             left[n] += left_.process(arrived);
             right[n] += right_.process(arrived);
         }
@@ -63,16 +48,14 @@ public:
 
     void silence()
     {
-        line_.clear();
+        delay_.clear();
         left_.reset();
         right_.reset();
     }
 
 private:
-    DelayLine line_;
+    GlidingDelay delay_;
     FirConvolver<scene::PATH_MAX_TAPS> left_, right_;
-    double delay_ = 0.0, step_ = 0.0;
-    int fade_ = 1, glide_ = 0;
-    bool started_ = false;
+    int fade_ = 1;
 };
 } // namespace grms

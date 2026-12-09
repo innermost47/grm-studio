@@ -28,4 +28,8 @@ inline constexpr double PATH_FADE_SECONDS = 0.02; // s
 
 // the transform that weights a head's response by the path is this many times longer than the response
 inline constexpr std::size_t PATH_TRANSFORM_FACTOR = 4;
+
+// averages over every direction (a diffuse field at the ears, a source's radiated power) take this many points of
+// the sphere (scene/geometry/sphere_sampling.hpp): about four per direction of the densest head shipped (SADIE II)
+inline constexpr std::size_t SPHERE_SAMPLES = 32768;
 } // namespace grms::scene

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The room surfaces absorb what [V08] publishes, at the band centres; between them, the log-frequency interpolation;
+// The room surfaces absorb what [V08] publishes, at the band centres; between them, a smooth curve that stays within
+// its neighbours;
 // beyond the measured bands, the nearest measured value; furnishing absorbs in place of the floor over its share. The
 // perceptual mixing time is [LKW12] eq. (14).
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -17,6 +19,12 @@
 #include "support/test_report.hpp"
 
 using namespace grms;
+
+namespace
+{
+constexpr double SLOPE_STEP = 1e-4;        // octaves either side of a centre
+constexpr double SLOPE_TOLERANCE = 1e-6;   // the difference of two slopes over that step: second order, ~1e-8
+} // namespace
 
 int main()
 {
@@ -39,8 +47,26 @@ int main()
     report.expect(RoomAbsorption::of(carpet, 125.0) == 0.08 && RoomAbsorption::of(carpet, 1000.0) == 0.60 &&
                       RoomAbsorption::of(carpet, 8000.0) == 0.80,
                   "carpet: 0.08 at 125 Hz, 0.60 at 1 kHz, 0.80 at 8 kHz, as published");
-    report.expect_near(RoomAbsorption::of(carpet, std::sqrt(1000.0 * 2000.0)), 0.5 * (0.60 + 0.75), 1e-12,
-                       "carpet halfway (in log frequency) between 1 and 2 kHz: the mean of the two");
+    // between the centres: within its two neighbours, no corner at a centre (the slopes either side agree)
+    bool between = true, smooth = true;
+    for (const SurfaceMaterial& material : rooms::MATERIALS)
+        for (std::size_t b = 0; b + 1 < material.measured_bands; ++b)
+        {
+            const double low = std::min(material.absorption[b], material.absorption[b + 1]);
+            const double high = std::max(material.absorption[b], material.absorption[b + 1]);
+            for (int step = 1; step < 10; ++step)
+            {
+                const double a = RoomAbsorption::of(material, rooms::TABLE_BAND_CENTRES[b] * std::exp2(step / 10.0));
+                between = between && a >= low - 1e-12 && a <= high + 1e-12;
+            }
+            const double centre = rooms::TABLE_BAND_CENTRES[b + 1];
+            const double here = RoomAbsorption::of(material, centre);
+            const double below = here - RoomAbsorption::of(material, centre * std::exp2(-SLOPE_STEP));
+            const double above = RoomAbsorption::of(material, centre * std::exp2(SLOPE_STEP)) - here;
+            smooth = smooth && std::fabs(above - below) <= SLOPE_TOLERANCE;
+        }
+    report.expect(between, "between two centres, every coefficient stays within its two published neighbours");
+    report.expect(smooth, "no corner at a centre: the slopes either side of it agree");
     report.expect(RoomAbsorption::of(carpet, 31.5) == 0.08 && RoomAbsorption::of(carpet, 16000.0) == 0.80,
                   "below 125 Hz and above 8 kHz, the nearest measured value is held");
 

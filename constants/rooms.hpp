@@ -17,8 +17,8 @@
 namespace grms::rooms
 {
 // ---- surfaces: the published tables give octave bands from 125 Hz to 8 kHz (sometimes to 4 kHz only) [V08]. Between
-// two centres a coefficient is interpolated in log frequency; below the first and above the last measured band, the
-// nearest measured value is held.
+// two centres a coefficient follows a smooth monotone curve in log frequency (scene/room/room_absorption.hpp); below
+// the first and above the last measured band, the nearest measured value is held.
 inline constexpr std::size_t TABLE_BANDS = 7;
 inline constexpr std::array<double, TABLE_BANDS> TABLE_BAND_CENTRES{125.0, 250.0, 500.0, 1000.0,
                                                                     2000.0, 4000.0, 8000.0}; // Hz

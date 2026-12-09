@@ -49,7 +49,7 @@ public:
                         const AirConditions& air) const
     {
         static const Unfiltered direct;
-        return design(ImageSource{source.position, {}, {}}, source, directivity, listener, air, direct);
+        return design(ImageSource{source.position, {}, {}, {}}, source, directivity, listener, air, direct);
     }
 
     // the sound of `source` that seems to come from `image`, with what `obstacles` leave of it: it arrives from the

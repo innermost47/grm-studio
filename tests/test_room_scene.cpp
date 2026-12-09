@@ -13,11 +13,13 @@
 #include <vector>
 
 #include "constants/audio.hpp"
+#include "kit/delay_line.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
 #include "models/source_design.hpp"
+#include "models/source_path.hpp"
 #include "scene/listener/binaural_path.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
@@ -56,13 +58,17 @@ Heard heard_through_scene(const SceneDesigner& designer, const SourceDesign& sou
 
 Heard heard_through_direct(const SceneDesigner& designer, const SourceDesign& source, std::size_t length)
 {
+    const auto count = static_cast<int>(length);
     BinauralPath path;
-    path.prepare(RATE, designer.max_delay());
-    path.set(source.paths.front());
+    path.prepare(RATE);
+    path.set(source.paths.front().response);
+    DelayLine past;
+    past.prepare(BinauralPath::history(RATE, designer.max_delay(), count));
     std::vector<float> impulse(length, 0.0f);
     impulse[0] = 1.0f;
+    past.write(impulse.data(), count);
     Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
-    path.render(impulse.data(), heard.left.data(), heard.right.data(), static_cast<int>(length));
+    path.render(past, heard.left.data(), heard.right.data(), count);
     return heard;
 }
 
@@ -87,21 +93,21 @@ int main()
     const SourceDesign design = designer.source(source, omni, listener);
 
     double last_arrival = 0.0;
-    for (const PathResponse& path : design.paths)
-        last_arrival = std::max(last_arrival, path.delay);
-    const double direct = design.paths.front().delay;
+    for (const SourcePath& path : design.paths)
+        last_arrival = std::max(last_arrival, path.response.delay);
+    const double direct = design.paths.front().response.delay;
     report.expect(design.paths.size() > 1 && last_arrival <= direct + designer.mixing_time() * RATE + 1e-9,
                   std::to_string(design.paths.size()) + " paths, all arriving within the direct sound plus the "
                                                          "mixing time");
 
-    const std::size_t taps = design.paths.front().left.size();
+    const std::size_t taps = design.paths.front().response.left.size();
     const auto last_end = static_cast<std::size_t>(std::ceil(last_arrival)) + taps;
     const std::size_t length = last_end + static_cast<std::size_t>(TAIL_SECONDS * RATE);
     const Heard scene = heard_through_scene(designer, design, air, length);
     const Heard alone = heard_through_direct(designer, design, length);
 
     // the first reflection's earliest sample: the interpolation reads one sample newer than its delay
-    const double first_reflection = design.paths[1].delay;
+    const double first_reflection = design.paths[1].response.delay;
     const auto before = static_cast<std::size_t>(std::floor(first_reflection)) - 1;
     const auto until = [&](const std::vector<float>& x) { return x.begin() + static_cast<std::ptrdiff_t>(before); };
     const bool direct_alone = std::equal(scene.left.begin(), until(scene.left), alone.left.begin()) &&

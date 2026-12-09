@@ -7,14 +7,14 @@
 
 #include <vector>
 
-#include "models/path_response.hpp"
+#include "models/source_path.hpp"
 #include "models/tail_send.hpp"
 
 namespace grms
 {
 struct SourceDesign
 {
-    std::vector<PathResponse> paths;
+    std::vector<SourcePath> paths;
     TailSend send;
 };
 } // namespace grms

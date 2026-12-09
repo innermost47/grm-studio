@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "kit/delay_line.hpp"
 #include "kit/fft.hpp"
 #include "kit/octave_band.hpp"
 #include "models/air_conditions.hpp"
@@ -74,9 +75,12 @@ struct Heard
 Heard render(const TailNetwork& network, const TailShape& shape, const TailEars& ears, const TailSend& send,
              const AirConditions& air, std::size_t length)
 {
+    const auto count = static_cast<int>(length);
     TailInput input;
-    input.prepare(RATE, (send.delay + 1.0) / RATE);
+    input.prepare(RATE);
     input.set(send);
+    DelayLine past;
+    past.prepare(static_cast<std::size_t>(std::ceil(send.delay)) + length);
     RoomTail tail;
     tail.prepare(RATE, air);
     tail.set(network);
@@ -84,9 +88,10 @@ Heard render(const TailNetwork& network, const TailShape& shape, const TailEars&
     tail.set(ears);
     std::vector<float> source(length, 0.0f), into(length, 0.0f);
     source[0] = 1.0f;
-    input.render(source.data(), into.data(), static_cast<int>(length));
+    past.write(source.data(), count);
+    input.render(past, into.data(), count);
     Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
-    tail.render(into.data(), heard.left.data(), heard.right.data(), static_cast<int>(length));
+    tail.render(into.data(), heard.left.data(), heard.right.data(), count);
     return heard;
 }
 

@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "kit/delay_line.hpp"
 #include "kit/fft.hpp"
 #include "kit/interaural_probe.hpp"
 #include "kit/level_meter.hpp"
@@ -73,18 +74,35 @@ std::vector<float> sine(double frequency, std::size_t count)
     return x;
 }
 
+// a path and the source's past it reads
+struct Played
+{
+    BinauralPath path;
+    DelayLine source;
+
+    Played()
+    {
+        path.prepare(RATE);
+        source.prepare(BinauralPath::history(RATE, MAX_DELAY, BLOCK));
+    }
+
+    // the block of `input` at `from` written into the source's past, heard
+    void play(const std::vector<float>& input, std::size_t from, Ears& out)
+    {
+        const int count = static_cast<int>(std::min<std::size_t>(BLOCK, input.size() - from));
+        source.write(input.data() + from, count);
+        path.render(source, out.left.data() + from, out.right.data() + from, count);
+    }
+};
+
 // `input` through one path, in blocks
 Ears render(const PathResponse& path, const std::vector<float>& input)
 {
-    BinauralPath binaural;
-    binaural.prepare(RATE, MAX_DELAY);
-    binaural.set(path);
+    Played played;
+    played.path.set(path);
     Ears out{std::vector<float>(input.size(), 0.0f), std::vector<float>(input.size(), 0.0f)};
     for (std::size_t n = 0; n < input.size(); n += BLOCK)
-    {
-        const int count = static_cast<int>(std::min<std::size_t>(BLOCK, input.size() - n));
-        binaural.render(input.data() + n, out.left.data() + n, out.right.data() + n, count);
-    }
+        played.play(input, n, out);
     return out;
 }
 
@@ -204,15 +222,13 @@ int main()
 
     // a source going around the head, its path designed again every block, glides without a click
     const std::vector<float> hum = sine(200.0, 48000);
-    BinauralPath moving;
-    moving.prepare(RATE, MAX_DELAY);
+    Played moving;
     Ears glided{std::vector<float>(hum.size(), 0.0f), std::vector<float>(hum.size(), 0.0f)};
     for (std::size_t n = 0; n < hum.size(); n += BLOCK)
     {
         const double azimuth = 20.0 + 60.0 * static_cast<double>(n) / static_cast<double>(hum.size());
-        moving.set(designer.design(at(azimuth, 0.0, 2.0), omni, listener, air));
-        const int count = static_cast<int>(std::min<std::size_t>(BLOCK, hum.size() - n));
-        moving.render(hum.data() + n, glided.left.data() + n, glided.right.data() + n, count);
+        moving.path.set(designer.design(at(azimuth, 0.0, 2.0), omni, listener, air));
+        moving.play(hum, n, glided);
     }
     const double still = std::max(sharpest(render(designer.design(at(20.0, 0.0, 2.0), omni, listener, air), hum).left, 2400),
                                   sharpest(render(designer.design(at(80.0, 0.0, 2.0), omni, listener, air), hum).left, 2400));

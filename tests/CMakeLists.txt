@@ -48,6 +48,8 @@ grms_add_test(test_reference_handpan_networks reference_handpan_networks WITH gr
 grms_add_test(test_reference_handpan_calibration reference_handpan_calibration WITH grms_handpan grmh_reference)
 grms_add_test(test_handpan_solver handpan_solver WITH grms_handpan grmh_reference)
 grms_add_test(test_room_scene room_scene WITH grms_scene grms_sadie2)
+grms_add_test(test_path_slots path_slots WITH grms_scene)
+grms_add_test(test_moving_scene moving_scene WITH grms_scene grms_sadie2)
 
 # a listening render, not a test (tools/render_scene.cpp): the hand pan in the test studio, renders/ at the root
 add_executable(render_scene ${PROJECT_SOURCE_DIR}/tools/render_scene.cpp)

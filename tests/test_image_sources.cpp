@@ -3,18 +3,22 @@
 //
 // The image sources of a shoebox room are those of the source mirrored across its faces, one face after another
 // (every sequence up to the third reflection, built here independently), each met face counted; the direct sound comes
-// first, the others nearest first; far away, their number grows as the sphere's volume over the room's.
+// first, the others nearest first; far away, their number grows as the sphere's volume over the room's. Each image
+// names its copy of the room (Allen & Berkley: k L + s along an axis when k is even, k L + L - s when odd), one image
+// per copy.
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <map>
 #include <numbers>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
 
 #include "constants/rooms.hpp"
+#include "models/image_copy.hpp"
 #include "models/image_source.hpp"
 #include "models/shoebox_room.hpp"
 #include "scene/room/image_sources.hpp"
@@ -65,7 +69,7 @@ ImageSource mirrored(const ImageSource& image, const ShoeboxRoom& room, std::siz
 std::map<Key, ImageSource> mirrored_up_to_order(const ShoeboxRoom& room, const Vector3& source)
 {
     std::map<Key, ImageSource> found;
-    std::vector<ImageSource> generation{ImageSource{source, {}, {}}};
+    std::vector<ImageSource> generation{ImageSource{source, {}, {}, {}}};
     found.emplace(key_of(source), generation.front());
     for (int order = 1; order <= ORDER; ++order)
     {
@@ -126,13 +130,32 @@ int main()
     bool first_order = true;
     for (std::size_t face = 0; face < rooms::FACES; ++face)
     {
-        const ImageSource behind = mirrored(ImageSource{source, {}, {}}, room, face);
+        const ImageSource behind = mirrored(ImageSource{source, {}, {}, {}}, room, face);
         const auto it = std::ranges::find_if(images, [&](const ImageSource& image) {
             return key_of(image.position) == key_of(behind.position);
         });
         first_order = first_order && it != images.end() && order_of(*it) == 1 && it->hits[face] == 1;
     }
     report.expect(first_order, "one first-order image behind each of the six faces");
+
+    // each image stands where its copy of the room puts the source, and no two share a copy
+    const std::array<double, rooms::AXES> size{room.size.x, room.size.y, room.size.z};
+    const std::array<double, rooms::AXES> from{source.x, source.y, source.z};
+    std::set<std::array<int, rooms::AXES>> copies;
+    bool placed = true;
+    for (const ImageSource& image : images)
+    {
+        const std::array<double, rooms::AXES> at{image.position.x, image.position.y, image.position.z};
+        for (std::size_t a = 0; a < rooms::AXES; ++a)
+        {
+            const int k = image.copy.index[a];
+            const double place = k * size[a] + (k % 2 != 0 ? size[a] - from[a] : from[a]);
+            placed = placed && std::fabs(at[a] - place) < ROUNDING && image.mirrored[a] == (k % 2 != 0);
+        }
+        copies.insert(image.copy.index);
+    }
+    report.expect(placed && copies.size() == images.size() && images.front().copy == ImageCopy{},
+                  "each image stands in its copy of the room, one image per copy, the direct sound in the room itself");
 
     // far away, as many images as rooms fit in the sphere: 4 pi R^3 / (3 V)
     const double radius = 60.0;

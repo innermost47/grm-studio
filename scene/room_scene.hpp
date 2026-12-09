@@ -30,7 +30,7 @@ public:
         tail_.prepare(sample_rate, air);
         sources_ = std::vector<SceneSource>(sources);
         for (SceneSource& source : sources_)
-            source.prepare(sample_rate, paths, max_delay);
+            source.prepare(sample_rate, paths, max_delay, std::max(1, block));
         tail_input_.assign(static_cast<std::size_t>(std::max(1, block)), 0.0f);
     }
 

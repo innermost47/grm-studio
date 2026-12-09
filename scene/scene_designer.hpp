@@ -76,7 +76,7 @@ public:
         design.paths.reserve(images.size());
         for (const ImageSource& image : images)
             design.paths.push_back(
-                paths_.design(image, source, directivity, listener, air_, WallReflection(room_, image)));
+                {image.copy, paths_.design(image, source, directivity, listener, air_, WallReflection(room_, image))});
         design.send = TailSendDesign::design(acoustics_, RadiatedPower(directivity), direct, mixing_time_,
                                              design_.ears.latency, sample_rate_);
         return design;

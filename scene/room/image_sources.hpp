@@ -52,6 +52,7 @@ public:
                         image.mirrored[a] = along[a]->mirrored;
                         image.hits[2 * a] = along[a]->low_hits;
                         image.hits[2 * a + 1] = along[a]->high_hits;
+                        image.copy.index[a] = along[a]->copy;
                     }
                     images.push_back(image);
                 }
@@ -61,9 +62,10 @@ public:
     }
 
 private:
-    // one axis of an image: where it stands, and the faces at 0 (low) and at L (high) its sound meets
+    // one axis of an image: the copy it stands in, where, and the faces at 0 (low) and at L (high) its sound meets
     struct Unfolded
     {
+        int copy;
         double position;
         bool mirrored;
         int low_hits, high_hits;
@@ -81,7 +83,7 @@ private:
             const double position = static_cast<double>(k) * length + (odd ? length - source : source);
             const int crossed = static_cast<int>(k < 0 ? -k : k);
             const int toward = (crossed + 1) / 2, away = crossed / 2; // the first face crossed is met once more
-            out.push_back({position, odd, k < 0 ? toward : away, k > 0 ? toward : away});
+            out.push_back({static_cast<int>(k), position, odd, k < 0 ? toward : away, k > 0 ? toward : away});
         }
         return out;
     }

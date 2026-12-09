@@ -14,6 +14,8 @@ grms_add_test(test_level_meter level_meter)
 grms_add_test(test_spectrum_probe spectrum_probe)
 grms_add_test(test_constants_materials constants_materials)
 grms_add_test(test_constants_handpan constants_handpan)
+grms_add_test(test_interaural_probe interaural_probe)
+grms_add_test(test_sofa_heads sofa_heads WITH grms_scene grms_sadie2)
 
 # GRM Hand Pan v0.2.3: every module the studio took from it, compared bit for bit
 include(handpan_reference)

@@ -32,6 +32,12 @@ grms_add_build_solver(solve_handpan_calibration
     HEADER   solved_handpan_calibration.hpp
     CONSUMER grms_handpan)
 
+# L4, the scene: the room, the sources, the listener and the heads it hears through
+include(sofa)
+include(hrtf_sets)
+add_library(grms_scene INTERFACE)
+target_link_libraries(grms_scene INTERFACE grms_kit grms_mysofa)
+
 if(GRMS_BUILD_TESTS)
     include(testing)
     add_subdirectory(tests)

@@ -35,6 +35,12 @@ jobs:
       - name: macOS tools
         if: matrix.platform == 'macos'
         run: brew install ninja
+      - name: HRTF sets
+        # the heads the configure step downloads, kept between runs: their hashes are pinned in hrtf_sets.cmake
+        uses: actions/cache@v4
+        with:
+          path: build/hrtf
+          key: hrtf-${{ hashFiles('cmake/hrtf_sets.cmake') }}
       - name: Configure
         run: cmake -S . -B build ${{ matrix.configure }} -DGRMS_BUILD_TESTS=ON
       - name: Build

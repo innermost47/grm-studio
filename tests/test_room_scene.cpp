@@ -5,7 +5,8 @@
 // scene/room_scene.hpp): an impulse. Until the first reflection arrives, the scene is the direct sound alone, sample
 // for sample; the first reflection then joins it; every path arrives within the direct sound plus the mixing time;
 // after the last path has ended, the late reverberation is still heard in each ear; every sample is finite; two
-// renders are the same, bit for bit.
+// renders are the same, bit for bit. With a path budget, the nearest images are kept and the tail takes over where the
+// first one left out arrives.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -35,6 +36,7 @@ namespace
 {
 constexpr double RATE = 48000.0;
 constexpr double TAIL_SECONDS = 0.2; // rendered past the last path's end
+constexpr std::size_t BUDGETS[] = {64, 8};
 
 struct Heard
 {
@@ -90,7 +92,7 @@ int main()
     const Omnidirectional omni;
     const Pose source{{3.0, 3.0, 0.8}};
     const Pose listener{{4.5, 3.0, 1.2}, 180.0};
-    const SourceDesign design = designer.source(source, omni, listener);
+    const SourceDesign design = designer.source(source, omni, listener, SceneDesigner::EVERY_IMAGE);
 
     double last_arrival = 0.0;
     for (const SourcePath& path : design.paths)
@@ -99,6 +101,20 @@ int main()
     report.expect(design.paths.size() > 1 && last_arrival <= direct + designer.mixing_time() * RATE + 1e-9,
                   std::to_string(design.paths.size()) + " paths, all arriving within the direct sound plus the "
                                                          "mixing time");
+    report.expect(design.transition == designer.mixing_time(), "every image kept: the tail takes over at the mixing "
+                                                               "time");
+
+    // a budget: the nearest images, the tail taking over where the first one left out would have been heard
+    for (const std::size_t budget : BUDGETS)
+    {
+        const SourceDesign budgeted = designer.source(source, omni, listener, budget);
+        const bool nearest = budgeted.paths.size() == budget &&
+                             std::equal(budgeted.paths.begin(), budgeted.paths.end(), design.paths.begin());
+        const double left_out = (design.paths[budget].response.delay - direct) / RATE;
+        report.expect(nearest && std::fabs(budgeted.transition - left_out) < 1e-12,
+                      std::to_string(budget) + " paths: the nearest, the tail from " +
+                          std::to_string(budgeted.transition * 1e3) + " ms, where the first image left out arrives");
+    }
 
     const std::size_t taps = design.paths.front().response.left.size();
     const auto last_end = static_cast<std::size_t>(std::ceil(last_arrival)) + taps;

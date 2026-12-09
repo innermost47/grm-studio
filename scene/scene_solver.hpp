@@ -2,10 +2,11 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The scene for the solver worker (kit/solver_worker.hpp): a request (models/scene_request.hpp) designs the room and
-// its sources as the listener hears them (scene/scene_designer.hpp). Only what a request changes is designed again:
-// the room (its network, its calibration, the head's ear filters: the long part) only when the room, the air, the head
-// or the sample rate change; a source only when it or the listener moved; what a source sends into the tail (its
-// power over the sphere) once per directivity. Anything kept is what designing it again would give, bit for bit.
+// its sources as the listener hears them (scene/scene_designer.hpp). Only what a request changes is designed again: the
+// room (its network, its calibration, the head's ear filters: the long part) only when the room, the air, the head or
+// the sample rate change; a source only when it or the listener moved, or the path budget changed; what a source sends
+// into the tail (its power over the sphere) once per directivity. Anything kept is what designing it again would give,
+// bit for bit.
 #pragma once
 
 #include <algorithm>
@@ -16,7 +17,6 @@
 #include <vector>
 
 #include "kit/solver.hpp"
-#include "models/absorption_settings.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
 #include "models/scene_design.hpp"
@@ -25,6 +25,7 @@
 #include "models/source_placement.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
+#include "scene/room/tail_send_design.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/directivity.hpp"
 
@@ -37,6 +38,8 @@ public:
 
     SceneDesign solve(const SceneRequest& request, const Solved<SceneRequest, SceneDesign>* last) override
     {
+        if (request.path_budget == 0)
+            throw std::invalid_argument("a scene's sources are heard along one path at least");
         for (const SourcePlacement& placement : request.sources)
             if (placement.directivity == nullptr)
                 throw std::invalid_argument("a source of the scene has no directivity");
@@ -44,7 +47,8 @@ public:
             design_room(request);
 
         const bool kept = last != nullptr && same_room(request, last->settings) &&
-                          request.listener == last->settings.listener;
+                          request.listener == last->settings.listener &&
+                          request.path_budget == last->settings.path_budget;
         SceneDesign design;
         design.room = designer_->room();
         design.sources.reserve(request.sources.size());
@@ -55,9 +59,10 @@ public:
                 design.sources.push_back(last->model.sources[s]);
             else
                 design.sources.push_back(designer_->source(placement.pose, *placement.directivity,
-                                                           send_shape(placement.directivity), request.listener));
+                                                           radiated(placement.directivity), request.listener,
+                                                           request.path_budget));
         }
-        forget_shapes_but(request.sources);
+        forget_radiations_but(request.sources);
         return design;
     }
 
@@ -83,31 +88,30 @@ private:
         }
         designer_ = std::make_unique<SceneDesigner>(*head_, request.room, request.air, request.sample_rate);
         designed_ = request;
-        shapes_.clear(); // they depend on the sample rate
     }
 
-    const AbsorptionSettings& send_shape(const std::shared_ptr<const Directivity>& directivity)
+    const TailSendDesign::Gains& radiated(const std::shared_ptr<const Directivity>& directivity)
     {
-        const auto known = std::ranges::find(shapes_, directivity, &Shape::directivity);
-        if (known != shapes_.end())
-            return known->settings;
-        shapes_.push_back({directivity, designer_->send_shape(*directivity)});
-        return shapes_.back().settings;
+        const auto known = std::ranges::find(radiations_, directivity, &Radiation::directivity);
+        if (known != radiations_.end())
+            return known->radiated;
+        radiations_.push_back({directivity, designer_->radiated(*directivity)});
+        return radiations_.back().radiated;
     }
 
-    // the shapes of directivities no source holds any more
-    void forget_shapes_but(const std::vector<SourcePlacement>& sources)
+    // the radiations of directivities no source holds any more
+    void forget_radiations_but(const std::vector<SourcePlacement>& sources)
     {
-        std::erase_if(shapes_, [&](const Shape& shape) {
-            return std::ranges::none_of(sources,
-                                        [&](const SourcePlacement& p) { return p.directivity == shape.directivity; });
+        std::erase_if(radiations_, [&](const Radiation& radiation) {
+            return std::ranges::none_of(
+                sources, [&](const SourcePlacement& p) { return p.directivity == radiation.directivity; });
         });
     }
 
-    struct Shape
+    struct Radiation
     {
         std::shared_ptr<const Directivity> directivity;
-        AbsorptionSettings settings;
+        TailSendDesign::Gains radiated;
     };
 
     HeadFiles heads_;
@@ -116,6 +120,6 @@ private:
     double loaded_rate_ = 0.0;
     std::unique_ptr<SceneDesigner> designer_;
     SceneRequest designed_; // the request the designer was made for
-    std::vector<Shape> shapes_;
+    std::vector<Radiation> radiations_;
 };
 } // namespace grms

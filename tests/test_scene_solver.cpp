@@ -3,8 +3,9 @@
 //
 // The scene solver (scene/scene_solver.hpp) designs only what a request changes, and what it keeps is what designing
 // it again gives: through a run of requests (the first, the listener moved, a source added with another directivity,
-// a source moved, the room changed), every design equals the scene designer's own (scene/scene_designer.hpp), field
-// for field. On the solver worker, the newest request is the one shown. A source without a directivity is refused.
+// a source moved, the path budget changed, the room changed), every design equals the scene designer's own
+// (scene/scene_designer.hpp), field for field. On the solver worker, the newest request is the one shown. A source
+// without a directivity, a scene without a path budget, are refused.
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -48,8 +49,22 @@ SceneDesign designed(const SceneDesigner& designer, const SceneRequest& request)
     SceneDesign design;
     design.room = designer.room();
     for (const SourcePlacement& placement : request.sources)
-        design.sources.push_back(designer.source(placement.pose, *placement.directivity, request.listener));
+        design.sources.push_back(
+            designer.source(placement.pose, *placement.directivity, request.listener, request.path_budget));
     return design;
+}
+
+bool refused(SceneSolver& solver, const SceneRequest& request)
+{
+    try
+    {
+        solver.solve(request, nullptr);
+    }
+    catch (const std::invalid_argument&)
+    {
+        return true;
+    }
+    return false;
 }
 
 // solves `request` after `last`, which becomes it
@@ -80,6 +95,7 @@ int main()
     request.sample_rate = RATE;
     request.listener = {{4.5, 3.0, 1.2}, 180.0};
     request.sources = {{{{3.0, 3.0, 0.8}}, omni}};
+    request.path_budget = 256;
 
     SceneSolver solver(heads);
     Solved<SceneRequest, SceneDesign> last{request, solver.solve(request, nullptr)};
@@ -96,6 +112,10 @@ int main()
     request.sources[0].pose.position.x = 2.5;
     report.expect(next(solver, request, last) == designed(in_studio, request),
                   "a source moved: it alone designed again, as the designer gives them");
+
+    request.path_budget = 64;
+    report.expect(next(solver, request, last) == designed(in_studio, request),
+                  "the path budget changed: the sources designed again, as the designer gives them");
 
     request.room = live;
     const SceneDesigner in_live(kemar, live, air, RATE);
@@ -116,15 +136,9 @@ int main()
 
     SceneRequest silent = request;
     silent.sources[0].directivity = nullptr;
-    bool refused = false;
-    try
-    {
-        solver.solve(silent, nullptr);
-    }
-    catch (const std::invalid_argument&)
-    {
-        refused = true;
-    }
-    report.expect(refused, "a source without a directivity is refused");
+    report.expect(refused(solver, silent), "a source without a directivity is refused");
+    SceneRequest unbudgeted = request;
+    unbudgeted.path_budget = 0;
+    report.expect(refused(solver, unbudgeted), "a scene without a path budget is refused");
     return report.finish();
 }

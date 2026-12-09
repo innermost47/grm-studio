@@ -2,9 +2,11 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // What the scene solver is asked (scene/scene_solver.hpp): the room, its air, the head heard through and the sample
-// rate, which the room's design depends on; the listener's pose and the sources', which their paths depend on.
+// rate, which the room's design depends on; the listener's pose and the sources', which their paths depend on; how
+// many paths each source may be heard along.
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "models/air_conditions.hpp"
@@ -23,6 +25,7 @@ struct SceneRequest
     double sample_rate = 0.0;
     Pose listener;
     std::vector<SourcePlacement> sources;
+    std::size_t path_budget = 0; // paths each source is heard along at most (1 at least): what the audio thread affords
 
     bool operator==(const SceneRequest&) const = default;
 };

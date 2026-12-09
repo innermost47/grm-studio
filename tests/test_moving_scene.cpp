@@ -15,13 +15,13 @@
 #include <string>
 #include <vector>
 
-#include "models/absorption_settings.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
+#include "scene/room/tail_send_design.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/omnidirectional.hpp"
@@ -79,10 +79,11 @@ Heard render(const SceneDesigner& designer, const AirConditions& air, const Moti
         tone[n] = static_cast<float>(std::sin(2.0 * std::numbers::pi * TONE * static_cast<double>(n) / RATE));
 
     Pose source = SOURCE, listener = LISTENER;
-    const AbsorptionSettings send = designer.send_shape(omni);
-    const SourceDesign first = designer.source(source, omni, send, listener);
+    const TailSendDesign::Gains radiated = designer.radiated(omni);
+    const SourceDesign first = designer.source(source, omni, radiated, listener, SceneDesigner::EVERY_IMAGE);
+    const std::size_t budget = first.paths.size() + SPARE_PATHS;
     RoomScene scene;
-    scene.prepare(RATE, air, 1, first.paths.size() + SPARE_PATHS, designer.max_delay(), REDESIGN_FRAMES);
+    scene.prepare(RATE, air, 1, budget, designer.max_delay(), REDESIGN_FRAMES);
     scene.set(designer.room());
     scene.set(0, first);
     Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
@@ -92,7 +93,7 @@ Heard render(const SceneDesigner& designer, const AirConditions& air, const Moti
         if (t >= STILL_SECONDS)
         {
             motion(t - STILL_SECONDS, source, listener);
-            scene.set(0, designer.source(source, omni, send, listener));
+            scene.set(0, designer.source(source, omni, radiated, listener, budget));
         }
         const int count = static_cast<int>(std::min<std::size_t>(REDESIGN_FRAMES, length - at));
         const float* sources[] = {tone.data() + at};

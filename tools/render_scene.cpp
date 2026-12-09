@@ -105,7 +105,7 @@ void render(ListenerHead which, const char* name, const std::vector<float>& sour
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(which, RATE));
     const SceneDesigner designer(head, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio), air, RATE);
     const Omnidirectional omni;
-    const SourceDesign design = designer.source(SOURCE, omni, LISTENER);
+    const SourceDesign design = designer.source(SOURCE, omni, LISTENER, SceneDesigner::EVERY_IMAGE);
 
     RoomScene scene;
     scene.prepare(RATE, air, 1, design.paths.size(), designer.max_delay(), audio::OFFLINE_BLOCK_FRAMES);

@@ -9,10 +9,12 @@
 // source only sends into it (scene/room/tail_send_design.hpp).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <stdexcept>
 #include <vector>
 
-#include "models/absorption_settings.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/image_source.hpp"
@@ -57,6 +59,9 @@ public:
     SceneDesigner(const SceneDesigner&) = delete;
     SceneDesigner& operator=(const SceneDesigner&) = delete;
 
+    // a budget that keeps every image up to the mixing time: for renders that need not keep up with the audio thread
+    static constexpr std::size_t EVERY_IMAGE = static_cast<std::size_t>(-1);
+
     const RoomDesign& room() const { return design_; }
 
     double mixing_time() const { return mixing_time_; } // s, from the direct sound
@@ -68,33 +73,43 @@ public:
         return distance({}, room_.size) / acoustics_.sound_speed() + mixing_time_;
     }
 
-    // what a source radiating as `directivity` does sends into the tail, wherever it stands (long: once per source)
-    AbsorptionSettings send_shape(const Directivity& directivity) const
+    // the power a source radiating as `directivity` does sends into the tail, wherever it stands (dB; long: once per
+    // directivity)
+    TailSendDesign::Gains radiated(const Directivity& directivity) const
     {
-        return TailSendDesign::shape(RadiatedPower(directivity), sample_rate_);
+        return TailSendDesign::radiated(RadiatedPower(directivity));
     }
 
-    // `source`, radiating as `directivity` does (sending `send_shape` into the tail), heard by `listener`
-    SourceDesign source(const Pose& source, const Directivity& directivity, const AbsorptionSettings& send_shape,
-                        const Pose& listener) const
+    // `source`, radiating as `directivity` does (`radiated` its power over the sphere), heard by `listener` along
+    // `budget` paths at most: the nearest images up to the mixing time. When more arrive before it, the tail takes over
+    // where the first one left out would have been heard (scene/room/tail_send_design.hpp)
+    SourceDesign source(const Pose& source, const Directivity& directivity, const TailSendDesign::Gains& radiated,
+                        const Pose& listener, std::size_t budget) const
     {
+        if (budget == 0)
+            throw std::invalid_argument("a source is heard along one path at least");
         const double direct = distance(source.position, listener.position);
-        const std::vector<ImageSource> images = ImageSources::within(
-            room_, source.position, listener.position, direct + acoustics_.sound_speed() * mixing_time_);
+        const double c = acoustics_.sound_speed();
+        const std::vector<ImageSource> images =
+            ImageSources::within(room_, source.position, listener.position, direct + c * mixing_time_);
         SourceDesign design;
-        design.paths.reserve(images.size());
-        for (const ImageSource& image : images)
-            design.paths.push_back(
-                {image.copy, paths_.design(image, source, directivity, listener, WallReflection(walls_, image))});
-        design.send.delay =
-            TailSendDesign::delay(acoustics_, direct, mixing_time_, design_.ears.latency, sample_rate_);
-        design.send.shape = send_shape;
+        const std::size_t kept = std::min(budget, images.size());
+        design.paths.reserve(kept);
+        for (std::size_t i = 0; i < kept; ++i)
+            design.paths.push_back({images[i].copy, paths_.design(images[i], source, directivity, listener,
+                                                                  WallReflection(walls_, images[i]))});
+        design.transition = kept < images.size()
+                                ? (distance(images[kept].position, listener.position) - direct) / c
+                                : mixing_time_;
+        design.send = TailSendDesign::design(acoustics_, radiated, direct, mixing_time_, design.transition,
+                                             design_.ears.latency, sample_rate_);
         return design;
     }
 
-    SourceDesign source(const Pose& source, const Directivity& directivity, const Pose& listener) const
+    SourceDesign source(const Pose& source, const Directivity& directivity, const Pose& listener,
+                        std::size_t budget) const
     {
-        return this->source(source, directivity, send_shape(directivity), listener);
+        return this->source(source, directivity, radiated(directivity), listener, budget);
     }
 
 private:

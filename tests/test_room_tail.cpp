@@ -9,7 +9,9 @@
 // the ears' coherence by octave is the one their filters give two uncorrelated reverberations ([MF09] eq. (2)-(4)),
 // within 0.1. Each octave is cut from the spectrum of the whole render (kit/octave_band.hpp), its late part read in
 // time; what is expected goes through the same weight: a noise of variance s^2(f) per sample keeps (1 / N) sum_k
-// w(f_k)^2 s^2(f_k).
+// w(f_k)^2 s^2(f_k). In the 8 m studio, a tail taking over before the mixing time (a source whose path budget ran
+// out) carries Sabine's energy from there, within 1 dB: from 40 ms, heard from then; from 20 ms, earlier than the
+// network's input lets it be heard, all of it heard from the earliest it can.
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -55,6 +57,7 @@ constexpr double LEVEL_DB = 1.0;
 constexpr double COHERENCE_TOLERANCE = 0.15;
 constexpr double LENGTH_IN_REVERB_TIMES = 1.5;  // past the injection: 90 dB down
 constexpr double OCTAVES[] = {500.0, 1000.0, 2000.0, 4000.0, 8000.0};
+constexpr double EARLIER[] = {0.012, 0.032}; // s before the mixing time: 40 ms and 20 ms in the studio (52 ms)
 
 using Spectrum = std::vector<std::complex<double>>;
 
@@ -95,8 +98,9 @@ Heard render(const TailNetwork& network, const TailShape& shape, const TailEars&
     return heard;
 }
 
+// the tail taking over `early` seconds before the mixing time (a source whose path budget ran out first)
 void check_room(test::TestReport& report, const test::TestRoom& test_room, const HrirSet& head,
-                const AirConditions& air)
+                const AirConditions& air, double early)
 {
     const RoomAcoustics acoustics(test_room.room, air);
     const TailNetwork network = TailNetworkDesign::design(acoustics, RATE);
@@ -111,14 +115,17 @@ void check_room(test::TestReport& report, const test::TestRoom& test_room, const
     const Omnidirectional omni;
     const double mixing_time = MixingTime::perceptual(test_room.room);
     const TailShape shape = TailShapeDesign::design(acoustics, levels, mixing_time, RATE);
-    const TailSend send = TailSendDesign::design(acoustics, RadiatedPower(omni), DISTANCE, mixing_time, ears.latency,
-                                                 RATE);
+    const double transition = mixing_time - early;
+    const TailSend send = TailSendDesign::design(acoustics, TailSendDesign::radiated(RadiatedPower(omni)), DISTANCE,
+                                                 mixing_time, transition, ears.latency, RATE);
+    const double entry = TailSendDesign::entry(acoustics, DISTANCE, transition, ears.latency, RATE);
 
     double longest = 0.0;
     for (const double f : OCTAVES)
         longest = std::max(longest, acoustics.reverb_time(f));
     const double direct = DISTANCE / acoustics.sound_speed() * RATE;
-    const auto from = static_cast<std::size_t>(std::ceil(direct + mixing_time * RATE));
+    const double sabine_from = direct + transition * RATE;               // where the tail takes over
+    const auto from = static_cast<std::size_t>(std::ceil(direct + entry * RATE)); // where it is heard from
     const std::size_t length = from + static_cast<std::size_t>(LENGTH_IN_REVERB_TIMES * longest * RATE);
     const Heard heard = render(network, shape, ears, send, air, length);
 
@@ -148,17 +155,20 @@ void check_room(test::TestReport& report, const test::TestRoom& test_room, const
             const double w = OctaveBand::weight(f, centre);
             if (w == 0.0)
                 continue;
-            // Sabine's reverberant energy per sample from `from` to the end, the direct sound's being 1
+            // Sabine's reverberant energy per sample from the transition to the end, the direct sound's being 1
             const double rate = TailCalibration::DECAY_NEPERS / (acoustics.reverb_time(std::fabs(f)) * RATE);
             const double late = w * w / static_cast<double>(size) * acoustics.reverberant_energy(std::fabs(f)) *
-                                rate * std::exp(-rate * (static_cast<double>(from) - direct)) *
-                                (1.0 - std::exp(-rate * static_cast<double>(length - from))) /
+                                rate * std::exp(-rate * (sabine_from - direct)) *
+                                (1.0 - std::exp(-rate * (static_cast<double>(length) - sabine_from))) /
                                 (1.0 - std::exp(-rate));
             wanted_left += late * (std::norm(a[k]) + std::norm(b[k]));
             wanted_right += late * (std::norm(c[k]) + std::norm(d[k]));
             wanted_cross += late * (a[k] * std::conj(c[k]) + b[k] * std::conj(d[k])).real();
         }
-        const std::string name = test_room.name + ", " + std::to_string(static_cast<int>(centre)) + " Hz: ";
+        const std::string taking_over =
+            early > 0.0 ? ", tail from " + std::to_string(static_cast<int>(std::lround(transition * 1e3))) + " ms" : "";
+        const std::string name =
+            test_room.name + taking_over + ", " + std::to_string(static_cast<int>(centre)) + " Hz: ";
         const double off_left = 10.0 * std::log10(heard_left / wanted_left);
         const double off_right = 10.0 * std::log10(heard_right / wanted_right);
         report.expect(std::fabs(off_left) <= LEVEL_DB && std::fabs(off_right) <= LEVEL_DB,
@@ -179,6 +189,10 @@ int main()
     const AirConditions air;
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::ku100, RATE));
     for (const test::TestRoom& test_room : test::test_rooms(false))
-        check_room(report, test_room, head, air);
+        check_room(report, test_room, head, air, 0.0);
+    // the studio, its tail taking over before the mixing time: after the earliest entry, then before it
+    const test::TestRoom studio{"8 m studio", test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio)};
+    for (const double early : EARLIER)
+        check_room(report, studio, head, air, early);
     return report.finish();
 }

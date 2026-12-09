@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(GRMS_BUILD_TESTS "Build the unit and integration tests" OFF)
+option(GRMS_BUILD_UI "Build the interface (L6, JUCE)" ON)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(dependencies)
@@ -37,6 +38,11 @@ include(sofa)
 include(hrtf_sets)
 add_library(grms_scene INTERFACE)
 target_link_libraries(grms_scene INTERFACE grms_kit grms_mysofa)
+
+# L6, the interface (JUCE): the design system, and later the application
+if(GRMS_BUILD_UI)
+    include(juce)
+endif()
 
 if(GRMS_BUILD_TESTS)
     include(testing)

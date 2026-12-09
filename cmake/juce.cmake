@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Anthony Charretier
+#
+# L6, the interface: JUCE (AGPL-3.0 or commercial, the studio takes the AGPL), pinned to the version GRM Guitar and
+# GRM Hand Pan build with. Nothing below L6 sees it.
+#
+#   grms_juce        the JUCE modules, compiled once in a static library, without the studio's strict warnings;
+#                    their headers are SYSTEM for whoever links it
+#   grms_ui_assets   the typefaces (and, later, icons and images) embedded in the binary
+#   grms_ui          the studio's interface: constants/ui, app/ (strict warnings)
+include(FetchContent)
+
+FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG        8.0.15
+    GIT_SHALLOW    ON
+    SYSTEM)
+FetchContent_MakeAvailable(JUCE)
+
+# the static library of JUCE modules, as JUCE's CMake API describes it: the modules' sources compile here only, and
+# their definitions and include directories pass on to whoever links it
+add_library(grms_juce STATIC)
+target_link_libraries(grms_juce
+    PRIVATE juce::juce_gui_basics
+    PUBLIC  juce::juce_recommended_config_flags)
+target_compile_definitions(grms_juce
+    PUBLIC    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=0
+    INTERFACE $<TARGET_PROPERTY:grms_juce,COMPILE_DEFINITIONS>)
+target_include_directories(grms_juce SYSTEM INTERFACE $<TARGET_PROPERTY:grms_juce,INCLUDE_DIRECTORIES>)
+
+juce_add_binary_data(grms_ui_assets
+    HEADER_NAME ui_assets.h
+    NAMESPACE   grms_assets
+    SOURCES
+        ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-regular.ttf
+        ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-bold.ttf
+        ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-italic.ttf
+        ${PROJECT_SOURCE_DIR}/assets/fonts/michroma-regular.ttf)
+
+add_library(grms_ui STATIC
+    ${PROJECT_SOURCE_DIR}/app/style/typefaces.cpp
+    ${PROJECT_SOURCE_DIR}/app/style/studio_look_and_feel.cpp)
+target_link_libraries(grms_ui
+    PUBLIC  grms_kit grms_juce
+    PRIVATE grms_ui_assets grms_warnings)

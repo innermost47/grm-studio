@@ -31,7 +31,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux tools
         if: matrix.platform == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        # ninja, what JUCE's interface modules build against (X11, FreeType, fontconfig), and a virtual display for
+        # the interface's tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev
+          sudo apt-get install -y libfreetype6-dev libfontconfig1-dev
       - name: macOS tools
         if: matrix.platform == 'macos'
         run: brew install ninja
@@ -46,4 +52,6 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: |
+          if [ "${{ matrix.platform }}" = linux ]; then display="xvfb-run -a"; fi
+          $display ctest --test-dir build -C Release --output-on-failure

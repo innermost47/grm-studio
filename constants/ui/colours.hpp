@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// What each colour of the palette (constants/ui/palette.hpp) is for: every widget asks for a role, never for a raw
+// colour, so one design system dresses the whole studio and every instrument in it. ARGB, without JUCE.
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include "constants/ui/palette.hpp"
+
+namespace grms::ui::colours
+{
+inline constexpr std::uint32_t WINDOW = palette::GRAPHITE_DEEP;   // behind everything
+inline constexpr std::uint32_t PANEL = palette::GRAPHITE;         // panels, modals
+inline constexpr std::uint32_t RAISED = palette::GRAPHITE_RAISED; // buttons, fields, knob bodies
+inline constexpr std::uint32_t LINE = palette::GRAPHITE_LINE;     // hairlines, borders, knob tracks
+inline constexpr std::uint32_t TEXT = palette::STEEL_WHITE;
+inline constexpr std::uint32_t TEXT_DIM = palette::STEEL_GREY; // captions, secondary text
+inline constexpr std::uint32_t ACCENT = palette::STRAW;        // values, what is on, what is selected
+inline constexpr std::uint32_t SIGNAL = palette::BLUE;         // what plays: the playhead, a sounding note
+
+// a series of things told apart by colour (notes of a roll, curves of a plot), in the order heat brings them
+inline constexpr std::array<std::uint32_t, 6> TEMPER{palette::STRAW_LIGHT, palette::STRAW, palette::BRONZE,
+                                                     palette::PURPLE,      palette::BLUE,  palette::BLUE_PALE};
+} // namespace grms::ui::colours
+
+namespace grms::ui::opacity
+{
+inline constexpr float HOVER = 0.08f;   // the text colour washed over a surface under the mouse
+inline constexpr float PRESSED = 0.16f; // the same, held down
+inline constexpr float DISABLED = 0.4f; // a control that cannot be used
+inline constexpr float VEIL = 0.6f;     // the window dimmed behind a modal
+inline constexpr float EQUATIONS = 0.3f; // the GRM's equations behind a dialog
+} // namespace grms::ui::opacity

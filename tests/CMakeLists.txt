@@ -15,6 +15,12 @@ grms_add_test(test_spectrum_probe spectrum_probe)
 grms_add_test(test_constants_materials constants_materials)
 grms_add_test(test_constants_handpan constants_handpan)
 grms_add_test(test_interaural_probe interaural_probe)
+grms_add_test(test_air_absorption air_absorption)
+grms_add_test(test_fft fft)
+grms_add_test(test_delay_line delay_line)
+grms_add_test(test_fir_convolver fir_convolver)
+grms_add_test(test_frame frame WITH grms_scene)
+grms_add_test(test_binaural_path binaural_path WITH grms_scene grms_sadie2)
 grms_add_test(test_sofa_heads sofa_heads WITH grms_scene grms_sadie2)
 
 # GRM Hand Pan v0.2.3: every module the studio took from it, compared bit for bit

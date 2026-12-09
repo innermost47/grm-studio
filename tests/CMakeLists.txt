@@ -22,6 +22,9 @@ grms_add_test(test_fir_convolver fir_convolver)
 grms_add_test(test_frame frame WITH grms_scene)
 grms_add_test(test_binaural_path binaural_path WITH grms_scene grms_sadie2)
 grms_add_test(test_sofa_heads sofa_heads WITH grms_scene grms_sadie2)
+grms_add_test(test_room_materials room_materials WITH grms_scene)
+grms_add_test(test_image_sources image_sources WITH grms_scene)
+grms_add_test(test_room_reflections room_reflections WITH grms_scene grms_sadie2)
 
 # GRM Hand Pan v0.2.3: every module the studio took from it, compared bit for bit
 include(handpan_reference)

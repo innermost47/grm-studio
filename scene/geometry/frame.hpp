@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // From the room to what stands in it, and back (models/pose.hpp): R = Rz(yaw) Ry(-pitch) Rx(roll) turns the local axes
-// into the room's; a room point p is seen locally at R^T (p - position).
+// into the room's; a room point p is seen locally at R^T (p - position), a room direction d at R^T d.
 #pragma once
 
 #include <array>
@@ -33,7 +33,12 @@ public:
     // a room point, in local axes
     Vector3 to_local(const Vector3& point) const
     {
-        const Vector3 d{point.x - origin_.x, point.y - origin_.y, point.z - origin_.z};
+        return turned_to_local({point.x - origin_.x, point.y - origin_.y, point.z - origin_.z});
+    }
+
+    // a direction of the room, in local axes (turned, not moved)
+    Vector3 turned_to_local(const Vector3& d) const
+    {
         return {rows_[0][0] * d.x + rows_[1][0] * d.y + rows_[2][0] * d.z,
                 rows_[0][1] * d.x + rows_[1][1] * d.y + rows_[2][1] * d.z,
                 rows_[0][2] * d.x + rows_[1][2] * d.y + rows_[2][2] * d.z};

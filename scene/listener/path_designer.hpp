@@ -8,7 +8,8 @@
 // (modules/propagation/air_absorption.hpp). These weights are real and smooth in frequency: applied to the head's
 // response in a transform four times longer, their kernel stays short around the response's start, which the head's
 // lead (the measured responses start after a few dozen samples) leaves room for. The delay is the distance over the
-// speed of sound.
+// speed of sound. A reflection is designed the same way from its image source (scene/room/image_sources.hpp), with what
+// the walls leave of it (scene/listener/path_filter.hpp).
 #pragma once
 
 #include <algorithm>
@@ -21,6 +22,7 @@
 #include "kit/fft.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
+#include "models/image_source.hpp"
 #include "models/path_response.hpp"
 #include "models/pose.hpp"
 #include "modules/propagation/air_absorption.hpp"
@@ -28,6 +30,8 @@
 #include "scene/geometry/frame.hpp"
 #include "scene/geometry/spherical.hpp"
 #include "scene/listener/hrir_grid.hpp"
+#include "scene/listener/path_filter.hpp"
+#include "scene/listener/unfiltered.hpp"
 #include "scene/sources/directivity.hpp"
 
 namespace grms
@@ -40,23 +44,42 @@ public:
     {
     }
 
+    // the direct sound
     PathResponse design(const Pose& source, const Directivity& directivity, const Pose& listener,
                         const AirConditions& air) const
     {
-        const Vector3 seen_from_head = Frame(listener).to_local(source.position);
-        const SphericalPosition where = spherical::position_of(seen_from_head);
+        static const Unfiltered direct;
+        return design(ImageSource{source.position, {}, {}}, source, directivity, listener, air, direct);
+    }
+
+    // the sound of `source` that seems to come from `image`, with what `obstacles` leave of it: it arrives from the
+    // image, and left the source toward the listener as seen from the image, mirrored back along the axes the image
+    // is mirrored on
+    PathResponse design(const ImageSource& image, const Pose& source, const Directivity& directivity,
+                        const Pose& listener, const AirConditions& air, const PathFilter& obstacles) const
+    {
+        const SphericalPosition where = spherical::position_of(Frame(listener).to_local(image.position));
         const double distance = where.distance;
         const std::size_t measured = grid_.nearest(spherical::direction_of(where));
 
-        const SphericalPosition toward = spherical::position_of(Frame(source).to_local(listener.position));
-        const Vector3 radiated = spherical::direction_of(toward);
+        Vector3 departure{listener.position.x - image.position.x, listener.position.y - image.position.y,
+                          listener.position.z - image.position.z};
+        if (image.mirrored[0])
+            departure.x = -departure.x;
+        if (image.mirrored[1])
+            departure.y = -departure.y;
+        if (image.mirrored[2])
+            departure.z = -departure.z;
+        const Vector3 radiated =
+            spherical::direction_of(spherical::position_of(Frame(source).turned_to_local(departure)));
         const double spreading = scene::SOURCE_REFERENCE_DISTANCE / std::max(distance, scene::MIN_PATH_DISTANCE);
 
         std::vector<double> weight(size_ / 2 + 1);
         for (std::size_t k = 0; k < weight.size(); ++k)
         {
             const double f = static_cast<double>(k) * head_.sample_rate / static_cast<double>(size_);
-            weight[k] = spreading * directivity.gain(f, radiated) * AirAbsorption::amplitude_after(distance, f, air);
+            weight[k] = spreading * directivity.gain(f, radiated) * obstacles.gain(f) *
+                        AirAbsorption::amplitude_after(distance, f, air);
         }
 
         PathResponse path;

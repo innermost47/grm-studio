@@ -16,5 +16,7 @@ struct RoomDesign
     TailNetwork network;
     TailShape shape;
     TailEars ears;
+
+    bool operator==(const RoomDesign&) const = default;
 };
 } // namespace grms

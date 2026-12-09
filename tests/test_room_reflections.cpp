@@ -26,6 +26,7 @@
 #include "scene/listener/path_designer.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/listener/unfiltered.hpp"
+#include "scene/room/face_reflectance.hpp"
 #include "scene/room/image_sources.hpp"
 #include "scene/room/room_absorption.hpp"
 #include "scene/room/wall_reflection.hpp"
@@ -87,10 +88,10 @@ int main()
 {
     test::TestReport report("room_reflections");
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::ku100, RATE));
-    const PathDesigner designer(head);
+    const AirConditions air;
+    const PathDesigner designer(head, air);
     const Omnidirectional omni;
     const Unfiltered nothing;
-    const AirConditions air;
 
     ShoeboxRoom room;
     room.size = {7.0, 5.0, 3.0};
@@ -101,15 +102,16 @@ int main()
     const std::vector<ImageSource> images = ImageSources::within(room, source.position, listener.position, 20.0);
 
     // the direct sound designed as an image is the direct sound, sample for sample
-    const PathResponse direct = designer.design(source, omni, listener, air);
-    const PathResponse as_image = designer.design(images.front(), source, omni, listener, air, nothing);
+    const PathResponse direct = designer.design(source, omni, listener);
+    const PathResponse as_image = designer.design(images.front(), source, omni, listener, nothing);
     report.expect(direct.delay == as_image.delay && direct.left == as_image.left && direct.right == as_image.right,
                   "the direct sound designed as an image is the direct sound");
 
     // the floor's reflection: later by its image's distance, from below
     const ImageSource& floor = image_behind(images, RoomFace::floor);
-    const WallReflection carpet(room, floor);
-    const PathResponse bounced = designer.design(floor, source, omni, listener, air, carpet);
+    const FaceReflectance faces(room, designer.frequencies());
+    const WallReflection carpet(faces, floor);
+    const PathResponse bounced = designer.design(floor, source, omni, listener, carpet);
     const double expected_delay = distance(floor.position, listener.position) / SoundSpeed::of(air) * RATE;
     report.expect(std::fabs(bounced.delay - expected_delay) < 1e-9,
                   "the floor's reflection arrives its image's distance over c after the start (" +
@@ -117,7 +119,7 @@ int main()
 
     // the carpet keeps sqrt(1 - alpha) of the pressure, band by band: against an unfiltered path from the same image,
     // weighted by 1 - alpha at each frequency (alpha varies within a band)
-    const PathResponse bare = designer.design(floor, source, omni, listener, air, nothing);
+    const PathResponse bare = designer.design(floor, source, omni, listener, nothing);
     const auto with = spectrum(bounced.left), without = spectrum(bare.left);
     double worst = 0.0;
     for (const double centre : rooms::TABLE_BAND_CENTRES)
@@ -142,10 +144,10 @@ int main()
     const HalfBehind half;
     const ImageSource& back = image_behind(images, RoomFace::back);
     const ImageSource& front = image_behind(images, RoomFace::front);
-    const double back_mismatch = mismatch(designer.design(back, source, half, listener, air, nothing).left,
-                                          designer.design(back, source, omni, listener, air, nothing).left, 0.5);
-    const double front_mismatch = mismatch(designer.design(front, source, half, listener, air, nothing).left,
-                                           designer.design(front, source, omni, listener, air, nothing).left, 1.0);
+    const double back_mismatch = mismatch(designer.design(back, source, half, listener, nothing).left,
+                                          designer.design(back, source, omni, listener, nothing).left, 0.5);
+    const double front_mismatch = mismatch(designer.design(front, source, half, listener, nothing).left,
+                                           designer.design(front, source, omni, listener, nothing).left, 1.0);
     report.expect(back_mismatch < 1e-6 && front_mismatch < 1e-6,
                   "the source sends the back wall's reflection from behind it, the front wall's from ahead");
     return report.finish();

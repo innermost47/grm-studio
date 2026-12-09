@@ -24,18 +24,28 @@ namespace grms
 class TailSendDesign
 {
 public:
-    // `distance`: the direct sound's way (m); `mixing_time`: s; `latency`: the ear filters' (samples)
-    static TailSend design(const RoomAcoustics& acoustics, const RadiatedPower& power, double distance,
-                           double mixing_time, double latency, double sample_rate)
+    // what the source sends, band by band: the power it radiates over the sphere (the same wherever it stands)
+    static AbsorptionSettings shape(const RadiatedPower& power, double sample_rate)
     {
         GraphicEqualizerDesign::DesignGains db{};
         for (std::size_t k = 0; k < GraphicEqualizerDesign::POINTS; ++k)
             db[k] = 10.0 * std::log10(power.at(GraphicEqualizerDesign::frequency(k)));
-        TailSend send;
-        send.delay = distance / acoustics.sound_speed() * sample_rate +
-                     TailShapeDesign::entry(mixing_time, sample_rate) - latency;
-        send.shape = AbsorptionFilterDesign::fit(db, sample_rate);
-        return send;
+        return AbsorptionFilterDesign::fit(db, sample_rate);
+    }
+
+    // when it enters (samples): `distance` the direct sound's way (m), `mixing_time` s, `latency` the ear filters'
+    // (samples)
+    static double delay(const RoomAcoustics& acoustics, double distance, double mixing_time, double latency,
+                        double sample_rate)
+    {
+        return distance / acoustics.sound_speed() * sample_rate + TailShapeDesign::entry(mixing_time, sample_rate) -
+               latency;
+    }
+
+    static TailSend design(const RoomAcoustics& acoustics, const RadiatedPower& power, double distance,
+                           double mixing_time, double latency, double sample_rate)
+    {
+        return {delay(acoustics, distance, mixing_time, latency, sample_rate), shape(power, sample_rate)};
     }
 };
 } // namespace grms

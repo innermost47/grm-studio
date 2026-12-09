@@ -16,5 +16,7 @@ struct TailShape
 {
     AbsorptionSettings stage;
     std::size_t count = 0; // at most room_tail::MAX_SHAPE_STAGES
+
+    bool operator==(const TailShape&) const = default;
 };
 } // namespace grms

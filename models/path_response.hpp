@@ -14,5 +14,7 @@ struct PathResponse
 {
     double delay = 0.0;            // samples: the distance over the speed of sound
     std::vector<float> left, right; // each ear's response: the head, the air, the source's radiation, the spreading
+
+    bool operator==(const PathResponse&) const = default;
 };
 } // namespace grms

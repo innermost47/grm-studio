@@ -19,5 +19,7 @@ struct AbsorptionSettings
     double gain = 0.0;
     double pole = 0.0;
     std::array<BiquadCoefficients, room_tail::EQ_SECTIONS> eq{};
+
+    bool operator==(const AbsorptionSettings&) const = default;
 };
 } // namespace grms

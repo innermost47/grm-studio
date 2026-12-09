@@ -13,5 +13,7 @@ struct TailSend
 {
     double delay = 0.0; // samples
     AbsorptionSettings shape;
+
+    bool operator==(const TailSend&) const = default;
 };
 } // namespace grms

@@ -16,5 +16,7 @@ struct SourceDesign
 {
     std::vector<SourcePath> paths;
     TailSend send;
+
+    bool operator==(const SourceDesign&) const = default;
 };
 } // namespace grms

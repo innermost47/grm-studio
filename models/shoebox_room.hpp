@@ -18,5 +18,7 @@ struct ShoeboxRoom
     Vector3 size;                                           // m
     std::array<SurfaceMaterialId, rooms::FACES> faces{};    // by RoomFace
     double furnished_share = 0.0;                           // of the floor, 0 to 1
+
+    bool operator==(const ShoeboxRoom&) const = default;
 };
 } // namespace grms

@@ -20,5 +20,7 @@ struct TailNetwork
     std::array<int, room_tail::LINES> decay_lengths{}; // samples, distinct primes, none a line's
     std::array<AbsorptionSettings, room_tail::LINES> decay_losses{};
     std::array<double, room_tail::DIFFUSERS> diffuser_gains{};
+
+    bool operator==(const TailNetwork&) const = default;
 };
 } // namespace grms

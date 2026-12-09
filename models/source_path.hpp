@@ -14,5 +14,7 @@ struct SourcePath
 {
     ImageCopy image;
     PathResponse response;
+
+    bool operator==(const SourcePath&) const = default;
 };
 } // namespace grms

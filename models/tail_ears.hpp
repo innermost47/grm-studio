@@ -16,5 +16,7 @@ struct TailEars
 {
     std::vector<float> first_left, second_left, first_right, second_right;
     double latency = 0.0; // samples
+
+    bool operator==(const TailEars&) const = default;
 };
 } // namespace grms

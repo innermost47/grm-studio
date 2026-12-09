@@ -151,9 +151,9 @@ int main()
 {
     test::TestReport report("binaural_path");
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::ku100, RATE));
-    const PathDesigner designer(head);
-    const Omnidirectional omni;
     const AirConditions air;
+    const PathDesigner designer(head, air);
+    const Omnidirectional omni;
     const Pose listener{};
     const std::size_t lag_range = head.length - 1;
 
@@ -165,7 +165,7 @@ int main()
          std::vector<std::pair<double, double>>{{30, 0}, {90, 0}, {135, 10}, {200, -20}, {270, 0}, {320, 45}})
     {
         const Pose source = at(azimuth, elevation, 2.0);
-        const Ears out = render(designer.design(source, omni, listener, air), impulse(4096));
+        const Ears out = render(designer.design(source, omni, listener), impulse(4096));
         const std::size_t measured = designer.grid().nearest(SphericalPosition{azimuth, elevation, 1.0});
         same_time = same_time && InterauralProbe::lag(out.left, out.right, lag_range) ==
                                      InterauralProbe::lag(head.left_of(measured), head.right_of(measured), lag_range);
@@ -183,8 +183,8 @@ int main()
                               "0.01 dB (worst " + std::to_string(worst_level) + " dB)");
 
     // two metres further: later by 2 / c
-    const Ears near = render(designer.design(at(0, 0, 1.0), omni, listener, air), impulse(4096));
-    const Ears far = render(designer.design(at(0, 0, 3.0), omni, listener, air), impulse(4096));
+    const Ears near = render(designer.design(at(0, 0, 1.0), omni, listener), impulse(4096));
+    const Ears far = render(designer.design(at(0, 0, 3.0), omni, listener), impulse(4096));
     const double expected_lag = 2.0 / SoundSpeed::of(air) * RATE;
     const long lag = InterauralProbe::lag(near.left, far.left, 1024);
     report.expect(std::fabs(static_cast<double>(lag) - expected_lag) <= 1.0,
@@ -194,8 +194,8 @@ int main()
     // twice as far: 20 log10(2) dB quieter, and what the air takes over the extra two metres
     constexpr double TONE = 500.0;
     const std::vector<float> tone = sine(TONE, 96000);
-    const Ears two = render(designer.design(at(0, 0, 2.0), omni, listener, air), tone);
-    const Ears four = render(designer.design(at(0, 0, 4.0), omni, listener, air), tone);
+    const Ears two = render(designer.design(at(0, 0, 2.0), omni, listener), tone);
+    const Ears four = render(designer.design(at(0, 0, 4.0), omni, listener), tone);
     const double expected_drop = 20.0 * std::log10(2.0) - 20.0 * std::log10(AirAbsorption::amplitude_after(2.0, TONE, air));
     const double drop = rms_db(two.left, 4800) - rms_db(four.left, 4800);
     report.expect(std::fabs(drop - expected_drop) < 0.01, "twice as far, " + std::to_string(drop) +
@@ -204,7 +204,7 @@ int main()
 
     // the listener turns to the left: a source ahead of the room is now on the right
     const Pose turned{{}, 90.0, 0.0, 0.0};
-    const Ears heard = render(designer.design({{2.0, 0.0, 0.0}}, omni, turned, air), impulse(4096));
+    const Ears heard = render(designer.design({{2.0, 0.0, 0.0}}, omni, turned), impulse(4096));
     const std::size_t right_side = designer.grid().nearest(SphericalPosition{270.0, 0.0, 1.0});
     report.expect(InterauralProbe::lag(heard.left, heard.right, lag_range) ==
                           InterauralProbe::lag(head.left_of(right_side), head.right_of(right_side), lag_range) &&
@@ -213,8 +213,8 @@ int main()
 
     // a source facing away sends what its directivity sends behind it
     const HalfBehind half;
-    const Ears toward = render(designer.design({{2.0, 0.0, 0.0}, 180.0, 0.0, 0.0}, half, listener, air), impulse(4096));
-    const Ears away = render(designer.design({{2.0, 0.0, 0.0}, 0.0, 0.0, 0.0}, half, listener, air), impulse(4096));
+    const Ears toward = render(designer.design({{2.0, 0.0, 0.0}, 180.0, 0.0, 0.0}, half, listener), impulse(4096));
+    const Ears away = render(designer.design({{2.0, 0.0, 0.0}, 0.0, 0.0, 0.0}, half, listener), impulse(4096));
     bool halved = true;
     for (std::size_t n = 0; n < toward.left.size(); ++n)
         halved = halved && std::fabs(away.left[n] - 0.5f * toward.left[n]) <= 1e-6f * (1.0f + std::fabs(toward.left[n]));
@@ -227,11 +227,11 @@ int main()
     for (std::size_t n = 0; n < hum.size(); n += BLOCK)
     {
         const double azimuth = 20.0 + 60.0 * static_cast<double>(n) / static_cast<double>(hum.size());
-        moving.path.set(designer.design(at(azimuth, 0.0, 2.0), omni, listener, air));
+        moving.path.set(designer.design(at(azimuth, 0.0, 2.0), omni, listener));
         moving.play(hum, n, glided);
     }
-    const double still = std::max(sharpest(render(designer.design(at(20.0, 0.0, 2.0), omni, listener, air), hum).left, 2400),
-                                  sharpest(render(designer.design(at(80.0, 0.0, 2.0), omni, listener, air), hum).left, 2400));
+    const double still = std::max(sharpest(render(designer.design(at(20.0, 0.0, 2.0), omni, listener), hum).left, 2400),
+                                  sharpest(render(designer.design(at(80.0, 0.0, 2.0), omni, listener), hum).left, 2400));
     const double motion = sharpest(glided.left, 2400);
     report.expect(motion <= 1.25 * still, "a source moving around the head glides without a click (sharpest step " +
                                               std::to_string(motion) + ", still " + std::to_string(still) + ")");

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <vector>
 
+#include "models/absorption_settings.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/image_source.hpp"
@@ -24,6 +25,7 @@
 #include "scene/listener/diffuse_field.hpp"
 #include "scene/listener/path_designer.hpp"
 #include "scene/listener/tail_ears_design.hpp"
+#include "scene/room/face_reflectance.hpp"
 #include "scene/room/image_sources.hpp"
 #include "scene/room/mixing_time.hpp"
 #include "scene/room/room_acoustics.hpp"
@@ -42,8 +44,8 @@ class SceneDesigner
 public:
     // `head` must outlive the designer
     SceneDesigner(const HrirSet& head, const ShoeboxRoom& room, const AirConditions& air, double sample_rate)
-        : room_(room), air_(air), sample_rate_(sample_rate), acoustics_(room_, air_), paths_(head),
-          mixing_time_(MixingTime::perceptual(room_))
+        : room_(room), air_(air), sample_rate_(sample_rate), acoustics_(room_, air_), paths_(head, air_),
+          walls_(room_, paths_.frequencies()), mixing_time_(MixingTime::perceptual(room_))
     {
         design_.network = TailNetworkDesign::design(acoustics_, sample_rate_);
         const TailLevels levels = TailCalibration::late_levels(design_.network, acoustics_, sample_rate_);
@@ -51,7 +53,7 @@ public:
         design_.ears = TailEarsDesign::design(DiffuseField(head, paths_.grid()), levels);
     }
 
-    // the acoustics and the path designer hold the designer's own members
+    // the acoustics, the path designer and the walls hold the designer's own members
     SceneDesigner(const SceneDesigner&) = delete;
     SceneDesigner& operator=(const SceneDesigner&) = delete;
 
@@ -66,8 +68,15 @@ public:
         return distance({}, room_.size) / acoustics_.sound_speed() + mixing_time_;
     }
 
-    // `source`, radiating as `directivity` does, heard by `listener`
-    SourceDesign source(const Pose& source, const Directivity& directivity, const Pose& listener) const
+    // what a source radiating as `directivity` does sends into the tail, wherever it stands (long: once per source)
+    AbsorptionSettings send_shape(const Directivity& directivity) const
+    {
+        return TailSendDesign::shape(RadiatedPower(directivity), sample_rate_);
+    }
+
+    // `source`, radiating as `directivity` does (sending `send_shape` into the tail), heard by `listener`
+    SourceDesign source(const Pose& source, const Directivity& directivity, const AbsorptionSettings& send_shape,
+                        const Pose& listener) const
     {
         const double direct = distance(source.position, listener.position);
         const std::vector<ImageSource> images = ImageSources::within(
@@ -76,10 +85,16 @@ public:
         design.paths.reserve(images.size());
         for (const ImageSource& image : images)
             design.paths.push_back(
-                {image.copy, paths_.design(image, source, directivity, listener, air_, WallReflection(room_, image))});
-        design.send = TailSendDesign::design(acoustics_, RadiatedPower(directivity), direct, mixing_time_,
-                                             design_.ears.latency, sample_rate_);
+                {image.copy, paths_.design(image, source, directivity, listener, WallReflection(walls_, image))});
+        design.send.delay =
+            TailSendDesign::delay(acoustics_, direct, mixing_time_, design_.ears.latency, sample_rate_);
+        design.send.shape = send_shape;
         return design;
+    }
+
+    SourceDesign source(const Pose& source, const Directivity& directivity, const Pose& listener) const
+    {
+        return this->source(source, directivity, send_shape(directivity), listener);
     }
 
 private:
@@ -94,6 +109,7 @@ private:
     double sample_rate_;
     RoomAcoustics acoustics_;
     PathDesigner paths_;
+    FaceReflectance walls_;
     double mixing_time_;
     RoomDesign design_;
 };

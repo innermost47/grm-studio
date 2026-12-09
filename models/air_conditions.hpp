@@ -14,5 +14,7 @@ struct AirConditions
     double temperature = air::ROOM_TEMPERATURE;                          // K
     double relative_humidity = air_absorption::ROOM_RELATIVE_HUMIDITY; // %
     double pressure = air::STANDARD_PRESSURE;                           // Pa
+
+    bool operator==(const AirConditions&) const = default;
 };
 } // namespace grms

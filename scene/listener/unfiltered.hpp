@@ -4,6 +4,8 @@
 // A path with nothing in its way: the direct sound.
 #pragma once
 
+#include <cstddef>
+
 #include "scene/listener/path_filter.hpp"
 
 namespace grms
@@ -11,6 +13,6 @@ namespace grms
 class Unfiltered final : public PathFilter
 {
 public:
-    double gain(double) const override { return 1.0; }
+    double gain(std::size_t) const override { return 1.0; }
 };
 } // namespace grms

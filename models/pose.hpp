@@ -14,5 +14,7 @@ struct Pose
 {
     Vector3 position; // m
     double yaw = 0.0, pitch = 0.0, roll = 0.0; // degrees
+
+    bool operator==(const Pose&) const = default;
 };
 } // namespace grms

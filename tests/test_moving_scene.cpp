@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "models/absorption_settings.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
@@ -78,7 +79,8 @@ Heard render(const SceneDesigner& designer, const AirConditions& air, const Moti
         tone[n] = static_cast<float>(std::sin(2.0 * std::numbers::pi * TONE * static_cast<double>(n) / RATE));
 
     Pose source = SOURCE, listener = LISTENER;
-    const SourceDesign first = designer.source(source, omni, listener);
+    const AbsorptionSettings send = designer.send_shape(omni);
+    const SourceDesign first = designer.source(source, omni, send, listener);
     RoomScene scene;
     scene.prepare(RATE, air, 1, first.paths.size() + SPARE_PATHS, designer.max_delay(), REDESIGN_FRAMES);
     scene.set(designer.room());
@@ -90,7 +92,7 @@ Heard render(const SceneDesigner& designer, const AirConditions& air, const Moti
         if (t >= STILL_SECONDS)
         {
             motion(t - STILL_SECONDS, source, listener);
-            scene.set(0, designer.source(source, omni, listener));
+            scene.set(0, designer.source(source, omni, send, listener));
         }
         const int count = static_cast<int>(std::min<std::size_t>(REDESIGN_FRAMES, length - at));
         const float* sources[] = {tone.data() + at};

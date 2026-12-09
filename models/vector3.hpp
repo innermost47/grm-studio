@@ -9,5 +9,7 @@ namespace grms
 struct Vector3
 {
     double x = 0.0, y = 0.0, z = 0.0;
+
+    bool operator==(const Vector3&) const = default;
 };
 } // namespace grms

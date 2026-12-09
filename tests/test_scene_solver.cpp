@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The scene solver (scene/scene_solver.hpp) designs only what a request changes, and what it keeps is what designing
+// it again gives: through a run of requests (the first, the listener moved, a source added with another directivity,
+// a source moved, the room changed), every design equals the scene designer's own (scene/scene_designer.hpp), field
+// for field. On the solver worker, the newest request is the one shown. A source without a directivity is refused.
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "kit/solver_worker.hpp"
+#include "models/air_conditions.hpp"
+#include "models/hrir_set.hpp"
+#include "models/listener_head.hpp"
+#include "models/pose.hpp"
+#include "models/scene_design.hpp"
+#include "models/scene_request.hpp"
+#include "models/solved.hpp"
+#include "models/source_placement.hpp"
+#include "models/vector3.hpp"
+#include "scene/listener/head_files.hpp"
+#include "scene/listener/sofa_reader.hpp"
+#include "scene/scene_designer.hpp"
+#include "scene/scene_solver.hpp"
+#include "scene/sources/directivity.hpp"
+#include "scene/sources/omnidirectional.hpp"
+#include "support/test_report.hpp"
+#include "support/test_rooms.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr double RATE = 48000.0;
+
+// a directivity for the test: half the pressure behind the source
+class HalfBehind final : public Directivity
+{
+public:
+    double gain(double, const Vector3& direction) const override { return direction.x < 0.0 ? 0.5 : 1.0; }
+};
+
+// what the scene designer gives for `request`, designed from nothing
+SceneDesign designed(const SceneDesigner& designer, const SceneRequest& request)
+{
+    SceneDesign design;
+    design.room = designer.room();
+    for (const SourcePlacement& placement : request.sources)
+        design.sources.push_back(designer.source(placement.pose, *placement.directivity, request.listener));
+    return design;
+}
+
+// solves `request` after `last`, which becomes it
+SceneDesign next(SceneSolver& solver, const SceneRequest& request, Solved<SceneRequest, SceneDesign>& last)
+{
+    const SceneDesign design = solver.solve(request, &last);
+    last = {request, design};
+    return design;
+}
+} // namespace
+
+int main()
+{
+    test::TestReport report("scene_solver");
+    const HeadFiles heads(GRMS_SADIE2_DIR);
+    const HrirSet kemar = SofaReader::load(*heads.at(ListenerHead::kemar, RATE));
+    const AirConditions air;
+    const ShoeboxRoom studio = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
+    const ShoeboxRoom live = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::live);
+    const SceneDesigner in_studio(kemar, studio, air, RATE);
+    const auto omni = std::make_shared<const Omnidirectional>();
+    const auto half = std::make_shared<const HalfBehind>();
+
+    SceneRequest request;
+    request.room = studio;
+    request.air = air;
+    request.head = ListenerHead::kemar;
+    request.sample_rate = RATE;
+    request.listener = {{4.5, 3.0, 1.2}, 180.0};
+    request.sources = {{{{3.0, 3.0, 0.8}}, omni}};
+
+    SceneSolver solver(heads);
+    Solved<SceneRequest, SceneDesign> last{request, solver.solve(request, nullptr)};
+    report.expect(last.model == designed(in_studio, request), "the first request: the scene designer's design");
+
+    request.listener = {{5.0, 2.0, 1.2}, 150.0};
+    report.expect(next(solver, request, last) == designed(in_studio, request),
+                  "the listener moved: the room kept, the source designed again, as the designer gives them");
+
+    request.sources.push_back({{{2.0, 4.0, 1.0}, 90.0}, half});
+    report.expect(next(solver, request, last) == designed(in_studio, request),
+                  "a source added with another directivity: the first one kept, as the designer gives them");
+
+    request.sources[0].pose.position.x = 2.5;
+    report.expect(next(solver, request, last) == designed(in_studio, request),
+                  "a source moved: it alone designed again, as the designer gives them");
+
+    request.room = live;
+    const SceneDesigner in_live(kemar, live, air, RATE);
+    report.expect(next(solver, request, last) == designed(in_live, request),
+                  "the room changed: everything designed again, as the designer gives it");
+
+    {
+        SolverWorker<SceneRequest, SceneDesign> worker(solver);
+        SceneRequest walked = request;
+        worker.request(request);
+        walked.sources[1].pose.position.y = 3.0;
+        worker.request(walked);
+        worker.wait_idle();
+        const auto shown = worker.shown_model();
+        report.expect(shown != nullptr && *shown == designed(in_live, walked),
+                      "on the solver worker, the newest request is the one shown");
+    }
+
+    SceneRequest silent = request;
+    silent.sources[0].directivity = nullptr;
+    bool refused = false;
+    try
+    {
+        solver.solve(silent, nullptr);
+    }
+    catch (const std::invalid_argument&)
+    {
+        refused = true;
+    }
+    report.expect(refused, "a source without a directivity is refused");
+    return report.finish();
+}

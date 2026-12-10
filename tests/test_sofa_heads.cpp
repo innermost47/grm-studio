@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "constants/angles.hpp"
 #include "constants/hrtf.hpp"
 #include "kit/interaural_probe.hpp"
 #include "kit/level_meter.hpp"
@@ -32,9 +33,9 @@ constexpr int OFF_GRID_DIRECTIONS = 500;
 // the great-circle angle between two positions, by the haversine formula (not by the cosine the grid compares)
 double angle_between(const SphericalPosition& a, const SphericalPosition& b)
 {
-    const double lat_a = a.elevation * spherical::RADIANS_PER_DEGREE, lat_b = b.elevation * spherical::RADIANS_PER_DEGREE;
+    const double lat_a = a.elevation * angles::RADIANS_PER_DEGREE, lat_b = b.elevation * angles::RADIANS_PER_DEGREE;
     const double half_lat = 0.5 * (lat_b - lat_a);
-    const double half_lon = 0.5 * (b.azimuth - a.azimuth) * spherical::RADIANS_PER_DEGREE;
+    const double half_lon = 0.5 * (b.azimuth - a.azimuth) * angles::RADIANS_PER_DEGREE;
     const double h = std::sin(half_lat) * std::sin(half_lat) +
                      std::cos(lat_a) * std::cos(lat_b) * std::sin(half_lon) * std::sin(half_lon);
     return 2.0 * std::asin(std::sqrt(std::min(1.0, h)));
@@ -79,7 +80,7 @@ void check_grid(test::TestReport& report, const HrirSet& set)
     bool nearest = true;
     for (int k = 0; k < OFF_GRID_DIRECTIONS; ++k)
     {
-        const SphericalPosition wanted{azimuth(random), std::asin(height(random)) / spherical::RADIANS_PER_DEGREE, 1.0};
+        const SphericalPosition wanted{azimuth(random), std::asin(height(random)) / angles::RADIANS_PER_DEGREE, 1.0};
         const double found = angle_between(wanted, set.positions[grid.nearest(wanted)]);
         for (const SphericalPosition& p : set.positions)
             nearest = nearest && found <= angle_between(wanted, p) + 1e-9;

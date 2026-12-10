@@ -105,7 +105,7 @@ int main()
         const std::vector<TimedTouch> touches = performance(settings.notes);
         for (const int channels : {1, 2})
         {
-            HandpanEngine engine(channels);
+            HandpanEngine engine(channels == 1 ? EngineOutput::mono : EngineOutput::stereo);
             engine.set_model(&studio.sound());
             const AudioBuffer out = OfflineRenderer::render(engine, touches, channels, rate, SECONDS);
             if (channels == 1)

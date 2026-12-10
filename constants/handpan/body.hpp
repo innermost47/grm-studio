@@ -43,4 +43,10 @@ inline constexpr double MEASURED_DIMENSION_SPREAD = 0.01; // a dimension publish
 // and two half ellipsoids (s = pi / 6)
 inline constexpr double CAVITY_SHAPE_CONES = std::numbers::pi / 12.0;
 inline constexpr double CAVITY_SHAPE_ELLIPSOIDS = std::numbers::pi / 6.0;
+
+// ---- where the instrument radiates from (instruments/handpan/shell_layout.hpp). No layout of the fields is
+// published: the ring of fields sits around the ding [RS07], each field's centre at this share of the way from the
+// ding's edge to the shell's rim (a choice, the ring's middle); the shells are drawn as half ellipsoids, the upper
+// bound of their shape above, a few centimetres off a cone at most
+inline constexpr double RING_SHARE_FROM_DING = 0.5;
 } // namespace grms::handpan

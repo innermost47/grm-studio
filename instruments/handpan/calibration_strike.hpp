@@ -23,7 +23,7 @@ public:
     // `seconds` of `note` struck on `sound`, the pressure as one hears it
     static std::vector<float> render(const SoundModel& sound, int note, double seconds)
     {
-        HandpanEngine engine(1);
+        HandpanEngine engine(EngineOutput::mono);
         engine.set_model(&sound);
         AudioBuffer out = OfflineRenderer::render<TimedTouch>(
             engine, {{0.0, note, finger::MIDI_VELOCITY_REFERENCE}}, 1, sound.sample_rate, seconds);

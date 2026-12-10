@@ -53,6 +53,7 @@ grms_add_test(test_reference_handpan reference_handpan WITH grms_handpan grmh_re
 grms_add_test(test_reference_handpan_networks reference_handpan_networks WITH grms_handpan grmh_reference)
 grms_add_test(test_reference_handpan_calibration reference_handpan_calibration WITH grms_handpan grmh_reference)
 grms_add_test(test_handpan_solver handpan_solver WITH grms_handpan grmh_reference)
+grms_add_test(test_handpan_points handpan_points WITH grms_handpan grms_scene)
 grms_add_test(test_room_scene room_scene WITH grms_scene grms_sadie2)
 grms_add_test(test_path_allocation path_allocation WITH grms_scene)
 grms_add_test(test_time_budget time_budget WITH grms_scene)

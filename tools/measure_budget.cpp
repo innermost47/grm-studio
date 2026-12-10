@@ -117,7 +117,7 @@ CostStats hand_pan_cost(double rate, int block)
     handpan::Settings settings;
     settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     const handpan::HandpanModel model = handpan::HandpanInstrument::solve(settings, rate);
-    handpan::HandpanEngine engine(1);
+    handpan::HandpanEngine engine(handpan::EngineOutput::mono);
     engine.set_model(&model.sound());
     for (const int note : handpan::D_KURD)
         engine.strike(note, 100);

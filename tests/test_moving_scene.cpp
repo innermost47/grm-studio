@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <functional>
+#include <memory>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -20,9 +20,9 @@
 #include "models/air_conditions.hpp"
 #include "models/audio_buffer.hpp"
 #include "models/hrir_set.hpp"
+#include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
-#include "scene/geometry/frame.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/moving_scene_render.hpp"
@@ -45,8 +45,7 @@ constexpr double SMOOTHNESS = 1.25;
 const Pose SOURCE{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
 
-// the source and the listener at a time from the start
-using Motion = std::function<void(double seconds, Pose& source, Pose& listener)>;
+using Motion = MovingSceneRender::Motion;
 
 // the largest, over windows, of the window's largest second difference over a pure tone's as loud as its peak
 double roughness(const std::vector<float>& x, std::size_t from)
@@ -66,16 +65,20 @@ double roughness(const std::vector<float>& x, std::size_t from)
     return roughest;
 }
 
-// `motion` from STILL_SECONDS on, the source and the listener where they start before
-AudioBuffer render(const SceneDesigner& designer, const Motion& motion)
+// `motion` from STILL_SECONDS on, the instrument and the listener where they start before; the tone played from one
+// point of the instrument, `point` in its axes
+AudioBuffer render(const SceneDesigner& designer, const Motion& motion, const Vector3& point = {})
 {
-    const Omnidirectional omni;
     const auto length = static_cast<std::size_t>(SECONDS * RATE);
-    std::vector<float> tone(length);
+    AudioBuffer tone;
+    tone.sample_rate = RATE;
+    tone.channels.assign(1, std::vector<float>(length));
     for (std::size_t n = 0; n < length; ++n)
-        tone[n] = static_cast<float>(std::sin(2.0 * std::numbers::pi * TONE * static_cast<double>(n) / RATE));
+        tone.channels[0][n] =
+            static_cast<float>(std::sin(2.0 * std::numbers::pi * TONE * static_cast<double>(n) / RATE));
+    const InstrumentPlacement instrument{{}, {{{point}, std::make_shared<const Omnidirectional>()}}};
     return MovingSceneRender::render(
-        designer, omni, tone,
+        designer, instrument, tone,
         [&](double t, Pose& source, Pose& listener) {
             source = SOURCE;
             listener = LISTENER;
@@ -111,9 +114,8 @@ int main()
         listener.yaw = LISTENER.yaw + 90.0 * t;
     });
     check(report, "a listener turning their head", turning);
-    const AudioBuffer turned = render(designer, [](double t, Pose& source, Pose&) {
-        source = Frame({SOURCE.position, 90.0 * t}).to_room(Pose{{0.3, 0.0, 0.0}}); // the instrument's front point
-    });
+    const AudioBuffer turned = render(
+        designer, [](double t, Pose& instrument, Pose&) { instrument.yaw = SOURCE.yaw + 90.0 * t; }, {0.3, 0.0, 0.0});
     check(report, "an instrument turning", turned);
     return report.finish();
 }

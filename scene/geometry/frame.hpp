@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "constants/angles.hpp"
 #include "models/pose.hpp"
 #include "models/vector3.hpp"
 #include "scene/geometry/spherical.hpp"
@@ -36,8 +37,8 @@ public:
         const bool locked = std::fabs(sin_pitch) >= 1.0 - GIMBAL_LOCK;
         const double yaw = locked ? std::atan2(-r[0][1], r[1][1]) : std::atan2(r[1][0], r[0][0]);
         const double roll = locked ? 0.0 : std::atan2(r[2][1], r[2][2]);
-        return {to_room(local.position), yaw / spherical::RADIANS_PER_DEGREE, pitch / spherical::RADIANS_PER_DEGREE,
-                roll / spherical::RADIANS_PER_DEGREE};
+        return {to_room(local.position), yaw / angles::RADIANS_PER_DEGREE, pitch / angles::RADIANS_PER_DEGREE,
+                roll / angles::RADIANS_PER_DEGREE};
     }
 
     // a local point, in the room
@@ -71,9 +72,9 @@ private:
     // the pose's local axes in the room, as columns
     static Rotation rotation(const Pose& pose)
     {
-        const double y = pose.yaw * spherical::RADIANS_PER_DEGREE;
-        const double p = -pose.pitch * spherical::RADIANS_PER_DEGREE; // about y, raising the front is negative
-        const double r = pose.roll * spherical::RADIANS_PER_DEGREE;
+        const double y = pose.yaw * angles::RADIANS_PER_DEGREE;
+        const double p = -pose.pitch * angles::RADIANS_PER_DEGREE; // about y, raising the front is negative
+        const double r = pose.roll * angles::RADIANS_PER_DEGREE;
         const double cy = std::cos(y), sy = std::sin(y), cp = std::cos(p), sp = std::sin(p), cr = std::cos(r),
                      sr = std::sin(r);
         return {{{cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr},

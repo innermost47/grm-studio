@@ -4,8 +4,8 @@
 // Where each field sits on the instrument, as the player sees it from above, and where it sounds between the two
 // channels. The ding is in the middle; the other fields ring it, evenly spaced: the lowest straight in front of the
 // player (struck with the right hand), then up the scale on the left, on the right, on the left... the highest at the
-// back (the layout of a handpan as Anthony plays it, 26/11/2026). A field is heard from the side it sits on. The room
-// (the scene) will place each field in space; until then, two channels.
+// back (the layout of a handpan as Anthony plays it, 26/11/2026). A field is heard from the side it sits on, in two
+// channels; the room places each field in space from the same ring (instruments/handpan/shell_layout.hpp).
 #pragma once
 
 #include <algorithm>
@@ -43,8 +43,9 @@ public:
         right = std::sqrt(2.0) * std::sin(phi);
     }
 
-    // the position of each field of these notes (the ding first, the others in any order)
-    static std::vector<double> positions(const std::vector<int>& notes)
+    // the angle of each field of these notes on the ring (the ding first, at 0 in the middle; the others in any
+    // order): up the scale, as ring_angle() lays them
+    static std::vector<double> angles(const std::vector<int>& notes)
     {
         std::vector<double> result(notes.size(), 0.0);
         std::vector<std::size_t> ring;
@@ -52,7 +53,16 @@ public:
             ring.push_back(i);
         std::sort(ring.begin(), ring.end(), [&](std::size_t a, std::size_t b) { return notes[a] < notes[b]; });
         for (std::size_t k = 0; k < ring.size(); ++k)
-            result[ring[k]] = position(ring_angle(static_cast<int>(k), static_cast<int>(ring.size())));
+            result[ring[k]] = ring_angle(static_cast<int>(k), static_cast<int>(ring.size()));
+        return result;
+    }
+
+    // the position of each field of these notes (the ding first, the others in any order)
+    static std::vector<double> positions(const std::vector<int>& notes)
+    {
+        std::vector<double> result = angles(notes);
+        for (double& at : result)
+            at = position(at);
         return result;
     }
 

@@ -23,6 +23,10 @@ inline constexpr std::size_t PROBE_PARALLEL_SOURCES_PER_THREAD = 2;
 // where the probe's source and listener stand, as shares of the room's length, width and height
 inline constexpr std::array<double, 3> PROBE_SOURCE_PLACE{0.3, 0.5, 0.4};
 inline constexpr std::array<double, 3> PROBE_LISTENER_PLACE{0.55, 0.5, 0.5};
+// the probe's scenes always move, as one does while the listener drags their head: every block brings a design of the
+// head turned by this much from the last, so each path crossfades all the time (ticket 13: a still scene measured,
+// a moving one went past the block)
+inline constexpr double PROBE_TURN_DEGREES = 3.0;
 
 // of work before anything is timed: a processor at rest takes a while to reach its working speed
 inline constexpr double PROBE_SPIN_UP_SECONDS = 0.15;

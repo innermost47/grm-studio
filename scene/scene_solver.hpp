@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -54,17 +55,25 @@ public:
                           request.listener == last->settings.listener;
         SceneDesign design;
         design.room = designer_->room();
+        design.room_revision = room_revision_;
         design.sources.reserve(request.sources.size());
+        design.source_revisions.reserve(request.sources.size());
         for (std::size_t s = 0; s < request.sources.size(); ++s)
         {
             const SourcePlacement& placement = request.sources[s];
             if (kept && s < last->settings.sources.size() && last->settings.sources[s] == placement &&
                 last->model.sources[s].paths.size() == counts[s])
+            {
                 design.sources.push_back(last->model.sources[s]);
+                design.source_revisions.push_back(last->model.source_revisions[s]);
+            }
             else
+            {
                 design.sources.push_back(designer_->source(placement.pose, *placement.directivity,
                                                            radiated(placement.directivity), request.listener,
                                                            counts[s]));
+                design.source_revisions.push_back(++source_revision_);
+            }
         }
         forget_radiations_but(request.sources);
         return design;
@@ -107,6 +116,7 @@ private:
         }
         designer_ = std::make_unique<SceneDesigner>(*head_, request.room, request.air, request.sample_rate);
         designed_ = request;
+        ++room_revision_;
     }
 
     const TailSendDesign::Gains& radiated(const std::shared_ptr<const Directivity>& directivity)
@@ -140,5 +150,7 @@ private:
     std::unique_ptr<SceneDesigner> designer_;
     SceneRequest designed_; // the request the designer was made for
     std::vector<Radiation> radiations_;
+    // the last revisions given: the room the designer holds, and the sources (never 0: 0 is a design never set)
+    std::uint64_t room_revision_ = 0, source_revision_ = 0;
 };
 } // namespace grms

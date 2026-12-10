@@ -309,3 +309,33 @@ The same 320 paths shared by fewer or more sources, eight threads asleep between
   state (power, other programs), and the budget shrinks with it (16 sources: 264 paths today, 718 in lot 3c). The
   probe reads it at start-up, which is its point; spinning helpers (lot 2c) and running the tail alongside the
   sources are the levers, for the audio graph (ticket 11).
+
+## Ticket 13: on a sound card, while the head turns (10/12/2026)
+
+`tools/measure_device` plays the studio on this machine's default output (Realtek, WASAPI shared, 48 kHz, blocks of
+480 samples = 10 ms), the window drawn, fields struck, then the head turning at 180 degrees per second. It counts the
+callbacks that took longer than the sound they gave, since WASAPI counts no xruns itself.
+
+| State | Xruns in 8 s | Worst callback |
+| --- | --- | --- |
+| Eight threads, helpers at normal priority, still | ~250 | 320 % |
+| Helpers raised to the audio thread's class, still | 0 | 54 to 64 % |
+| Same, the head turning | ~200 to 400 | 286 to 549 % |
+| Changes below, the head turning (three runs) | 0 | 58 to 63 % |
+
+- **Helpers at the audio thread's class.** At normal priority any program can take a helper's core while it holds a
+  job, and the audio thread waits for it (`app/audio/audio_thread_priority.cpp`: MMCSS "Pro Audio" on Windows, a
+  time constraint and the device's workgroup on macOS, SCHED_RR on Linux).
+- **A moving scene cost 2.7 times a still one**, offline on one thread: each new design was set by the audio thread
+  alone (2.5 ms per block), and every path crossfaded with two convolutions per sample. Now:
+  - only what changed is set: a design carries revisions (`models/scene_design.hpp`), and a source the solver kept
+    is not faded into itself;
+  - each source's design is set by the thread that hears it (`RoomScene::stage`);
+  - a fade from or to silence scales one convolution, exactly;
+  - a fade between two responses mixes the kernels every four samples (Float4), not the outputs. Four is the longest
+    step the click tests allow: 8 and 16 failed them.
+
+  A moving block then costs 1.6 times a still one (4.9 against 3.2 ms on one thread).
+- **The probe measures a moving scene.** Its scenes get a design of the head turned by 3 degrees every block, so the
+  budget holds the worst steady state, every path crossfading. A still room now uses about 40 % of the block (55 %
+  before), and the head turning about 60 %.

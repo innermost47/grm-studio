@@ -3,7 +3,7 @@
 //
 // The studio on this machine's sound card, as the application plays it, and the callbacks that glitch (not a test:
 // it plays through the default output and opens the window). Three phases of a few seconds each: the room alone, the
-// window drawn at its display's rate, the window drawn while fields are struck softly. For each: the callbacks late or
+// window drawn at its display's rate, the window drawn while fields are struck softly, then while the head turns. For each: the callbacks late or
 // skipped (app/audio/studio_audio.hpp), the device's own count when it keeps one, the largest share of a callback.
 // An argument sets the threads (the application's choice otherwise).
 #include <algorithm>
@@ -29,6 +29,15 @@ constexpr int PHASE_MS = 8000;
 constexpr int STRIKE_EVERY_MS = 300;
 constexpr int SOFT_VELOCITY = 30;
 constexpr int SLICE_MS = 10;
+constexpr double TURN_DEGREES_PER_SECOND = 180.0; // a quick drag of the head
+
+// what a phase does while it listens
+enum class Gesture
+{
+    none,
+    strike,
+    turn
+};
 
 using Clock = std::chrono::steady_clock;
 
@@ -44,7 +53,7 @@ void on_message_thread(const std::function<void()>& action)
 }
 
 // one phase, from the driving thread: its xruns and the largest share of a callback
-void phase(const char* name, grms::ui::StudioAudio& audio, bool strike)
+void phase(const char* name, grms::ui::StudioAudio& audio, Gesture gesture)
 {
     const std::uint64_t before = audio.xruns();
     int device_before = 0;
@@ -55,7 +64,13 @@ void phase(const char* name, grms::ui::StudioAudio& audio, bool strike)
     const Clock::time_point start = Clock::now();
     for (int slice = 0; Clock::now() - start < std::chrono::milliseconds(PHASE_MS); ++slice)
     {
-        if (strike && slice % (STRIKE_EVERY_MS / SLICE_MS) == 0)
+        if (gesture == Gesture::turn)
+            juce::MessageManager::callAsync([&audio] {
+                grms::Pose listener = audio.session()->setup().listener;
+                listener.yaw += TURN_DEGREES_PER_SECOND * SLICE_MS / 1000.0;
+                audio.session()->move_listener(listener);
+            });
+        if (gesture == Gesture::strike && slice % (STRIKE_EVERY_MS / SLICE_MS) == 0)
         {
             const int note = grms::handpan::D_KURD[field];
             juce::MessageManager::callAsync([&audio, note] { audio.play(0, note, SOFT_VELOCITY); });
@@ -106,13 +121,14 @@ int main(int argc, char** argv)
                         1000.0 * device->getCurrentBufferSizeSamples() / device->getCurrentSampleRate(),
                         setup.threads);
             driver = std::thread([&] {
-                phase("the room alone", audio, false);
+                phase("the room alone", audio, Gesture::none);
                 on_message_thread([&] {
                     window = std::make_unique<grms::ui::StudioWindow>(audio);
                     window->view().refresh();
                 });
-                phase("the window drawn", audio, false);
-                phase("the window drawn, fields struck", audio, true);
+                phase("the window drawn", audio, Gesture::none);
+                phase("the window drawn, fields struck", audio, Gesture::strike);
+                phase("the window drawn, the head turning", audio, Gesture::turn);
                 juce::MessageManager::callAsync([&] {
                     window.reset();
                     juce::MessageManager::getInstance()->stopDispatchLoop();

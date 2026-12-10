@@ -45,9 +45,11 @@ struct Heard
     std::vector<float> left, right;
 };
 
-// each source an impulse, a sample later than the one before; heard by the audio thread alone, or with `workers`
+// each source an impulse, a sample later than the one before; heard by the audio thread alone, or with `workers`;
+// the designs set at once, or staged (set by the threads that hear them)
 Heard heard_through_scene(const SceneDesigner& designer, std::span<const SourceDesign> designs,
-                          const AirConditions& air, std::size_t length, RealtimeWorkers* workers = nullptr)
+                          const AirConditions& air, std::size_t length, RealtimeWorkers* workers = nullptr,
+                          bool staged = false)
 {
     std::size_t paths = 0;
     for (const SourceDesign& design : designs)
@@ -60,7 +62,10 @@ Heard heard_through_scene(const SceneDesigner& designer, std::span<const SourceD
     std::vector<const float*> sources;
     for (std::size_t s = 0; s < designs.size(); ++s)
     {
-        scene.set(s, designs[s]);
+        if (staged)
+            scene.stage(s, designs[s]);
+        else
+            scene.set(s, designs[s]);
         impulses.emplace_back(length, 0.0f)[s] = 1.0f;
     }
     for (const std::vector<float>& impulse : impulses)
@@ -171,5 +176,8 @@ int main()
     const Heard shared = heard_through_scene(designer, three, air, length, &workers);
     report.expect(shared.left == serial.left && shared.right == serial.right,
                   "sources heard in parallel give the bits of the audio thread alone");
+    const Heard staged = heard_through_scene(designer, three, air, length, &workers, true);
+    report.expect(staged.left == serial.left && staged.right == serial.right,
+                  "designs staged, set by the threads that hear them: the same bits");
     return report.finish();
 }

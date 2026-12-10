@@ -7,7 +7,9 @@
 // worst blocks are than their typical ones (the median of the scenes' p99 over median) gives the margin; a scene of
 // two sources per thread, each block started at its time as a sound card asks, gives how well the threads share the
 // sources (models/machine_costs.hpp). The scenes are heard in `designer`'s room, the source and the listener at
-// places given as shares of its size (constants/budget.hpp): what a path costs does not depend on where it goes.
+// places given as shares of its size (constants/budget.hpp): what a path costs does not depend on where it goes. They
+// move: every block brings each source a design for the head turned a little, staged as the audio graph stages them,
+// so what is measured is a scene's worst steady state, every path crossfading.
 #pragma once
 
 #include <algorithm>
@@ -82,23 +84,34 @@ public:
                              const CostTiming& timing, RealtimeWorkers* workers = nullptr)
     {
         const double rate = designer.sample_rate();
-        const SourceDesign design =
-            designer.source(place(designer, budget::PROBE_SOURCE_PLACE), Omnidirectional(),
-                            place(designer, budget::PROBE_LISTENER_PLACE), std::max<std::size_t>(1, paths));
+        const Pose source = place(designer, budget::PROBE_SOURCE_PLACE);
+        const Pose listener = place(designer, budget::PROBE_LISTENER_PLACE);
+        Pose turned = listener;
+        turned.yaw += budget::PROBE_TURN_DEGREES;
+        const std::size_t asked = std::max<std::size_t>(1, paths);
+        const std::array<SourceDesign, 2> designs{designer.source(source, Omnidirectional(), listener, asked),
+                                                  designer.source(source, Omnidirectional(), turned, asked)};
+        const std::size_t most = std::max(designs[0].paths.size(), designs[1].paths.size());
         RoomScene scene;
-        scene.prepare(rate, designer.air(), sources, design.paths.size(), designer.max_delay(), block);
+        scene.prepare(rate, designer.air(), sources, most, designer.max_delay(), block);
         scene.use(workers);
         scene.set(designer.room());
         for (std::size_t s = 0; s < sources; ++s)
-            scene.set(s, design);
+            scene.set(s, designs[0]);
+        std::size_t next = 1;
         const std::vector<float> input = noise(static_cast<std::size_t>(block));
         const std::vector<const float*> inputs(sources, input.data());
         std::vector<float> left(static_cast<std::size_t>(block)), right(left.size());
-        const auto work = [&] { scene.render(inputs, left.data(), right.data(), block); };
+        const auto work = [&] {
+            for (std::size_t s = 0; s < sources; ++s)
+                scene.stage(s, designs[next]);
+            next = 1 - next;
+            scene.render(inputs, left.data(), right.data(), block);
+        };
         const auto warmup = static_cast<std::size_t>(timing.warmup_seconds * rate / block) + 1;
         const CostStats cost = timing.paced ? CostMeter::measure_paced(work, block / rate, warmup, timing.min_runs)
                                             : CostMeter::measure(work, warmup, timing.min_runs, timing.seconds);
-        return {sources, sources == 0 ? 0 : design.paths.size(), block, cost};
+        return {sources, sources == 0 ? 0 : most, block, cost};
     }
 
 private:

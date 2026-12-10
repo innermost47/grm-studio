@@ -108,17 +108,37 @@ int main()
     Solved<SceneRequest, SceneDesign> last{request, solver.solve(request, nullptr)};
     report.expect(last.model == designed(in_studio, request), "the first request: the scene designer's design");
 
+    report.expect(last.model.room_revision != 0 && last.model.source_revisions.size() == 1 &&
+                      last.model.source_revisions[0] != 0,
+                  "the first design carries revisions, none 0 (a design never set)");
+
+    SceneDesign before = last.model;
     request.listener = {{5.0, 2.0, 1.2}, 150.0};
     report.expect(next(solver, request, last) == designed(in_studio, request),
                   "the listener moved: the room kept, the source designed again, as the designer gives them");
+    report.expect(last.model.room_revision == before.room_revision &&
+                      last.model.source_revisions[0] != before.source_revisions[0],
+                  "the listener moved: the room's revision kept, the source's new");
 
+    before = last.model;
     request.sources.push_back({{{2.0, 4.0, 1.0}, 90.0}, half});
     report.expect(next(solver, request, last) == designed(in_studio, request),
                   "a source added with another directivity: the first one kept, as the designer gives them");
+    const bool first_kept = last.model.sources[0] == before.sources[0];
+    report.expect(last.model.source_revisions.size() == 2 &&
+                      (last.model.source_revisions[0] == before.source_revisions[0]) == first_kept &&
+                      last.model.source_revisions[1] != 0 &&
+                      last.model.source_revisions[1] != before.source_revisions[0],
+                  "a source added: the first keeps its revision only if its design is kept (its share of the budget "
+                  "may change), the new one has its own");
 
+    before = last.model;
     request.sources[0].pose.position.x = 2.5;
     report.expect(next(solver, request, last) == designed(in_studio, request),
                   "a source moved: it alone designed again, as the designer gives them");
+    report.expect(last.model.source_revisions[0] != before.source_revisions[0] &&
+                      last.model.source_revisions[1] == before.source_revisions[1],
+                  "a source moved: its revision new, the other's kept");
 
     request.path_budget = 64;
     const SceneDesign shared = next(solver, request, last);

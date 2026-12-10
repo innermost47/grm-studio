@@ -7,7 +7,8 @@
 //
 // Each source is heard into its own buffers, then the sources are added in their order: given helper threads
 // (kit/realtime_workers.hpp), the sources are heard in parallel, and the ears get the same bits whatever the number
-// of threads.
+// of threads. A source's design can be set at once, or staged: then it is set by the thread that hears the source,
+// at the start of the next render, so that a scene whose sources all changed is set in parallel too.
 #pragma once
 
 #include <algorithm>
@@ -38,6 +39,7 @@ public:
             source.prepare(sample_rate, paths, max_delay, std::max(1, block));
         tail_input_.assign(static_cast<std::size_t>(std::max(1, block)), 0.0f);
         heard_.assign(sources * HEARD * tail_input_.size(), 0.0f);
+        staged_.assign(sources, nullptr);
     }
 
     // the threads that hear the sources with the audio thread; none (nullptr): the audio thread alone
@@ -52,6 +54,10 @@ public:
 
     void set(std::size_t source, const SourceDesign& design) { sources_[source].set(design); }
 
+    // `design` set for `source` at the start of the next render, by the thread that hears it; it must live until
+    // then. A design staged again before that replaces the first.
+    void stage(std::size_t source, const SourceDesign& design) { staged_[source] = &design; }
+
     // `count` samples of each source (in the order prepared; the missing ones are silent), heard: added into each ear
     void render(std::span<const float* const> sources, float* left, float* right, int count)
     {
@@ -62,6 +68,7 @@ public:
             const int n = std::min(block, count - done);
             const auto size = static_cast<std::size_t>(n);
             auto hear = [&](std::size_t s) {
+                set_staged(s);
                 float* heard = buffer(s, 0);
                 std::fill_n(heard, HEARD * tail_input_.size(), 0.0f);
                 sources_[s].render(sources[s] + done, heard, buffer(s, 1), buffer(s, 2), n);
@@ -81,6 +88,9 @@ public:
                 }
             tail_.render(tail_input_.data(), left + done, right + done, n);
         }
+        // the sources not heard this time still take what was staged for them, while it lives
+        for (std::size_t s = playing; s < sources_.size(); ++s)
+            set_staged(s);
     }
 
     void silence()
@@ -94,6 +104,14 @@ private:
     // what each source gives: its left ear, its right ear, its send into the tail
     static constexpr std::size_t HEARD = 3;
 
+    void set_staged(std::size_t source)
+    {
+        if (staged_[source] == nullptr)
+            return;
+        sources_[source].set(*staged_[source]);
+        staged_[source] = nullptr;
+    }
+
     float* buffer(std::size_t source, std::size_t which)
     {
         return heard_.data() + (source * HEARD + which) * tail_input_.size();
@@ -103,6 +121,7 @@ private:
     std::vector<SceneSource> sources_;
     std::vector<float> tail_input_;
     std::vector<float> heard_; // HEARD buffers of a block per source
+    std::vector<const SourceDesign*> staged_; // each source's design to set at the next render, if any
     RealtimeWorkers* workers_ = nullptr;
 };
 } // namespace grms

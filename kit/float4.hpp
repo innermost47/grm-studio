@@ -34,6 +34,18 @@ public:
 #endif
     }
 
+    // `x` in the four lanes
+    static Float4 splat(float x)
+    {
+#if GRMS_FLOAT4_SSE2
+        return Float4(_mm_set1_ps(x));
+#elif GRMS_FLOAT4_NEON
+        return Float4(vdupq_n_f32(x));
+#else
+        return Float4(Lanes{x, x, x, x});
+#endif
+    }
+
     static Float4 load(const float* p)
     {
 #if GRMS_FLOAT4_SSE2

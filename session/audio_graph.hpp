@@ -4,7 +4,8 @@
 // What plays the room on the audio thread: each instrument renders one output per point it radiates from
 // (session/instrument_voice.hpp), and the room hears every point (scene/room_scene.hpp) on the threads given
 // (kit/realtime_workers.hpp). At the start of each block the newest scene designed and each instrument's newest model
-// are taken from their solvers; the notes sent since (kit/event_queue.hpp, one queue per thread sending them) are
+// are taken from their solvers (only what changed is set: the room or a source whose revision is new, each source by
+// the thread that hears it); the notes sent since (kit/event_queue.hpp, one queue per thread sending them) are
 // played at their sample of the block. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
@@ -15,6 +16,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -63,6 +65,8 @@ public:
         playing_.assign(voices_.size(), 0);
         radiated_ = std::vector<std::atomic<float>>(voices_.size());
         design_ = nullptr;
+        room_set_ = 0;
+        sources_set_.assign(points, 0);
     }
 
     // a note for the next block, from one thread per `producer` (below session::NOTE_PRODUCERS: the message thread
@@ -130,10 +134,17 @@ private:
         if (newest == design_ || newest == nullptr)
             return;
         design_ = newest;
-        scene_.set(design_->room);
+        if (design_->room_revision == 0 || design_->room_revision != room_set_)
+            scene_.set(design_->room);
+        room_set_ = design_->room_revision;
         const std::size_t sources = std::min(design_->sources.size(), heard_.size());
         for (std::size_t s = 0; s < sources; ++s)
-            scene_.set(s, design_->sources[s]);
+        {
+            const std::uint64_t revision = s < design_->source_revisions.size() ? design_->source_revisions[s] : 0;
+            if (revision == 0 || revision != sources_set_[s])
+                scene_.stage(s, design_->sources[s]); // the design lives until the next one is taken
+            sources_set_[s] = revision;
+        }
     }
 
     // each voice's loudest sum of its points over this block, kept until asked
@@ -202,6 +213,8 @@ private:
     std::vector<int> playing_;  // each voice's points this block
     SceneWorker* scene_worker_ = nullptr;
     const SceneDesign* design_ = nullptr;
+    std::uint64_t room_set_ = 0;              // the revisions set (0: none, or a design without revisions)
+    std::vector<std::uint64_t> sources_set_;
     RoomScene scene_;
     int block_ = 1;
     std::vector<float> outputs_;       // a block per point

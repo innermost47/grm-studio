@@ -8,7 +8,8 @@
 // scene driven by hand with the same models, each gesture through the same player's hands, bit for bit, on the audio
 // thread alone or with three helpers, the player knowing where each field stands (their arm's travel); the gestures
 // the hands could not play are counted (three strikes in 3 ms: one at least); gestures for an instrument the graph
-// does not have are ignored.
+// does not have are ignored. A part on the song's clock (flams, a muted note, a harmonic; stopped while a finger is
+// laid) sounds as its gestures sent by hand at the samples they fall on, bit for bit.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -22,9 +23,12 @@
 #include "instruments/handpan/field_shapes.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_player.hpp"
+#include "instruments/handpan/pattern_compiler.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
 #include "models/air_conditions.hpp"
+#include "models/compiled_part.hpp"
+#include "models/handpan/pattern.hpp"
 #include "models/handpan/engine_output.hpp"
 #include "models/handpan/solve_request.hpp"
 #include "models/hrir_set.hpp"
@@ -43,6 +47,8 @@
 #include "scene/scene_designer.hpp"
 #include "scene/scene_solver.hpp"
 #include "session/audio_graph.hpp"
+#include "session/parts/part_playback.hpp"
+#include "session/transport.hpp"
 #include "session/players/handpan_performer.hpp"
 #include "session/players/handpan_targets.hpp"
 #include "session/voices/handpan_voice.hpp"
@@ -98,6 +104,52 @@ std::vector<float> through_graph(AudioGraph& graph, std::vector<float>& right)
         for (const Sent& s : notes)
             if (s.block == b)
                 graph.play(s.event, s.producer);
+        const auto at = static_cast<std::size_t>(b * BLOCK);
+        graph.process(left.data() + at, right.data() + at, BLOCK);
+    }
+    return left;
+}
+
+// a part of flams, a muted note and a harmonic, at 240 BPM, stopped at block STOP_BLOCK (a finger still laid)
+constexpr double PART_TEMPO = 240.0;
+constexpr int STOP_BLOCK = 150;
+CompiledPart part()
+{
+    using handpan::HitKind;
+    handpan::Pattern pattern;
+    pattern.hits = {{0, 0, 0.0, 0.0, 0.9},
+                    {0, 0, 0.0, 0.0, 0.4},
+                    {2, 3, 0.3, -0.2, 0.6, HandChoice::automatic, HitKind::muted, 16},
+                    {4, 5, 0.0, 0.0, 0.7, HandChoice::automatic, HitKind::harmonic_octave, 2},
+                    {7, 1, -0.5, 0.1, 0.8, HandChoice::left}};
+    const std::vector<int> notes(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    return {handpan::PatternCompiler::compile(pattern, notes, 0), pattern.length_beats()};
+}
+
+// the graph's ears playing `played` on its clock, or its gestures sent by hand at their samples (a clock and a
+// playback of the test's own)
+std::vector<float> with_part(AudioGraph& graph, const CompiledPart& played, bool on_clock, std::vector<float>& right)
+{
+    std::vector<float> left(static_cast<std::size_t>(BLOCK * BLOCKS));
+    right.assign(left.size(), 0.0f);
+    Transport clock;
+    PartPlayback playback;
+    playback.set(&played, [](int, const Gesture&) {});
+    Transport& asked = on_clock ? graph.transport() : clock;
+    if (on_clock)
+        graph.set_part(0, played);
+    asked.set_tempo(PART_TEMPO);
+    asked.play();
+    for (int b = 0; b < BLOCKS; ++b)
+    {
+        if (b == STOP_BLOCK)
+            asked.stop();
+        if (!on_clock)
+            playback.gather(clock.advance(RATE, BLOCK), BLOCK, [&](int at, const Gesture& gesture) {
+                Gesture sent_now = gesture;
+                sent_now.offset = at;
+                graph.play(sent_now);
+            });
         const auto at = static_cast<std::size_t>(b * BLOCK);
         graph.process(left.data() + at, right.data() + at, BLOCK);
     }
@@ -231,5 +283,31 @@ int main()
         report.expect(refused == refused_by_hand && refused >= 1 && player.refused() == 0,
                       "the gestures two hands could not play, counted as by hand, until asked");
     }
+
+    // a part on the graph's clock = its gestures sent by hand at their samples
+    std::vector<std::vector<float>> ears;
+    for (const bool on_clock : {true, false})
+    {
+        HandpanVoice voice;
+        voice.request(instrument);
+        voice.wait_idle();
+        HandpanPerformer player({0}, {&voice}, PlayerHands{});
+        player.set_reach(reach_of(model->sound()));
+        AudioGraph graph;
+        graph.prepare(designer, {&voice}, {&player}, scene, PATHS, BLOCK);
+        std::vector<float> right;
+        ears.push_back(with_part(graph, part(), on_clock, right));
+        ears.push_back(right);
+    }
+    test::Identical played;
+    float loudest = 0.0f;
+    for (std::size_t n = 0; n < ears[0].size(); ++n)
+    {
+        played.compare(ears[0][n], ears[2][n]);
+        played.compare(ears[1][n], ears[3][n]);
+        loudest = std::max(loudest, std::fabs(ears[0][n]));
+    }
+    report.expect(loudest > 0.0f, "the part heard");
+    played.expect(report, "a part on the clock = its gestures sent at their samples, stopped with a finger laid");
     return report.finish();
 }

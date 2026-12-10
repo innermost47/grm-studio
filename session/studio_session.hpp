@@ -7,7 +7,9 @@
 // within the share of each block left to it. Each player of the setup plays the hand pans that name them
 // (session/players/handpan_performer.hpp), knowing where each field stands. Moving the listener or an instrument asks
 // the scene solver again, tells the players where the fields went and designs again the sympathy of the instruments
-// through the room's air (session/sympathy/air_sympathy.hpp); the audio thread takes them at its next block. The audio thread is stopped before the session is destroyed.
+// through the room's air (session/sympathy/air_sympathy.hpp); the audio thread takes them at its next block. Each hand
+// pan plays the part set for it (a pattern compiled, instruments/handpan/pattern_compiler.hpp) along the song's clock
+// (session/transport.hpp). The audio thread is stopped before the session is destroyed.
 #pragma once
 
 #include <cstddef>
@@ -22,9 +24,12 @@
 #include <vector>
 
 #include "constants/handpan/sound.hpp"
+#include "instruments/handpan/pattern_compiler.hpp"
 #include "kit/realtime_workers.hpp"
 #include "modules/propagation/air_density.hpp"
 #include "modules/propagation/sound_speed.hpp"
+#include "models/compiled_part.hpp"
+#include "models/handpan/pattern.hpp"
 #include "models/handpan/solve_request.hpp"
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
@@ -128,6 +133,17 @@ public:
         setup_.players.at(player) = hands;
         performers_.at(player)->set_hands(hands);
     }
+
+    // the part hand pan `instrument` plays along the song, from the next block on (no hits: none)
+    void set_part(std::size_t instrument, const handpan::Pattern& pattern)
+    {
+        const std::vector<int>& notes = setup_.hand_pans.at(instrument).settings.notes;
+        graph_.set_part(instrument,
+                        {handpan::PatternCompiler::compile(pattern, notes, instrument), pattern.length_beats()});
+    }
+
+    // the song's clock: played, paused, stopped and its tempo set from any thread
+    Transport& transport() { return graph_.transport(); }
 
     void move_listener(const Pose& listener)
     {

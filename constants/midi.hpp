@@ -6,6 +6,9 @@
 
 namespace grms::midi
 {
+// notes 0-127
+inline constexpr int NOTES = 128;
+
 // note-on velocities 0-127 (0 is a note-off)
 inline constexpr int VELOCITIES = 128;
 

@@ -10,7 +10,9 @@
 // the player it names when it is for any of their instruments; rendering also stops at the sample a player's finger
 // waits for. The graph counts the samples it plays: the players' time. After each stretch rendered, the modes the
 // room's air couples between instruments exchange (session/sympathy/air_sympathy.hpp), the newest design taken at the
-// start of a block. The loudest each instrument radiated since it was last asked is kept for the
+// start of a block. The song's clock (session/transport.hpp) advances block after block; each instrument's part
+// (session/parts/part_playback.hpp), the newest set taken at the start of a block, adds its gestures at their samples,
+// after those played live at the same sample, played by the same player. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
 #pragma once
@@ -32,6 +34,8 @@
 #include "kit/mailbox.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
+#include "models/clock_block.hpp"
+#include "models/compiled_part.hpp"
 #include "models/gesture.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
@@ -40,7 +44,9 @@
 #include "scene/scene_designer.hpp"
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
+#include "session/parts/part_playback.hpp"
 #include "session/sympathy/air_sympathy.hpp"
+#include "session/transport.hpp"
 
 namespace grms
 {
@@ -86,6 +92,13 @@ public:
         heard_.assign(points, nullptr);
         playing_.assign(voices_.size(), 0);
         radiated_ = std::vector<std::atomic<float>>(voices_.size());
+        parts_.clear();
+        part_boxes_.clear();
+        for (std::size_t v = 0; v < voices_.size(); ++v)
+        {
+            parts_.emplace_back(v);
+            part_boxes_.push_back(std::make_unique<Mailbox<CompiledPart>>());
+        }
         design_ = nullptr;
         room_set_ = 0;
         sources_set_.assign(points, 0);
@@ -97,6 +110,16 @@ public:
 
     // message thread: the modes the room's air couples between the instruments, from the next block on
     void set_sympathy(const SympathyDesign& design) { sympathy_box_.post(std::make_unique<SympathyDesign>(design)); }
+
+    // message thread: the part `instrument` plays from the next block on (an empty one: none)
+    void set_part(std::size_t instrument, const CompiledPart& part)
+    {
+        if (instrument < part_boxes_.size())
+            part_boxes_[instrument]->post(std::make_unique<CompiledPart>(part));
+    }
+
+    // the song's clock: played, paused, stopped and its tempo set from any thread
+    Transport& transport() { return transport_; }
 
     // any thread but the audio one: the loudest an instrument radiated since it was last asked (full scale at 1 m)
     float radiated(std::size_t voice) { return voice < radiated_.size() ? radiated_[voice].exchange(0.0f) : 0.0f; }
@@ -137,7 +160,8 @@ private:
         for (InstrumentPlayer* player : players_)
             player->update();
         sympathy_ = sympathy_box_.take();
-        const std::size_t pending = take_events(count);
+        std::size_t pending = take_events(count);
+        pending = take_parts(count, pending);
         std::size_t next = 0;
         for (int done = 0; done < count;)
         {
@@ -235,12 +259,39 @@ private:
                     break;
                 Gesture placed = *event;
                 placed.offset = std::clamp(placed.offset, 0, count - 1);
-                std::size_t at = taken++;
-                for (; at > 0 && pending_[at - 1].offset > placed.offset; --at)
-                    pending_[at] = pending_[at - 1];
-                pending_[at] = placed;
+                place(placed, taken);
             }
         return taken;
+    }
+
+    // each part's gestures of this block, after the ones waiting (`pending` of them), each at its sample
+    std::size_t take_parts(int count, std::size_t pending)
+    {
+        const ClockBlock block = transport_.advance(sample_rate_, count);
+        const auto emit = [&](int sample, const Gesture& gesture) {
+            Gesture placed = gesture;
+            placed.offset = sample;
+            place(placed, pending);
+        };
+        for (std::size_t v = 0; v < parts_.size(); ++v)
+        {
+            const CompiledPart* newest = part_boxes_[v]->take();
+            if (newest != parts_[v].part())
+                parts_[v].set(newest, emit);
+            parts_[v].gather(block, count, emit);
+        }
+        return pending;
+    }
+
+    // `gesture` among the `taken` waiting, after those at its sample or before (dropped when they are too many)
+    void place(const Gesture& gesture, std::size_t& taken)
+    {
+        if (taken >= pending_.size())
+            return;
+        std::size_t at = taken++;
+        for (; at > 0 && pending_[at - 1].offset > gesture.offset; --at)
+            pending_[at] = pending_[at - 1];
+        pending_[at] = gesture;
     }
 
     // `count` samples of every voice from `from`, each point into its output
@@ -275,6 +326,9 @@ private:
     std::int64_t clock_ = 0; // samples played
     double sample_rate_ = 1.0;
     Mailbox<SympathyDesign> sympathy_box_;
+    Transport transport_;
+    std::vector<PartPlayback> parts_;                              // each instrument's
+    std::vector<std::unique_ptr<Mailbox<CompiledPart>>> part_boxes_; // each instrument's newest part
     const SympathyDesign* sympathy_ = nullptr;
     std::vector<int> playing_;  // each voice's points this block
     SceneWorker* scene_worker_ = nullptr;

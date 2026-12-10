@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The studio's window content (the validated mockup, 10/12/2026): the bar along the top, the room seen from the
-// listener, the column of the instrument picked; the sound card's settings in a modal. The keys 1 to 9 strike the
+// listener, the conductor under it (the transport and the cards of the piece), the column of the instrument picked;
+// the sound card's settings in a modal. The keys 1 to 9 strike the
 // hand pan's fields, the ding first.
 #pragma once
 
@@ -12,6 +13,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
+#include "app/widgets/conductor_panel.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/modal.hpp"
 #include "app/widgets/room_view.hpp"
@@ -41,6 +43,7 @@ private:
     StudioAudio& audio_;
     TopBar top_bar_;
     RoomView room_;
+    ConductorPanel conductor_;
     InstrumentPanel panel_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> device_selector_;
     std::unique_ptr<Modal> settings_;

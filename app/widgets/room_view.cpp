@@ -7,7 +7,7 @@
 
 #include "app/room/head_dial.hpp"
 #include "app/style/typefaces.hpp"
-#include "constants/handpan/scales.hpp"
+#include "instruments/handpan/scale_finder.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_view.hpp"
 #include "constants/ui/sizes.hpp"
@@ -16,18 +16,6 @@
 
 namespace grms::ui
 {
-namespace
-{
-// the name of the scale a hand pan's notes are, or none
-juce::String scale_name(const std::vector<int>& notes)
-{
-    for (const Scale& scale : handpan::SCALES)
-        if (scale.notes() == notes)
-            return scale.name;
-    return {};
-}
-} // namespace
-
 RoomView::RoomView(StudioAudio& audio) : audio_(audio), frames_(this, [this](double seconds) { advance(seconds); }) {}
 
 void RoomView::refresh()
@@ -136,7 +124,8 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
         if (!at)
             continue;
         const juce::String name = "HAND PAN";
-        const juce::String detail = scale_name(session->setup().hand_pans[i].settings.notes);
+        const juce::String detail =
+            juce::String(handpan::ScaleFinder::name(session->setup().hand_pans[i].settings.notes));
         const juce::Font title = Typefaces::get().heading(typography::SMALL);
         const juce::Font body = Typefaces::get().body(typography::CAPTION);
         const float width = std::max(juce::GlyphArrangement::getStringWidth(title, name),

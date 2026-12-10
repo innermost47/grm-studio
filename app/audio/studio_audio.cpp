@@ -96,13 +96,10 @@ void StudioAudio::open_for(double sample_rate, int block)
         return;
     if (opener_.joinable())
         opener_.join();
+    if (session_ != nullptr) // the room, the instruments, their parts and the piece as they are now
+        setup_ = session_->setup();
     setup_.sample_rate = sample_rate;
     setup_.block = block;
-    if (session_ != nullptr)
-    {
-        setup_.listener = session_->setup().listener;
-        setup_.hand_pans = session_->setup().hand_pans;
-    }
     opening_ = true;
     error_.clear();
     opener_ = std::thread([this, setup = setup_, raise = helper_priority()] {

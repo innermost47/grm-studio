@@ -7,6 +7,8 @@
 
 #include "constants/handpan/scales.hpp"
 #include "constants/session.hpp"
+#include "constants/ui/conductor.hpp"
+#include "models/section.hpp"
 #include "models/room_finish.hpp"
 #include "scene/room/room_finishes.hpp"
 
@@ -24,6 +26,10 @@ StudioSetup StudioApplication::first_setup()
     pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     pan.pose = session::FIRST_HAND_PAN;
     setup.hand_pans.push_back(pan);
+    Section first; // one card to start from
+    first.name = "A";
+    first.bars = conductor::SECTION_BARS_DEFAULT;
+    setup.conductor.sections.push_back(first);
     return setup;
 }
 

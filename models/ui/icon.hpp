@@ -18,6 +18,12 @@ enum class Icon
     open,
     save,
     caret_down,
+    pause,
+    add,
+    duplicate,
+    remove,
+    edit,
+    menu,
     COUNT
 };
 } // namespace grms::ui

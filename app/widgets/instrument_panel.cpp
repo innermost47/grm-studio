@@ -7,7 +7,7 @@
 
 #include "app/style/typefaces.hpp"
 #include "constants/angles.hpp"
-#include "constants/handpan/scales.hpp"
+#include "instruments/handpan/scale_finder.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/meter.hpp"
 #include "constants/ui/sizes.hpp"
@@ -96,10 +96,8 @@ void InstrumentPanel::paint(juce::Graphics& g)
     g.drawText("HAND PAN", juce::Rectangle<float>(area.getX(), y, area.getWidth(), typography::SMALL + spacing::SM),
                juce::Justification::centredLeft);
     y += typography::SMALL + spacing::MD;
-    juce::String scale = "custom scale";
-    for (const Scale& s : handpan::SCALES)
-        if (s.notes() == pan.settings.notes)
-            scale = s.name;
+    const std::string found = handpan::ScaleFinder::name(pan.settings.notes);
+    const juce::String scale = found.empty() ? juce::String("custom scale") : juce::String(found);
     g.setColour(juce::Colour(colours::TEXT));
     g.setFont(Typefaces::get().body(typography::HEADING));
     g.drawText(scale + juce::String::fromUTF8("  \xc2\xb7  steel, ") + juce::String(pan.settings.notes.size()) +

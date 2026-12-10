@@ -113,6 +113,7 @@ public:
                        setup_.block, &workers_);
         design_sympathy();
         request_scene();
+        graph_.transport().set_tempo(setup_.tempo);
         play_piece();
     }
 
@@ -175,8 +176,15 @@ public:
             graph_.set_part(i, songs[i]);
     }
 
-    // the song's clock: played, paused, stopped and its tempo set from any thread
+    // the song's clock: played, paused and stopped from any thread
     Transport& transport() { return graph_.transport(); }
+
+    // the piece's tempo (BPM), from the next block on
+    void set_tempo(double bpm)
+    {
+        graph_.transport().set_tempo(bpm);
+        setup_.tempo = graph_.transport().tempo();
+    }
 
     void move_listener(const Pose& listener)
     {

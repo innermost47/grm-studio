@@ -19,6 +19,15 @@ inline constexpr double QUARTER_NOTE = 4.0;      // a whole note in quarter note
 inline constexpr int HIT_VELOCITY_MIN = 1;
 inline constexpr int HIT_VELOCITY_MAX = midi::VELOCITIES - 1;
 
+// ---- the signatures offered: numerator, denominator, steps in a beat (sixteenths; v0.2.3's SIGNATURES)
+inline constexpr int SIGNATURES[][3] = {{4, 4, 4}, {3, 4, 4}, {2, 4, 4}, {5, 4, 4},
+                                        {6, 8, 2}, {7, 8, 2}, {9, 8, 2}, {12, 8, 2}};
+
+// ---- a section of the conductor: the most bars it lasts, the most times it plays (v0.2.3's BAR_CHOICES and
+// BLOCK_COUNT_MAX)
+inline constexpr int SECTION_BARS_MAX = 16;
+inline constexpr int SECTION_REPEATS_MAX = 16;
+
 // ---- a flam: the second finger lands this long after the first (each grace this much earlier than the next)
 inline constexpr double FLAM_GAP = 0.03; // s
 } // namespace grms::parts

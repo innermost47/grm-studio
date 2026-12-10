@@ -12,6 +12,8 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
 
 ## The interface: the room first
 
+![The studio: a D Kurd hand pan in an 8 m studio, seen from the listener, the conductor's cards below](docs/images/studio.png)
+
 - **The room is the home.** A project starts by choosing a room, not an empty track. Instruments stand in it; the
   listener is an object you pick up and move.
 - **Seen from the listener.** The room is drawn in perspective from where you sit: what you see is what you hear.
@@ -31,7 +33,8 @@ colours heated steel takes, from straw to blue.
 
 ## Status
 
-**Early development: there is no application to play yet.** The studio is being built from the GRM instruments that
+**Early development.** The application opens a room with a hand pan you can strike, move and hear binaurally, and a
+conductor whose cards (sections) you add, reorder and play; composing parts in the hand pan roll comes next. The studio is being built from the GRM instruments that
 already exist, in milestones chosen so that nothing is done twice ([architecture](docs/architecture.md), section 11):
 
 1. **The kit** (done): a lock-free mailbox, the solver worker, measured values and network helpers, calibrations
@@ -41,8 +44,9 @@ already exist, in milestones chosen so that nothing is done twice ([architecture
    resonator, multipole radiation, couplings between bodies, a finger exciter); the room and the binaural listener
    (done: image sources and a feedback delay network, heard through measured heads, sources and listener that move
    without a click); the design system (done); the real-time budget (measured, then solved on each machine at
-   start-up: the paths go to the most energetic reflections, on several cores); next, the session, the conductor and
-   the room seen from the listener.
+   start-up: the paths go to the most energetic reflections, on several cores); the session, the room seen from the
+   listener, sympathy through the room's air, parts, the transport and the conductor's cards (done); next, the hand
+   pan roll and saving a project.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

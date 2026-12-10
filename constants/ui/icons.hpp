@@ -17,5 +17,6 @@ inline constexpr std::size_t COUNT = static_cast<std::size_t>(Icon::COUNT);
 inline constexpr std::array<const char*, COUNT> FILES{
     "play.svg",      "stop.svg", "record.svg", "repeat.svg",      "metronome.svg",
     "gear.svg",      "x.svg",    "folder-open.svg", "floppy-disk.svg", "caret-down.svg",
+    "pause.svg",     "plus.svg", "copy.svg",   "trash.svg",       "pencil-simple.svg", "dots-three.svg",
 };
 } // namespace grms::ui::icons

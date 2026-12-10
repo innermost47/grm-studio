@@ -4,7 +4,7 @@
 // What a session opens with (session/studio_session.hpp): the room, its air, the head heard through, the sound
 // card's rate and block, the threads the audio thread shares the room with and the share of each block the room may
 // take (studio settings), the listener, the players and the instruments standing in the room (each played by one of
-// them: a player may play several hand pans), and the piece the conductor directs (models/conductor.hpp).
+// them: a player may play several hand pans), and the piece the conductor directs (models/conductor.hpp) at its tempo.
 #pragma once
 
 #include <cstddef>
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "constants/session.hpp"
+#include "constants/transport.hpp"
 #include "models/air_conditions.hpp"
 #include "models/conductor.hpp"
 #include "models/handpan/placed_hand_pan.hpp"
@@ -37,6 +38,7 @@ struct StudioSetup
     std::vector<PlayerHands> players{PlayerHands{}};
     std::vector<handpan::PlacedHandPan> hand_pans;
     Conductor conductor;
+    double tempo = transport::TEMPO_DEFAULT; // BPM
 
     bool operator==(const StudioSetup&) const = default;
 };

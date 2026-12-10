@@ -10,17 +10,20 @@
 //   - the hand pan (D Kurd, its nine fields ringing);
 //   - the solver: a room designed, a source designed along N paths;
 //   - the cost network (scene/cost_network.hpp) solved from small scenes, its predictions of larger ones measured;
+//   - the start-up probe (scene/cost_probe.hpp), on one thread and eight;
 //   - eight sources heard on 1 to 16 threads (kit/realtime_workers.hpp), each block at its time, the helpers sleeping
 //     between blocks or spinning through them.
 //
-// In the 8 m test studio (tests/support/test_rooms.hpp), heard through the KEMAR, the source 1.5 m from the listener.
+// In the 8 m test studio (tests/support/test_rooms.hpp), heard through the KEMAR, the source and the listener where
+// the start-up probe puts them (constants/budget.hpp).
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <deque>
 #include <exception>
 #include <memory>
-#include <random>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -29,12 +32,15 @@
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_instrument.hpp"
 #include "discover.hpp"
+#include "constants/budget.hpp"
 #include "kit/cost_meter.hpp"
 #include "kit/realtime_workers.hpp"
 #include "models/air_conditions.hpp"
 #include "models/cost_case.hpp"
 #include "models/cost_model.hpp"
 #include "models/cost_stats.hpp"
+#include "models/cost_timing.hpp"
+#include "models/machine_costs.hpp"
 #include "models/handpan/settings.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
@@ -43,6 +49,7 @@
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/cost_network.hpp"
+#include "scene/cost_probe.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/omnidirectional.hpp"
@@ -68,10 +75,10 @@ constexpr std::size_t PARALLEL_PATHS = 64;
 constexpr std::array<std::size_t, 5> HELPERS{0, 1, 3, 7, 15};
 constexpr std::array<double, 2> SPINS{0.0, 0.01}; // s: asleep between blocks, or spinning through them
 
-// the cost network solved from small scenes (sources, paths each), as a short measurement at start-up would, then
-// asked to predict larger ones
-constexpr std::array<std::pair<std::size_t, std::size_t>, 4> MODEL_SMALL{{{1, 1}, {1, 8}, {1, 32}, {2, 16}}};
-constexpr std::size_t MODEL_SMALL_PATHS = 32;
+constexpr std::array<std::size_t, 2> PROBE_THREADS{1, 8}; // the start-up probe on one thread, then eight
+
+// the cost network solved from the start-up probe's small scenes (constants/budget.hpp), then asked to predict larger
+// ones (sources, paths each)
 constexpr std::array<std::pair<std::size_t, std::size_t>, 10> MODEL_LARGE{
     {{1, 96}, {1, 128}, {1, 160}, {1, 192}, {1, 224}, {2, 48}, {2, 64}, {2, 96}, {4, 32}, {8, 64}}};
 
@@ -85,40 +92,19 @@ double us(double seconds) { return seconds * 1e6; }
 // the share of the block's real time a cost takes (%)
 double share(double seconds, int block, double rate) { return 100.0 * seconds * rate / block; }
 
-std::vector<float> noise(std::size_t count)
+// a scene of `sources` sources (0: the tail alone) along `paths` paths each, rendered block after block (paced: each
+// block at its time), as the start-up probe renders its own
+CostCase scene_case(const SceneDesigner& designer, std::size_t sources, std::size_t paths, int block,
+                    RealtimeWorkers* workers = nullptr, bool paced = false)
 {
-    std::mt19937 generator(47);
-    std::uniform_real_distribution<float> uniform(-0.5f, 0.5f);
-    std::vector<float> samples(count);
-    for (float& x : samples)
-        x = uniform(generator);
-    return samples;
+    const CostTiming timing{WARMUP_SECONDS, TIMED_SECONDS, paced ? PACED_RUNS : MIN_RUNS, paced};
+    return CostProbe::measured(designer, sources, paths, block, timing, workers);
 }
 
-// a scene of `sources` sources (0: the tail alone) along `paths` paths each, rendered block after block
 CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::size_t paths, int block,
                      RealtimeWorkers* workers = nullptr, bool paced = false)
 {
-    const double rate = designer.sample_rate();
-    const std::size_t capacity = std::min(paths, designer.max_paths());
-    RoomScene scene;
-    scene.prepare(rate, designer.air(), sources, capacity, designer.max_delay(), block);
-    scene.use(workers);
-    scene.set(designer.room());
-    if (sources > 0)
-    {
-        const SourceDesign design = designer.source(SOURCE, Omnidirectional(), LISTENER, paths);
-        for (std::size_t s = 0; s < sources; ++s)
-            scene.set(s, design);
-    }
-    const std::vector<float> input = noise(static_cast<std::size_t>(block));
-    const std::vector<const float*> inputs(sources, input.data());
-    std::vector<float> left(static_cast<std::size_t>(block)), right(left.size());
-    const auto work = [&] { scene.render(inputs, left.data(), right.data(), block); };
-    const auto warmup = static_cast<std::size_t>(WARMUP_SECONDS * rate / block) + 1;
-    if (paced)
-        return CostMeter::measure_paced(work, block / rate, warmup, PACED_RUNS);
-    return CostMeter::measure(work, warmup, MIN_RUNS, TIMED_SECONDS);
+    return scene_case(designer, sources, paths, block, workers, paced).cost;
 }
 
 CostStats hand_pan_cost(double rate, int block)
@@ -155,11 +141,11 @@ void print_rates(const std::deque<SceneDesigner>& designers)
                     share(pan.p99, REFERENCE_BLOCK, rate));
         for (const std::size_t paths : PATHS)
         {
-            const CostStats source = scene_cost(designer, 1, paths, REFERENCE_BLOCK);
-            const SourceDesign design = designer.source(SOURCE, Omnidirectional(), LISTENER, paths);
+            const CostCase measured = scene_case(designer, 1, paths, REFERENCE_BLOCK);
+            const CostStats& source = measured.cost;
             const double median = source.median - tail.median, p99 = source.p99 - tail.median;
             std::printf("| one source, %zu paths%s | %.1f kHz | %.1f | %.1f | %.2f %% / %.2f %% |\n",
-                        design.paths.size(), paths == SceneDesigner::EVERY_IMAGE ? " (every image)" : "",
+                        measured.paths, paths == SceneDesigner::EVERY_IMAGE ? " (every image)" : "",
                         rate / 1e3, us(median), us(p99), share(median, REFERENCE_BLOCK, rate),
                         share(p99, REFERENCE_BLOCK, rate));
         }
@@ -214,23 +200,26 @@ void print_cores(const SceneDesigner& designer)
         }
 }
 
-// a case of the model: `sources` sources of `paths` paths, measured on one thread
-CostCase measured_case(const SceneDesigner& designer, std::size_t sources, std::size_t paths)
+// the most paths of the probe's scenes, all sources together
+std::size_t probe_paths()
 {
-    return {sources, paths, REFERENCE_BLOCK, scene_cost(designer, sources, paths, REFERENCE_BLOCK)};
+    std::size_t most = 0;
+    for (const auto& [sources, paths] : budget::PROBE_SCENES)
+        most = std::max(most, sources * paths);
+    return most;
 }
 
 void print_model(const SceneDesigner& designer)
 {
     const double rate = designer.sample_rate();
     std::printf("\n### The cost network (%.1f kHz, block of %d, one thread)\n\n", rate / 1e3, REFERENCE_BLOCK);
-    std::vector<CostCase> small{measured_case(designer, 0, 1)};
-    for (const auto& [sources, paths] : MODEL_SMALL)
-        small.push_back(measured_case(designer, sources, paths));
+    std::vector<CostCase> small{scene_case(designer, 0, 1, REFERENCE_BLOCK)};
+    for (const auto& [sources, paths] : budget::PROBE_SCENES)
+        small.push_back(scene_case(designer, sources, paths, REFERENCE_BLOCK));
     const CostModel model = CostNetwork::solve(small);
     std::printf("Solved from %zu small scenes (the tail alone; up to %zu paths in all), per sample: tail %.1f ns "
                 "(+/- %.1f %%), source %.2f ns (+/- %.0f %%), path %.2f ns (+/- %.1f %%).\n\n",
-                small.size(), MODEL_SMALL_PATHS, model.tail.value * 1e9, 100.0 * model.tail.spread,
+                small.size(), probe_paths(), model.tail.value * 1e9, 100.0 * model.tail.spread,
                 model.source.value * 1e9, 100.0 * model.source.spread, model.path.value * 1e9,
                 100.0 * model.path.spread);
     std::printf("| Larger scene | Measured (us) | Predicted (us) | Error | Residual (sigmas) |\n"
@@ -238,7 +227,7 @@ void print_model(const SceneDesigner& designer)
     std::vector<double> residuals;
     for (const auto& [sources, paths] : MODEL_LARGE)
     {
-        const CostCase large = measured_case(designer, sources, paths);
+        const CostCase large = scene_case(designer, sources, paths, REFERENCE_BLOCK);
         const Measured predicted = CostNetwork::predict(model, sources, paths, REFERENCE_BLOCK);
         residuals.push_back(CostNetwork::residual(model, large));
         std::printf("| %zu x %zu paths | %.1f | %.1f | %+.1f %% | %+.1f |\n", sources, paths, us(large.cost.median),
@@ -247,6 +236,22 @@ void print_model(const SceneDesigner& designer)
     const grm::discover::HiddenNode verdict = grm::discover::hidden_node(residuals);
     std::printf("\nhidden_node on the %zu larger scenes: %s (mean residual %+.1f sigmas, t = %.1f).\n", verdict.rows,
                 verdict.needed ? "a node is missing" : "nothing is missing", verdict.value, verdict.t);
+}
+
+void print_probe(const SceneDesigner& designer)
+{
+    std::printf("\n### The start-up probe (%.1f kHz, block of %d)\n\n", designer.sample_rate() / 1e3,
+                REFERENCE_BLOCK);
+    std::printf("| Threads | Probe (ms) | Tail (ns / sample) | Path (ns / sample) | Margin (p99 / median) | "
+                "Threads' efficiency |\n|---|---|---|---|---|---|\n");
+    for (const std::size_t threads : PROBE_THREADS)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        const MachineCosts costs = CostProbe::measure(designer, REFERENCE_BLOCK, threads);
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::printf("| %zu | %.0f | %.1f | %.2f | %.2f | %.2f |\n", threads, ms(took), costs.model.tail.value * 1e9,
+                    costs.model.path.value * 1e9, costs.margin, costs.efficiency);
+    }
 }
 
 void print_solver(const HrirSet& head, const ShoeboxRoom& room, const AirConditions& air)
@@ -282,7 +287,8 @@ int main()
         const ShoeboxRoom room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
         std::printf("## Measured on this machine (%u hardware threads), Release\n",
                     std::thread::hardware_concurrency());
-        std::printf("\nThe 8 m test studio, the KEMAR of SADIE II, the source 1.5 m from the listener.\n");
+        std::printf("\nThe 8 m test studio, the KEMAR of SADIE II, the source and the listener where the start-up "
+                    "probe puts them.\n");
 
         std::vector<HrirSet> heads;
         for (const double rate : RATES)
@@ -298,6 +304,7 @@ int main()
         print_blocks(designers[1]);
         print_cores(designers[1]);
         print_model(designers[1]);
+        print_probe(designers[1]);
         print_solver(heads[1], room, air);
         return 0;
     }

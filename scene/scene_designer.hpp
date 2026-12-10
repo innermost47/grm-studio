@@ -69,6 +69,7 @@ public:
     const RoomDesign& room() const { return design_; }
 
     double mixing_time() const { return mixing_time_; } // s, from the direct sound
+    const Vector3& room_size() const { return room_.size; } // m
     const AirConditions& air() const { return air_; }
     double sample_rate() const { return sample_rate_; }
 

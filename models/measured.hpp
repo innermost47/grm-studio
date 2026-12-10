@@ -19,5 +19,7 @@ struct Measured
     constexpr double sigma_dex() const { return spread / std::numbers::ln10; }
     constexpr double low() const { return value * (1.0 - spread); }
     constexpr double high() const { return value * (1.0 + spread); }
+
+    constexpr bool operator==(const Measured&) const = default;
 };
 } // namespace grms

@@ -226,3 +226,21 @@ arrives. Ranking a source's 225 images costs the solver 1.2 ms (designing 64 pat
 
 The ranking weighs the paths, not what the sources play: a loud instrument and a quiet one at the same place are
 ranked alike. Their levels change with every note; the scene is designed when sources move.
+
+## Lot 3b: the machine measured at start-up (10/12/2026)
+
+`scene/cost_probe.hpp`, on the solver thread: the processor brought to its working speed (0.15 s of work), then the
+tail alone and the four small scenes of lot 2d (`constants/budget.hpp`), 200 blocks each, solve the cost network;
+the margin is the scenes' typical p99 over median (their median, not their worst: one scene's slowest block says
+little); with helpers, a scene of two sources per thread, 100 blocks each at its time, gives the threads' efficiency.
+`models/machine_costs.hpp` holds it all. The bench (`tools/measure_budget.cpp`) now times its scenes with the probe's
+own.
+
+| Threads | Probe (ms) | Tail (ns / sample) | Path (ns / sample) | Margin (p99 / median) | Threads' efficiency |
+|---|---|---|---|---|---|
+| 1 | 503 | 1246.4 | 27.62 | 1.42 | 1.00 |
+| 8 | 827 | 1177.1 | 29.10 | 1.51 | 0.41 |
+
+- **Half a second on one thread, under a second on eight.** Without the spin-up, the first scenes ran on a processor
+  still at rest: a path seemed to cost 38 ns instead of 28, and the margin was 4.8.
+- **Eight threads do 41 % of what eight lone cores would** (x 3.3), as the bench found in lot 2c.

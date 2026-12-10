@@ -4,8 +4,8 @@
 // The scene solver (scene/scene_solver.hpp) designs only what a request changes, and what it keeps is what designing
 // it again gives: through a run of requests (the first, the listener moved, a source added with another directivity,
 // a source moved, the path budget changed, the room changed), every design equals the scene designer's own
-// (scene/scene_designer.hpp), field for field; the scene's budget is shared by its sources. On the solver worker, the newest request is the one shown. A source
-// without a directivity, a scene without a path budget, are refused.
+// (scene/scene_designer.hpp), field for field; the scene's budget is shared by its sources. On the solver worker, the
+// newest request is the one shown. A source without a directivity, a scene without a path budget, are refused.
 #include <cstddef>
 #include <memory>
 #include <stdexcept>

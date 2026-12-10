@@ -14,5 +14,7 @@ struct CostModel
     Measured tail{0.0, 0.0};
     Measured source{0.0, 0.0};
     Measured path{0.0, 0.0};
+
+    bool operator==(const CostModel&) const = default;
 };
 } // namespace grms

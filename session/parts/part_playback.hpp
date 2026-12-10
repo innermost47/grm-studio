@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // One instrument's part played along the song, on the audio thread (GRM Hand Pan's PatternSequencer and BlockStrikes):
-// the part looped from the song's start, each gesture of a block at its sample, floor((beat - start) / beats per
+// the part looped from the song's start (or played once from it: a piece), each gesture of a block at its sample, floor((beat - start) / beats per
 // sample), in the part's order (the graph orders them by sample, stably). A flam's grace before the part's first beat is
 // played at the end of the loop before. A finger the part holds (a muted note's, a harmonic's) is lifted when the
 // transport stops or pauses, and when the part changes: none stays laid, its hand held, with no lift to come.
@@ -69,6 +69,12 @@ public:
         for (const PartGesture& g : part.gestures)
         {
             const double at = g.beat + g.offset * tempo / transport::SECONDS_PER_MINUTE;
+            if (!part.loop)
+            {
+                if (at >= from && at < to)
+                    emit(at, g.gesture);
+                continue;
+            }
             for (double k = std::ceil((from - at) / length); at + k * length < to; k += 1.0)
                 emit(at + k * length, g.gesture);
         }

@@ -5,7 +5,8 @@
 // gesture on its beat, at the velocity of its circle, where it was drawn; the hits that share a field and a step are a
 // flam, the loudest on the beat, each softer one a FLAM_GAP before the next. A muted hit strikes and presses; a harmonic
 // strikes with the bend of the mode it keeps (-1 the octave, +1 the compound fifth); the finger either lays stays for
-// the hit's length, then lifts (Anthony, 10/12/2026), within the loop. The hands are not chosen here: a hit forced to a
+// the hit's length, then lifts (Anthony, 10/12/2026): within the loop, or after the pattern's end when the pattern is
+// laid in a piece (session/conductor/song_compiler.hpp). The hands are not chosen here: a hit forced to a
 // hand keeps it, the others are the player's to choose when played (instruments/handpan/handpan_player.hpp), the same
 // player at the roll and at the keyboard, across all its hand pans (Anthony, 10/12/2026).
 #pragma once
@@ -34,9 +35,10 @@ public:
     }
 
     // the gestures of `pattern` on `instrument` of the session, a hand pan of these notes (the ding first), by beat (the
-    // lifts first on a beat); a hit on a field it does not have, or past the pattern's end, is not played
+    // lifts first on a beat); a hit on a field it does not have, or past the pattern's end, is not played. Looped, a
+    // lift past the pattern's end comes round to its start
     static std::vector<PartGesture> compile(const Pattern& pattern, const std::vector<int>& notes,
-                                            std::size_t instrument)
+                                            std::size_t instrument, bool looped = true)
     {
         const std::vector<PatternHit>& hits = pattern.hits;
         std::vector<std::size_t> order;
@@ -73,7 +75,7 @@ public:
                 g.bend = bend_of(hit.kind);
                 g.press = std::clamp(hit.press, 0.0, 1.0);
                 g.held = true;
-                gestures.push_back(lift(pattern, hit, instrument, note));
+                gestures.push_back(lift(pattern, hit, instrument, note, looped));
             }
             gestures.push_back(played);
         }
@@ -102,10 +104,12 @@ public:
 private:
     static bool same_place(const PatternHit& a, const PatternHit& b) { return a.step == b.step && a.field == b.field; }
 
-    // the lift of the finger `hit` lays, its length later, within the loop
-    static PartGesture lift(const Pattern& pattern, const PatternHit& hit, std::size_t instrument, int note)
+    // the lift of the finger `hit` lays, its length later (within the loop when `looped`)
+    static PartGesture lift(const Pattern& pattern, const PatternHit& hit, std::size_t instrument, int note,
+                            bool looped)
     {
-        const int end = (hit.step + std::max(1, hit.length)) % pattern.step_count();
+        const int later = hit.step + std::max(1, hit.length);
+        const int end = looped ? later % pattern.step_count() : later;
         PartGesture lifted{end * pattern.step_beats(), 0.0, {}};
         lifted.gesture.instrument = instrument;
         lifted.gesture.note = note;

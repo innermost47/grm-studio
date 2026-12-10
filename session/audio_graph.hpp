@@ -14,7 +14,8 @@
 // (session/parts/part_playback.hpp), the newest set taken at the start of a block, adds its gestures at their samples,
 // after those played live at the same sample, played by the same player. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
-// Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
+// Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread; the
+// graph's own queues are made with it.
 #pragma once
 
 #include <algorithm>
@@ -106,7 +107,7 @@ public:
 
     // a gesture for the next block, from one thread per `producer` (below session::GESTURE_PRODUCERS: the message thread
     // 0, a MIDI input 1), never the audio one; false when too many wait (it is dropped)
-    bool play(const Gesture& event, std::size_t producer = 0) { return events_.at(producer).push(event); }
+    bool play(const Gesture& event, std::size_t producer = 0) { return events_->at(producer).push(event); }
 
     // message thread: the modes the room's air couples between the instruments, from the next block on
     void set_sympathy(const SympathyDesign& design) { sympathy_box_.post(std::make_unique<SympathyDesign>(design)); }
@@ -251,7 +252,7 @@ private:
     std::size_t take_events(int count)
     {
         std::size_t taken = 0;
-        for (auto& queue : events_)
+        for (auto& queue : *events_)
             while (taken < pending_.size())
             {
                 const std::optional<Gesture> event = queue.pop();
@@ -339,8 +340,10 @@ private:
     int block_ = 1;
     std::vector<float> outputs_;       // a block per point
     std::vector<const float*> heard_;  // the points the scene hears this block
-    std::array<EventQueue<Gesture, session::GESTURE_CAPACITY>, session::GESTURE_PRODUCERS> events_;
+    using GestureQueues = std::array<EventQueue<Gesture, session::GESTURE_CAPACITY>, session::GESTURE_PRODUCERS>;
+    // on the heap, as the gestures waiting: a graph is too big for a thread's stack otherwise
+    std::unique_ptr<GestureQueues> events_ = std::make_unique<GestureQueues>();
     std::vector<std::atomic<float>> radiated_; // each voice's loudest, until asked
-    std::array<Gesture, session::GESTURES_PER_BLOCK> pending_{};
+    std::vector<Gesture> pending_ = std::vector<Gesture>(session::GESTURES_PER_BLOCK);
 };
 } // namespace grms

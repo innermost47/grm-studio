@@ -2,20 +2,24 @@
 // Copyright (C) 2026 Anthony Charretier
 #pragma once
 
-#include "models/handpan/settings.hpp"
 #include <cstddef>
+#include <vector>
 
+#include "models/handpan/hand_pan_part.hpp"
+#include "models/handpan/settings.hpp"
 #include "models/pose.hpp"
 
 namespace grms::handpan
 {
 // a hand pan in the room: what the player chose, where it stands and faces (its player facing its x axis), who plays
-// it (models/studio_setup.hpp: one of the session's players)
+// it (models/studio_setup.hpp: one of the session's players), the parts composed for it (the conductor's sections
+// say which plays when, models/conductor.hpp)
 struct PlacedHandPan
 {
     Settings settings;
     Pose pose;
     std::size_t player = 0;
+    std::vector<HandPanPart> parts;
 
     bool operator==(const PlacedHandPan&) const = default;
 };

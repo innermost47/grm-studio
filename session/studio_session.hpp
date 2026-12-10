@@ -8,8 +8,8 @@
 // (session/players/handpan_performer.hpp), knowing where each field stands. Moving the listener or an instrument asks
 // the scene solver again, tells the players where the fields went and designs again the sympathy of the instruments
 // through the room's air (session/sympathy/air_sympathy.hpp); the audio thread takes them at its next block. Each hand
-// pan plays the part set for it (a pattern compiled, instruments/handpan/pattern_compiler.hpp) along the song's clock
-// (session/transport.hpp). The audio thread is stopped before the session is destroyed.
+// pan plays its parts as the conductor's sections say (session/conductor/song_compiler.hpp), or one part alone while it
+// is composed, along the song's clock (session/transport.hpp). The audio thread is stopped before the session is destroyed.
 #pragma once
 
 #include <cstddef>
@@ -29,6 +29,8 @@
 #include "modules/propagation/air_density.hpp"
 #include "modules/propagation/sound_speed.hpp"
 #include "models/compiled_part.hpp"
+#include "models/conductor.hpp"
+#include "models/handpan/hand_pan_part.hpp"
 #include "models/handpan/pattern.hpp"
 #include "models/handpan/solve_request.hpp"
 #include "models/hrir_set.hpp"
@@ -53,6 +55,7 @@
 #include "session/audio_graph.hpp"
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
+#include "session/conductor/song_compiler.hpp"
 #include "session/players/handpan_performer.hpp"
 #include "session/sympathy/air_sympathy.hpp"
 #include "session/players/handpan_targets.hpp"
@@ -110,6 +113,7 @@ public:
                        setup_.block, &workers_);
         design_sympathy();
         request_scene();
+        play_piece();
     }
 
     StudioSession(const StudioSession&) = delete;
@@ -134,12 +138,41 @@ public:
         performers_.at(player)->set_hands(hands);
     }
 
-    // the part hand pan `instrument` plays along the song, from the next block on (no hits: none)
-    void set_part(std::size_t instrument, const handpan::Pattern& pattern)
+    // the piece the conductor directs, every instrument playing it from the next block on
+    void set_conductor(const Conductor& conductor)
+    {
+        setup_.conductor = conductor;
+        play_piece();
+    }
+
+    // the parts composed for hand pan `instrument`, the piece played with them from the next block on
+    void set_parts(std::size_t instrument, const std::vector<handpan::HandPanPart>& parts)
+    {
+        setup_.hand_pans.at(instrument).parts = parts;
+        play_piece();
+    }
+
+    // `pattern` alone, looped on hand pan `instrument` in place of its piece (heard while it is composed), until the
+    // piece is set again
+    void audition(std::size_t instrument, const handpan::Pattern& pattern)
     {
         const std::vector<int>& notes = setup_.hand_pans.at(instrument).settings.notes;
         graph_.set_part(instrument,
                         {handpan::PatternCompiler::compile(pattern, notes, instrument), pattern.length_beats()});
+    }
+
+    // every instrument back to the piece
+    void play_piece()
+    {
+        std::vector<std::vector<CompiledPart>> parts(setup_.hand_pans.size());
+        for (std::size_t i = 0; i < parts.size(); ++i)
+            for (const handpan::HandPanPart& part : setup_.hand_pans[i].parts)
+                parts[i].push_back({handpan::PatternCompiler::compile(part.pattern, setup_.hand_pans[i].settings.notes,
+                                                                      i, false),
+                                    part.pattern.length_beats()});
+        const std::vector<CompiledPart> songs = SongCompiler::compile(setup_.conductor, parts);
+        for (std::size_t i = 0; i < songs.size(); ++i)
+            graph_.set_part(i, songs[i]);
     }
 
     // the song's clock: played, paused, stopped and its tempo set from any thread

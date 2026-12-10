@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The hand pan in the audio graph (session/instrument_voice.hpp): solved on its own worker (kit/solver_worker.hpp),
+// played from each field and from its Gu (instruments/handpan/handpan_engine.hpp), placed on its shell
+// (instruments/handpan/shell_layout.hpp), each point omnidirectional (the multipoles of the modes are in their levels).
+// A note on strikes its field; a note off changes nothing (the fields ring out).
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "constants/handpan/sound.hpp"
+#include "instruments/handpan/handpan_engine.hpp"
+#include "instruments/handpan/handpan_model.hpp"
+#include "instruments/handpan/handpan_solver.hpp"
+#include "instruments/handpan/shell_layout.hpp"
+#include "kit/solver_worker.hpp"
+#include "models/handpan/engine_output.hpp"
+#include "models/handpan/solve_request.hpp"
+#include "models/pose.hpp"
+#include "models/source_placement.hpp"
+#include "scene/sources/omnidirectional.hpp"
+#include "session/instrument_voice.hpp"
+
+namespace grms
+{
+class HandpanVoice final : public InstrumentVoice
+{
+public:
+    HandpanVoice() = default;
+    HandpanVoice(const HandpanVoice&) = delete;
+    HandpanVoice& operator=(const HandpanVoice&) = delete;
+
+    // message thread: the instrument to solve next (its scale, its air, the sample rate...)
+    void request(const handpan::SolveRequest& request) { worker_.request(request); }
+
+    // message thread: blocks until every request made so far is solved (offline renders, tests)
+    void wait_idle() const { worker_.wait_idle(); }
+
+    // message thread: the last instrument solved (null before the first)
+    std::shared_ptr<const handpan::HandpanModel> model() const { return worker_.shown_model(); }
+
+    std::vector<SourcePlacement> points() const override
+    {
+        std::vector<SourcePlacement> placed;
+        if (const std::shared_ptr<const handpan::HandpanModel> solved = worker_.shown_model())
+            for (const Pose& point : handpan::ShellLayout::points(solved->sound()))
+                placed.push_back({point, directivity_});
+        return placed;
+    }
+
+    int max_points() const override { return handpan::MAX_FIELDS + 1; }
+
+    int update() override
+    {
+        const handpan::HandpanModel* newest = worker_.take();
+        if (newest != playing_)
+        {
+            playing_ = newest;
+            engine_.set_model(newest != nullptr ? &newest->sound() : nullptr);
+        }
+        return engine_.channel_count();
+    }
+
+    void play(int note, int velocity) override
+    {
+        if (velocity > 0)
+            engine_.strike(note, velocity);
+    }
+
+    void render(float* const* points, int count) override { engine_.render_points(points, count); }
+
+    void silence() override { engine_.silence(); }
+
+private:
+    handpan::HandpanSolver solver_;
+    SolverWorker<handpan::SolveRequest, handpan::HandpanModel> worker_{solver_};
+    handpan::HandpanEngine engine_{handpan::EngineOutput::points};
+    const handpan::HandpanModel* playing_ = nullptr;
+    std::shared_ptr<const Directivity> directivity_ = std::make_shared<const Omnidirectional>();
+};
+} // namespace grms

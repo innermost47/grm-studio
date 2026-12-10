@@ -121,7 +121,7 @@ HandPan hand_pan(const std::vector<handpan::TimedTouch>& touches)
     const double seconds = touches.back().time + RING_SECONDS;
     const auto omni = std::make_shared<const Omnidirectional>();
     HandPan played;
-    for (const Pose& point : handpan::ShellLayout::points(model.sound(), settings.notes))
+    for (const Pose& point : handpan::ShellLayout::points(model.sound()))
         played.points.points.push_back({point, omni});
     played.middle.points.push_back({{}, omni});
     handpan::HandpanEngine spread(handpan::EngineOutput::points), whole(handpan::EngineOutput::mono);

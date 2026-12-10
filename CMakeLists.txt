@@ -27,7 +27,7 @@ include(dependencies)
 include(warnings)
 include(build_solvers)
 
-# L1 to L4 (kit, modules, instruments, scene) without JUCE: headers included from the repository root
+# L1 to L5 (kit, modules, instruments, scene, session) without JUCE: headers included from the repository root
 # ("kit/...", "models/...", "constants/..."), on top of the GRM engine
 add_library(grms_kit INTERFACE)
 target_include_directories(grms_kit INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -46,6 +46,11 @@ include(sofa)
 include(hrtf_sets)
 add_library(grms_scene INTERFACE)
 target_link_libraries(grms_scene INTERFACE grms_kit grms_mysofa)
+
+# L5, the session: the instruments played in the room, the audio graph, the solvers behind them
+find_package(Threads REQUIRED)
+add_library(grms_session INTERFACE)
+target_link_libraries(grms_session INTERFACE grms_handpan grms_scene Threads::Threads)
 
 # L6, the interface (JUCE): the design system, and later the application
 if(GRMS_BUILD_UI)

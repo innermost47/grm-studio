@@ -25,10 +25,13 @@ namespace grms::handpan
 class ShellLayout
 {
 public:
-    // the radiating points of `sound`, its fields tuned to `notes` (the ding first)
-    static std::vector<Pose> points(const SoundModel& sound, const std::vector<int>& notes)
+    // the radiating points of `sound` (its fields the ding first)
+    static std::vector<Pose> points(const SoundModel& sound)
     {
         const auto fields = static_cast<std::size_t>(sound.field_count);
+        std::vector<int> notes(fields);
+        for (std::size_t f = 0; f < fields; ++f)
+            notes[f] = sound.fields[f].note;
         const double rim = DING_SHELL_DIAMETER / 2.0, top = HANG_HEIGHT / 2.0;
         const double ding_radius = fields > 0 ? std::sqrt(sound.fields[0].area / std::numbers::pi) : 0.0;
         const double ring = ding_radius + RING_SHARE_FROM_DING * (rim - ding_radius);

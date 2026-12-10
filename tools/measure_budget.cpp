@@ -332,8 +332,7 @@ void print_hand_pans(const SceneDesigner& designer, const std::vector<MachineCos
     const handpan::HandpanModel model = d_kurd(rate);
     const auto omni = std::make_shared<const Omnidirectional>();
     InstrumentPlacement pan{SOURCE, {}};
-    for (const Pose& point :
-         handpan::ShellLayout::points(model.sound(), {handpan::D_KURD.begin(), handpan::D_KURD.end()}))
+    for (const Pose& point : handpan::ShellLayout::points(model.sound()))
         pan.points.push_back({point, omni});
     std::vector<SourcePlacement> points;
     InstrumentPoints::place(pan, points);

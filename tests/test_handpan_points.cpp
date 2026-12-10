@@ -109,7 +109,7 @@ int main()
                       std::to_string(10.0 * std::log10(weakest)) + " dB)");
 
     // where they sit
-    const std::vector<Pose> poses = ShellLayout::points(sound, settings.notes);
+    const std::vector<Pose> poses = ShellLayout::points(sound);
     const double top = HANG_HEIGHT / 2.0, rim = DING_SHELL_DIAMETER / 2.0;
     report.expect(poses.size() == static_cast<std::size_t>(points), "a pose per point");
     const Pose& ding = poses.front();

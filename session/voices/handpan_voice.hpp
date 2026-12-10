@@ -4,20 +4,27 @@
 // The hand pan in the audio graph (session/instrument_voice.hpp): solved on its own worker (kit/solver_worker.hpp),
 // played from each field and from its Gu (instruments/handpan/handpan_engine.hpp), placed on its shell
 // (instruments/handpan/shell_layout.hpp), each point omnidirectional (the multipoles of the modes are in their levels).
-// A note on strikes its field; a note off changes nothing (the fields ring out).
+// Each gesture goes through the player's two hands (instruments/handpan/handpan_player.hpp), at its sample: the
+// voice counts the samples it renders.
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "constants/handpan/sound.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_model.hpp"
+#include "instruments/handpan/handpan_player.hpp"
 #include "instruments/handpan/handpan_solver.hpp"
 #include "instruments/handpan/shell_layout.hpp"
+#include "kit/mailbox.hpp"
 #include "kit/solver_worker.hpp"
 #include "models/handpan/engine_output.hpp"
 #include "models/handpan/solve_request.hpp"
+#include "models/player_hands.hpp"
 #include "models/pose.hpp"
 #include "models/source_placement.hpp"
 #include "scene/sources/omnidirectional.hpp"
@@ -28,12 +35,15 @@ namespace grms
 class HandpanVoice final : public InstrumentVoice
 {
 public:
-    HandpanVoice() = default;
+    explicit HandpanVoice(const PlayerHands& player = {}) { set_player(player); }
     HandpanVoice(const HandpanVoice&) = delete;
     HandpanVoice& operator=(const HandpanVoice&) = delete;
 
     // message thread: the instrument to solve next (its scale, its air, the sample rate...)
     void request(const handpan::SolveRequest& request) { worker_.request(request); }
+
+    // message thread: who plays it from the next block on
+    void set_player(const PlayerHands& player) { player_box_.post(std::make_unique<PlayerHands>(player)); }
 
     // message thread: blocks until every request made so far is solved (offline renders, tests)
     void wait_idle() const { worker_.wait_idle(); }
@@ -60,15 +70,27 @@ public:
             playing_ = newest;
             engine_.set_model(newest != nullptr ? &newest->sound() : nullptr);
         }
+        player_ = player_box_.take();
         return engine_.channel_count();
     }
 
     void play(const Gesture& gesture) override
     {
-        engine_.play(gesture.note, gesture.velocity, gesture.kind, gesture.point);
+        if (playing_ == nullptr || player_ == nullptr)
+            return;
+        if (const std::optional<Gesture> played = hands_.play(gesture, playing_->sound(), *player_, clock_))
+            engine_.play(played->note, played->velocity, played->kind, played->point);
+        else
+            refused_.fetch_add(1, std::memory_order_relaxed);
     }
 
-    void render(float* const* points, int count) override { engine_.render_points(points, count); }
+    std::uint64_t refused() override { return refused_.exchange(0, std::memory_order_relaxed); }
+
+    void render(float* const* points, int count) override
+    {
+        engine_.render_points(points, count);
+        clock_ += count;
+    }
 
     void silence() override { engine_.silence(); }
 
@@ -77,6 +99,11 @@ private:
     SolverWorker<handpan::SolveRequest, handpan::HandpanModel> worker_{solver_};
     handpan::HandpanEngine engine_{handpan::EngineOutput::points};
     const handpan::HandpanModel* playing_ = nullptr;
+    Mailbox<PlayerHands> player_box_;
+    const PlayerHands* player_ = nullptr;
+    handpan::HandpanPlayer hands_;
+    std::int64_t clock_ = 0; // samples rendered: the player's time
+    std::atomic<std::uint64_t> refused_{0};
     std::shared_ptr<const Directivity> directivity_ = std::make_shared<const Omnidirectional>();
 };
 } // namespace grms

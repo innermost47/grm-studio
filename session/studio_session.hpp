@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -23,6 +24,7 @@
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/machine_costs.hpp"
+#include "models/player_hands.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
@@ -56,7 +58,7 @@ public:
         std::vector<InstrumentVoice*> voices;
         for (const handpan::PlacedHandPan& placed : setup_.hand_pans)
         {
-            auto voice = std::make_unique<HandpanVoice>();
+            auto voice = std::make_unique<HandpanVoice>(placed.player);
             voice->request({placed.settings, setup_.sample_rate});
             voices.push_back(voice.get());
             hand_pans_.push_back(std::move(voice));
@@ -80,8 +82,21 @@ public:
     const StudioSetup& setup() const { return setup_; }
     const MachineCosts& costs() const { return costs_; }
 
-    // a note for the next block, from one thread per producer (session/audio_graph.hpp)
+    // a gesture for the next block, from one thread per producer (session/audio_graph.hpp)
     bool play(const Gesture& event, std::size_t producer = 0) { return graph_.play(event, producer); }
+
+    // the gestures the player of `instrument` could not play since it was last asked (two hands have their limits)
+    std::uint64_t refused(std::size_t instrument)
+    {
+        return instrument < hand_pans_.size() ? hand_pans_[instrument]->refused() : 0;
+    }
+
+    // who plays `instrument`, from the next block on
+    void set_player(std::size_t instrument, const PlayerHands& player)
+    {
+        setup_.hand_pans.at(instrument).player = player;
+        hand_pans_.at(instrument)->set_player(player);
+    }
 
     void move_listener(const Pose& listener)
     {

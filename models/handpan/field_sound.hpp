@@ -24,5 +24,6 @@ struct FieldSound
     // 1/s: how much faster each mode decays with a finger laid on its antinode
     std::array<double, FIELD_MODE_COUNT> rest_decay{};
     double left_gain = 1.0, right_gain = 1.0; // where the field sounds between the channels
+    double position = 0.0; // where it sits, from -1 (the player's left) to +1 (their right): the hand that strikes it
 };
 } // namespace grms::handpan

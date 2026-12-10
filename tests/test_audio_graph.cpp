@@ -5,11 +5,13 @@
 // points heard in the 8 m test studio through the KEMAR, each solved on its worker. Blocks of 128 at 48 kHz, gestures
 // sent at chosen samples of chosen blocks (one past the block's end: its last sample), from two threads' queues:
 // strikes, and a finger laid on a field's octave antinode then lifted. What the graph plays is the engine and the room
-// scene driven by hand with the same models, bit for bit, on the audio thread alone or with three helpers; gestures for
-// an instrument the graph does not have are ignored.
+// scene driven by hand with the same models, each gesture through the same player's hands, bit for bit, on the audio
+// thread alone or with three helpers; the gestures the hands could not play are counted (three strikes in 3 ms: one
+// at least); gestures for an instrument the graph does not have are ignored.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -18,6 +20,7 @@
 #include "constants/handpan/scales.hpp"
 #include "instruments/handpan/field_shapes.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
+#include "instruments/handpan/handpan_player.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
 #include "models/air_conditions.hpp"
@@ -26,6 +29,7 @@
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
+#include "models/player_hands.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
@@ -89,10 +93,15 @@ std::vector<float> through_graph(AudioGraph& graph, std::vector<float>& right)
     return left;
 }
 
-// the same by hand: the engine's points rendered between the notes, the scene hearing them
+// the same by hand: the engine's points rendered between the gestures the player plays, the scene hearing them; the
+// gestures refused are counted
 std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundModel& sound,
-                           const SceneDesign& design, std::vector<float>& right)
+                           const SceneDesign& design, std::vector<float>& right, std::uint64_t& refused)
 {
+    handpan::HandpanPlayer player;
+    const PlayerHands hands;
+    std::int64_t clock = 0;
+    refused = 0;
     handpan::HandpanEngine engine(handpan::EngineOutput::points);
     engine.set_model(&sound);
     const auto points = static_cast<std::size_t>(engine.channel_count());
@@ -127,9 +136,14 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
                 at[p] = outputs[p].data() + done;
             engine.render_points(at.data(), until - done);
             done = until;
-            if (e < block.size())
-                engine.play(block[e].note, block[e].velocity, block[e].kind, block[e].point);
+            if (e >= block.size())
+                continue;
+            if (const std::optional<Gesture> played = player.play(block[e], sound, hands, clock + done))
+                engine.play(played->note, played->velocity, played->kind, played->point);
+            else
+                ++refused;
         }
+        clock += BLOCK;
         for (std::size_t p = 0; p < points; ++p)
             heard[p] = outputs[p].data();
         const auto offset = static_cast<std::size_t>(b * BLOCK);
@@ -169,14 +183,17 @@ int main()
         return report.finish();
 
     std::vector<float> right_by_hand;
-    const std::vector<float> left_by_hand = by_hand(designer, model->sound(), *design, right_by_hand);
+    std::uint64_t refused_by_hand = 0;
+    const std::vector<float> left_by_hand = by_hand(designer, model->sound(), *design, right_by_hand, refused_by_hand);
 
     for (const std::size_t helpers : {std::size_t{0}, std::size_t{3}})
     {
-        hand_pan.silence(); // the previous graph's strikes still ring in it
+        HandpanVoice voice; // its player's hands and clock from the start, as by hand
+        voice.request(instrument);
+        voice.wait_idle();
         RealtimeWorkers workers(helpers, 0.0);
         AudioGraph graph;
-        graph.prepare(designer, {&hand_pan}, scene, PATHS, BLOCK, helpers > 0 ? &workers : nullptr);
+        graph.prepare(designer, {&voice}, scene, PATHS, BLOCK, helpers > 0 ? &workers : nullptr);
         std::vector<float> right;
         const std::vector<float> left = through_graph(graph, right);
         test::Identical same;
@@ -197,6 +214,9 @@ int main()
             report.expect(radiated > 0.0f && graph.radiated(0) == 0.0f && graph.radiated(5) == 0.0f,
                           "the loudest it radiated, kept until asked; nothing for an instrument it does not have");
         }
+        const std::uint64_t refused = voice.refused();
+        report.expect(refused == refused_by_hand && refused >= 1 && voice.refused() == 0,
+                      "the gestures two hands could not play, counted as by hand, until asked");
     }
     return report.finish();
 }

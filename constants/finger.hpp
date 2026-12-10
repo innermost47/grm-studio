@@ -21,6 +21,12 @@
 //            deflection under a plane, by MRI, 7 subjects (Table 4.6): from 2 N to 4 N the pulp goes 0.17 mm (all
 //            subjects, 15 degrees) to 0.28-0.29 mm (45 degrees; 15 degrees without two subjects) deeper, "strain
 //            hardening"; "une reponse fortement non-lineaire avec une raideur variable qui evolue avec le chargement".
+//   [H24]    C. Heimhofer, A. Neumann, I. Odermatt, M. Bachinger, N. Wenderoth, "Finger-specific effects of age on
+//            tapping speed and motor fatigability", Front. Hum. Neurosci. 18, 1427336 (2024), open access: maximal
+//            single-finger tapping on a touch screen, 30 s trials, young (18-30 years, 194 subjects) and aged (50-70
+//            years, 176); "Tapping with the index finger was fastest"; the aged averaged 5.2 Hz (text). The young's
+//            means are printed in no sentence: read from Figure 3A (10/12/2026), index about 6.3 Hz, middle about
+//            6.0 Hz, the young's index from about 4.7 to 8.8 Hz (one subject at 13 Hz left aside).
 #pragma once
 
 #include "models/measured.hpp"
@@ -54,6 +60,10 @@ inline constexpr Measured PULP_ENERGY_DISSIPATED{0.81, 0.03};
 
 // ---- the fingertip velocity at contact of a tap on a keyswitch [K06]: 0.45 m/s, SD 0.04 m/s
 inline constexpr Measured TAP_VELOCITY{0.45, 0.09}; // m/s
+
+// ---- the fastest one finger strikes again and again [H24]: the young's index, read from Figure 3A (spread: half the
+// young's range of index rates, of the mean). A hand that just struck needs 1 / rate before it strikes again
+inline constexpr Measured TAP_RATE{6.3, 0.33}; // Hz
 
 // ---- the fingertip forces over which [HH97] measured the finger
 inline constexpr double FORCE_MIN = 2.0;  // N

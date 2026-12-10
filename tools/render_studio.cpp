@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The studio's window as it opens, saved for Anthony to look at in renders/studio.png at the root: the first session
-// (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, a few fields struck and played
-// for half a second, the window drawn as its display would draw it then.
+// (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, two fields struck at once (two
+// hands), a third once a finger is ready again, played for half a second, the window drawn as its display would draw
+// it then.
 #include <array>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
 #include "app/style/studio_look_and_feel.hpp"
+#include "constants/finger.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "tools/png_capture.hpp"
@@ -38,13 +40,17 @@ int main()
         view.setSize(grms::ui::layout::WINDOW_WIDTH, grms::ui::layout::WINDOW_HEIGHT);
         view.refresh();
 
-        for (const int field : {0, 3, 5})
-            audio.play(0, grms::handpan::D_KURD[static_cast<std::size_t>(field)], 100);
+        const auto strike = [&audio](std::size_t field) { audio.play(0, grms::handpan::D_KURD[field], 100); };
+        strike(0);
+        strike(3);
+        const int ready_again = static_cast<int>(RATE / grms::finger::TAP_RATE.value / BLOCK) + 1;
         std::vector<float> left(BLOCK), right(BLOCK);
         std::array<float*, 2> outputs{left.data(), right.data()};
         double seconds = 0.0, next_frame = 0.0;
         for (int b = 0; b < BLOCKS; ++b)
         {
+            if (b == ready_again)
+                strike(5);
             audio.process(outputs.data(), 2, BLOCK);
             seconds += BLOCK / RATE;
             if (seconds >= next_frame)

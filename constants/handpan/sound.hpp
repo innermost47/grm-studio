@@ -26,4 +26,8 @@ inline constexpr double STEREO_WIDTH_DEFAULT = 0.6; // how far apart the fields 
 
 // ---- the finger's click above the modes rings out over this many periods of the field's highest mode
 inline constexpr double CLICK_TAIL_PERIODS = 4.0;
+
+// ---- a field this close to the middle (instruments/handpan/stereo_layout.hpp) is on neither side, struck by either
+// hand: the ding, the field in front of the player, the one at the back (GRM Hand Pan)
+inline constexpr double CENTRE_POSITION_TOLERANCE = 1e-6;
 } // namespace grms::handpan

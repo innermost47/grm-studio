@@ -66,12 +66,16 @@ public:
         return result;
     }
 
-    // the fields' gains of a sound model, for these notes and this width: a change of width solves no network
+    // the fields' positions and gains of a sound model, for these notes and this width: a change of width solves no
+    // network
     static void apply(SoundModel& sound, const std::vector<int>& notes, double width)
     {
         const std::vector<double> at = positions(notes);
         for (std::size_t i = 0; i < notes.size() && i < sound.fields.size(); ++i)
+        {
+            sound.fields[i].position = at[i];
             gains(at[i], width, sound.fields[i].left_gain, sound.fields[i].right_gain);
+        }
     }
 };
 } // namespace grms::handpan

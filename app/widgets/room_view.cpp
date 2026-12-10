@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+#include "app/widgets/room_view.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "app/style/typefaces.hpp"
+#include "constants/angles.hpp"
+#include "constants/handpan/scales.hpp"
+#include "constants/ui/colours.hpp"
+#include "constants/ui/room_view.hpp"
+#include "constants/ui/sizes.hpp"
+#include "constants/ui/typography.hpp"
+#include "models/vector3.hpp"
+
+namespace grms::ui
+{
+namespace
+{
+// the name of the scale a hand pan's notes are, or none
+juce::String scale_name(const std::vector<int>& notes)
+{
+    for (const Scale& scale : handpan::SCALES)
+        if (scale.notes() == notes)
+            return scale.name;
+    return {};
+}
+} // namespace
+
+RoomView::RoomView(StudioAudio& audio) : audio_(audio), frames_(this, [this](double seconds) { advance(seconds); }) {}
+
+void RoomView::refresh()
+{
+    poses_.clear();
+    figures_.clear();
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+    {
+        repaint();
+        return;
+    }
+    listener_ = session->setup().listener;
+    for (std::size_t i = 0; i < session->setup().hand_pans.size(); ++i)
+        if (const auto model = session->hand_pan(i))
+        {
+            poses_.push_back(session->setup().hand_pans[i].pose);
+            figures_.emplace_back(model->sound(), poses_.back());
+        }
+    glow_db_.resize(figures_.size(), room_view::RADIATED_FLOOR_DB);
+    repaint();
+}
+
+RoomCamera RoomView::camera() const { return {listener_, getLocalBounds().toFloat()}; }
+
+void RoomView::advance(double seconds)
+{
+    const auto elapsed = static_cast<float>(last_frame_ > 0.0 ? seconds - last_frame_ : 0.0);
+    last_frame_ = seconds;
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    for (std::size_t i = 0; i < glow_db_.size(); ++i)
+    {
+        const float peak = session->graph().radiated(i);
+        const float db = peak > 0.0f ? 20.0f * std::log10(peak) : room_view::RADIATED_FLOOR_DB;
+        glow_db_[i] = std::max({db, glow_db_[i] - room_view::GLOW_DECAY_DB_PER_SECOND * elapsed,
+                                room_view::RADIATED_FLOOR_DB});
+    }
+    repaint();
+}
+
+void RoomView::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(colours::WINDOW));
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+    {
+        paint_hint(g, audio_.status());
+        return;
+    }
+    const RoomCamera view = camera();
+    paint_room(g, view);
+    // the farthest instrument first
+    std::vector<std::size_t> order(figures_.size());
+    for (std::size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return view.scale_at(poses_[a].position) < view.scale_at(poses_[b].position);
+    });
+    for (const std::size_t i : order)
+    {
+        const float glow = std::clamp(1.0f - glow_db_[i] / room_view::RADIATED_FLOOR_DB, 0.0f, 1.0f);
+        figures_[i].paint(g, view, glow);
+    }
+    paint_labels(g, view);
+    paint_head(g);
+    paint_hint(g, juce::String::fromUTF8("Seen from the listener  \xc2\xb7  drag the room to turn your head, drag an "
+                                         "instrument to move it, click a field to strike it, or play the keys 1 to 9 "
+                                         "or a MIDI keyboard"));
+}
+
+void RoomView::paint_room(juce::Graphics& g, const RoomCamera& view) const
+{
+    const Vector3 size = audio_.session()->setup().room.size;
+    const juce::Colour line = juce::Colour(colours::LINE).withAlpha(room_view::LINE_ALPHA);
+    g.setColour(line);
+    const auto draw = [&](const Vector3& a, const Vector3& b, float width) {
+        if (const auto segment = view.project(a, b))
+            g.drawLine(*segment, width);
+    };
+    // the floor's grid
+    for (double x = 0.0; x <= size.x + 1e-9; x += room_view::FLOOR_GRID)
+        draw({x, 0.0, 0.0}, {x, size.y, 0.0}, borders::HAIRLINE);
+    for (double y = 0.0; y <= size.y + 1e-9; y += room_view::FLOOR_GRID)
+        draw({0.0, y, 0.0}, {size.x, y, 0.0}, borders::HAIRLINE);
+    // the edges of the walls and the ceiling
+    g.setColour(juce::Colour(colours::TEXT_DIM).withAlpha(room_view::LINE_ALPHA));
+    const Vector3 corners[] = {{0.0, 0.0, 0.0}, {size.x, 0.0, 0.0}, {size.x, size.y, 0.0}, {0.0, size.y, 0.0}};
+    for (std::size_t c = 0; c < 4; ++c)
+    {
+        const Vector3& a = corners[c];
+        const Vector3& b = corners[(c + 1) % 4];
+        draw(a, b, borders::RING);
+        draw({a.x, a.y, size.z}, {b.x, b.y, size.z}, borders::RING);
+        draw(a, {a.x, a.y, size.z}, borders::RING);
+    }
+}
+
+void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
+{
+    StudioSession* session = audio_.session();
+    for (std::size_t i = 0; i < figures_.size(); ++i)
+    {
+        const auto at = view.project(figures_[i].top());
+        if (!at)
+            continue;
+        const juce::String name = "HAND PAN";
+        const juce::String detail = scale_name(session->setup().hand_pans[i].settings.notes);
+        const juce::Font title = Typefaces::get().heading(typography::SMALL);
+        const juce::Font body = Typefaces::get().body(typography::CAPTION);
+        const float width = std::max(juce::GlyphArrangement::getStringWidth(title, name),
+                                     juce::GlyphArrangement::getStringWidth(body, detail)) +
+                            2.0f * spacing::LG;
+        const float height = typography::SMALL + typography::CAPTION + 3.0f * spacing::SM;
+        const juce::Rectangle<float> box(at->x - width / 2.0f, at->y - height - spacing::XXL, width, height);
+        g.setColour(juce::Colour(colours::PANEL));
+        g.fillRoundedRectangle(box, borders::CORNER);
+        g.setColour(juce::Colour(colours::ACCENT));
+        g.drawRoundedRectangle(box, borders::CORNER, borders::HAIRLINE);
+        auto text = box.reduced(spacing::SM);
+        g.setFont(title);
+        g.drawText(name, text.removeFromTop(typography::SMALL + spacing::SM), juce::Justification::centred);
+        g.setColour(juce::Colour(colours::TEXT_DIM));
+        g.setFont(body);
+        g.drawText(detail, text, juce::Justification::centred);
+    }
+}
+
+void RoomView::paint_head(juce::Graphics& g) const
+{
+    const float size = room_view::HEAD_DIAL;
+    const auto area = getLocalBounds().toFloat().reduced(spacing::XXL);
+    const juce::Rectangle<float> dial(area.getRight() - size, area.getBottom() - size - typography::CAPTION -
+                                                                   spacing::MD,
+                                      size, size);
+    g.setColour(juce::Colour(colours::LINE));
+    g.drawEllipse(dial, borders::HAIRLINE);
+    // the head seen from above, the room's x axis up: the wedge points where it faces
+    const juce::Point<float> centre = dial.getCentre();
+    const auto facing = static_cast<float>(-listener_.yaw * angles::RADIANS_PER_DEGREE);
+    juce::Path wedge;
+    wedge.addPieSegment(dial.reduced(spacing::SM), facing - room_view::HEAD_WEDGE, facing + room_view::HEAD_WEDGE,
+                        0.0f);
+    g.setColour(juce::Colour(colours::SIGNAL));
+    g.fillPath(wedge);
+    g.setColour(juce::Colour(colours::TEXT));
+    g.fillEllipse(juce::Rectangle<float>(room_view::HEAD_DOT, room_view::HEAD_DOT).withCentre(centre));
+    g.setColour(juce::Colour(colours::TEXT_DIM));
+    g.setFont(Typefaces::get().body(typography::CAPTION));
+    const int yaw = static_cast<int>(std::lround(std::remainder(listener_.yaw, 360.0)));
+    g.drawText(juce::String::fromUTF8("you  \xc2\xb7  yaw ") + juce::String(yaw) + juce::String::fromUTF8("\xc2\xb0"),
+               juce::Rectangle<float>(dial.getX() - size, dial.getBottom() + spacing::SM, 3.0f * size,
+                                      typography::CAPTION + spacing::SM),
+               juce::Justification::centred);
+}
+
+void RoomView::paint_hint(juce::Graphics& g, const juce::String& text) const
+{
+    g.setColour(juce::Colour(colours::TEXT_DIM));
+    g.setFont(Typefaces::get().body(typography::BODY));
+    g.drawText(text,
+               getLocalBounds().reduced(spacing::XXL, spacing::XL).removeFromTop(spacing::XXL),
+               juce::Justification::centredLeft, true);
+}
+
+void RoomView::mouseDown(const juce::MouseEvent& event)
+{
+    drag_ = Drag::none;
+    pressed_.reset();
+    yaw_at_press_ = listener_.yaw;
+    const RoomCamera view = camera();
+    for (std::size_t i = figures_.size(); i-- > 0;)
+    {
+        if (const auto note = figures_[i].field_under(event.position, view))
+            audio_.play(i, *note, room_view::STRIKE_VELOCITY);
+        if (figures_[i].under(event.position, view))
+        {
+            pressed_ = i;
+            return;
+        }
+    }
+}
+
+void RoomView::mouseDrag(const juce::MouseEvent& event)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    if (drag_ == Drag::none)
+    {
+        if (event.getDistanceFromDragStart() < room_view::DRAG_START)
+            return;
+        drag_ = pressed_ ? Drag::moving : Drag::turning;
+    }
+    if (drag_ == Drag::turning)
+    {
+        listener_.yaw = yaw_at_press_ - event.getDistanceFromDragStartX() * room_view::TURN_DEGREES_PER_PIXEL;
+        session->move_listener(listener_);
+    }
+    else
+    {
+        const std::size_t i = *pressed_;
+        Pose pose = poses_[i];
+        const auto on_floor = camera().on_plane(event.position, pose.position.z);
+        if (!on_floor)
+            return;
+        const Vector3 size = session->setup().room.size;
+        pose.position.x = std::clamp(on_floor->x, room_view::WALL_MARGIN, size.x - room_view::WALL_MARGIN);
+        pose.position.y = std::clamp(on_floor->y, room_view::WALL_MARGIN, size.y - room_view::WALL_MARGIN);
+        session->move_instrument(i, pose);
+        refresh();
+    }
+    if (on_moved)
+        on_moved();
+    repaint();
+}
+
+void RoomView::mouseUp(const juce::MouseEvent&)
+{
+    drag_ = Drag::none;
+    pressed_.reset();
+}
+} // namespace grms::ui

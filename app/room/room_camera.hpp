@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The pinhole the room is seen through (constants/ui/room_view.hpp): at the listener's eyes, turned as their head
+// turns about the vertical (the view stays level), its horizon lifted on the screen. Room points to the screen, segments
+// cut where they pass behind the eyes, and a point of the screen back onto a level plane of the room.
+#pragma once
+
+#include <optional>
+
+#include <juce_graphics/juce_graphics.h>
+
+#include "models/pose.hpp"
+#include "models/vector3.hpp"
+
+namespace grms::ui
+{
+class RoomCamera
+{
+public:
+    // the listener's eyes and `bounds`, the view on the screen
+    RoomCamera(const Pose& listener, juce::Rectangle<float> bounds);
+
+    // where a room point is drawn, if it is in front of the eyes
+    std::optional<juce::Point<float>> project(const Vector3& point) const;
+
+    // a room segment as drawn, its part behind the eyes cut away (none when it is all behind)
+    std::optional<juce::Line<float>> project(const Vector3& from, const Vector3& to) const;
+
+    // the room point under a point of the screen, on the level plane at `height` (m), if the eyes see that plane there
+    std::optional<Vector3> on_plane(juce::Point<float> screen, double height) const;
+
+    // pixels per metre at a room point's depth (to size what is drawn there)
+    float scale_at(const Vector3& point) const;
+
+private:
+    // a room point in the eyes' axes: x ahead, y to the left, z up
+    Vector3 local(const Vector3& point) const;
+    juce::Point<float> screen(const Vector3& local) const;
+
+    Vector3 eyes_;
+    double cos_yaw_, sin_yaw_;
+    double focal_;            // px
+    juce::Point<float> centre_; // where straight ahead is drawn
+};
+} // namespace grms::ui

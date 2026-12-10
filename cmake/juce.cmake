@@ -7,7 +7,8 @@
 #   grms_juce        the JUCE modules, compiled once in a static library, without the studio's strict warnings;
 #                    their headers are SYSTEM for whoever links it
 #   grms_ui_assets   the typefaces, icons and images embedded in the binary
-#   grms_ui          the studio's interface: constants/ui, app/ (strict warnings)
+#   grms_ui          the studio's interface: constants/ui, app/ (strict warnings), on the session (L5)
+#   grm_studio       the application
 include(FetchContent)
 
 FetchContent_Declare(JUCE
@@ -21,7 +22,7 @@ FetchContent_MakeAvailable(JUCE)
 # their definitions and include directories pass on to whoever links it
 add_library(grms_juce STATIC)
 target_link_libraries(grms_juce
-    PRIVATE juce::juce_gui_basics
+    PRIVATE juce::juce_gui_basics juce::juce_audio_utils
     PUBLIC  juce::juce_recommended_config_flags)
 target_compile_definitions(grms_juce
     PUBLIC    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=0
@@ -58,7 +59,20 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/knob.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/modal.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/panel.cpp
-    ${PROJECT_SOURCE_DIR}/app/widgets/peak_meter.cpp)
+    ${PROJECT_SOURCE_DIR}/app/widgets/peak_meter.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/instrument_panel.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp
+    ${PROJECT_SOURCE_DIR}/app/audio/studio_audio.cpp
+    ${PROJECT_SOURCE_DIR}/app/studio_view.cpp
+    ${PROJECT_SOURCE_DIR}/app/studio_window.cpp
+    ${PROJECT_SOURCE_DIR}/app/studio_application.cpp)
 target_link_libraries(grms_ui
-    PUBLIC  grms_kit grms_juce
+    PUBLIC  grms_kit grms_juce grms_session grms_sadie2
     PRIVATE grms_ui_assets grms_warnings)
+
+# the application: a window on the sound card (the heads read from the build's folder until it is packaged)
+add_executable(grm_studio WIN32 MACOSX_BUNDLE ${PROJECT_SOURCE_DIR}/app/main.cpp)
+target_link_libraries(grm_studio PRIVATE grms_ui grms_warnings)

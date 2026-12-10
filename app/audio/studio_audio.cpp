@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+#include "app/audio/studio_audio.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <exception>
+#include <utility>
+
+#include "models/note_event.hpp"
+
+namespace grms::ui
+{
+namespace
+{
+// the MIDI input's queue of the audio graph (session/audio_graph.hpp), the interface's being 0
+constexpr std::size_t MIDI_PRODUCER = 1;
+constexpr int OUTPUTS = 2;
+} // namespace
+
+StudioAudio::StudioAudio(StudioSetup setup, bool with_device) : with_device_(with_device), setup_(std::move(setup))
+{
+    if (!with_device_)
+        return;
+    devices_.initialiseWithDefaultDevices(0, OUTPUTS);
+    for (const juce::MidiDeviceInfo& input : juce::MidiInput::getAvailableDevices())
+        devices_.setMidiInputDeviceEnabled(input.identifier, true);
+    devices_.addMidiInputDeviceCallback({}, this);
+    devices_.addAudioCallback(this);
+}
+
+StudioAudio::~StudioAudio()
+{
+    if (with_device_)
+    {
+        devices_.removeAudioCallback(this);
+        devices_.removeMidiInputDeviceCallback({}, this);
+    }
+    if (opener_.joinable())
+        opener_.join();
+    cancelPendingUpdate();
+}
+
+juce::String StudioAudio::status() const
+{
+    if (opening_)
+        return "Opening the room: the head, the machine measured, the instruments solved...";
+    return error_;
+}
+
+void StudioAudio::play(std::size_t instrument, int note, int velocity)
+{
+    if (session_ != nullptr)
+        session_->play({instrument, 0, note, velocity});
+}
+
+std::array<float, 2> StudioAudio::ear_peaks() { return {ears_[0].exchange(0.0f), ears_[1].exchange(0.0f)}; }
+
+float StudioAudio::load() { return load_.exchange(0.0f); }
+
+void StudioAudio::keep_max(std::atomic<float>& kept, float value)
+{
+    float current = kept.load(std::memory_order_relaxed);
+    while (value > current && !kept.compare_exchange_weak(current, value, std::memory_order_relaxed))
+    {
+    }
+}
+
+void StudioAudio::audioDeviceAboutToStart(juce::AudioIODevice* device)
+{
+    const double rate = device->getCurrentSampleRate();
+    const int block = device->getCurrentBufferSizeSamples();
+    juce::MessageManager::callAsync([this, rate, block] { open_for(rate, block); });
+}
+
+void StudioAudio::open_for(double sample_rate, int block)
+{
+    if (opening_ || (session_ != nullptr && session_->setup().sample_rate == sample_rate &&
+                     session_->setup().block == block))
+        return;
+    if (opener_.joinable())
+        opener_.join();
+    setup_.sample_rate = sample_rate;
+    setup_.block = block;
+    if (session_ != nullptr)
+    {
+        setup_.listener = session_->setup().listener;
+        setup_.hand_pans = session_->setup().hand_pans;
+    }
+    opening_ = true;
+    error_.clear();
+    opener_ = std::thread([this, setup = setup_] {
+        std::unique_ptr<StudioSession> made;
+        juce::String error;
+        try
+        {
+            made = std::make_unique<StudioSession>(GRMS_SADIE2_DIR, setup);
+        }
+        catch (const std::exception& e)
+        {
+            error = juce::String("The room could not open: ") + e.what() + " (" +
+                    juce::String(setup.sample_rate / 1000.0, 1) + " kHz; the heads are measured at 44.1, 48 and 96)";
+        }
+        {
+            const std::lock_guard guard(opened_lock_);
+            opened_ = std::move(made);
+            opened_error_ = error;
+        }
+        triggerAsyncUpdate();
+    });
+}
+
+void StudioAudio::handleAsyncUpdate()
+{
+    std::unique_ptr<StudioSession> made;
+    {
+        const std::lock_guard guard(opened_lock_);
+        made = std::move(opened_);
+        error_ = opened_error_;
+    }
+    opening_ = false;
+    install(std::move(made));
+    // the device changed while this session opened
+    if (juce::AudioIODevice* device = devices_.getCurrentAudioDevice())
+        open_for(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+}
+
+void StudioAudio::install(std::unique_ptr<StudioSession> made)
+{
+    if (made != nullptr)
+    {
+        const juce::SpinLock::ScopedLockType audio(lock_);
+        const juce::SpinLock::ScopedLockType midi(midi_lock_);
+        std::swap(session_, made);
+    }
+    made.reset(); // the old session, once the audio thread has let it go
+    if (on_session)
+        on_session();
+}
+
+void StudioAudio::open_now(double sample_rate, int block)
+{
+    setup_.sample_rate = sample_rate;
+    setup_.block = block;
+    install(std::make_unique<StudioSession>(GRMS_SADIE2_DIR, setup_));
+}
+
+void StudioAudio::audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int output_count,
+                                                   int samples, const juce::AudioIODeviceCallbackContext&)
+{
+    process(outputs, output_count, samples);
+}
+
+void StudioAudio::process(float* const* outputs, int output_count, int samples)
+{
+    const auto start = std::chrono::steady_clock::now();
+    for (int c = 0; c < output_count; ++c)
+        if (outputs[c] != nullptr)
+            std::fill_n(outputs[c], samples, 0.0f);
+    double rate = 0.0;
+    {
+        const juce::SpinLock::ScopedTryLockType playing(lock_);
+        if (playing.isLocked() && session_ != nullptr && output_count >= OUTPUTS && outputs[0] != nullptr &&
+            outputs[1] != nullptr)
+        {
+            session_->graph().process(outputs[0], outputs[1], samples);
+            rate = session_->setup().sample_rate;
+        }
+    }
+    for (int c = 0; c < std::min(output_count, OUTPUTS); ++c)
+        if (outputs[c] != nullptr)
+        {
+            float peak = 0.0f;
+            for (int n = 0; n < samples; ++n)
+                peak = std::max(peak, std::fabs(outputs[c][n]));
+            keep_max(ears_[static_cast<std::size_t>(c)], peak);
+        }
+    if (rate > 0.0 && samples > 0)
+    {
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        keep_max(load_, static_cast<float>(took * rate / samples));
+    }
+}
+
+void StudioAudio::audioDeviceStopped() {}
+
+void StudioAudio::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message)
+{
+    if (!message.isNoteOnOrOff())
+        return;
+    const juce::SpinLock::ScopedLockType reading(midi_lock_);
+    if (session_ != nullptr)
+        session_->play({0, 0, message.getNoteNumber(), message.isNoteOn() ? message.getVelocity() : 0},
+                       MIDI_PRODUCER);
+}
+} // namespace grms::ui

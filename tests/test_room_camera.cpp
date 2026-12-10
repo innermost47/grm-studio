@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The pinhole the room is seen through (app/room/room_camera.hpp): straight ahead is drawn on the lifted horizon, the
+// left on the left, what is higher higher, nearer things larger; a point of the floor drawn and read back is the same
+// point, whichever way the head turns; a segment through the eyes' plane is cut, one behind them not drawn.
+#include <cmath>
+
+#include "app/room/room_camera.hpp"
+#include "constants/ui/room_view.hpp"
+#include "models/pose.hpp"
+#include "support/test_report.hpp"
+
+using namespace grms;
+using namespace grms::ui;
+
+int main()
+{
+    test::TestReport report("room_camera");
+    const juce::Rectangle<float> bounds(0.0f, 0.0f, 1000.0f, 600.0f);
+    const float horizon = static_cast<float>(room_view::HORIZON) * 600.0f;
+
+    const RoomCamera facing_x({{0.0, 0.0, 1.2}}, bounds);
+    const auto ahead = facing_x.project({5.0, 0.0, 1.2});
+    report.expect(ahead && std::fabs(ahead->x - 500.0f) < 1e-3f && std::fabs(ahead->y - horizon) < 1e-3f,
+                  "straight ahead at eye height: the middle, on the horizon");
+    const auto left = facing_x.project({5.0, 1.0, 1.2}), high = facing_x.project({5.0, 0.0, 2.2});
+    report.expect(left && left->x < 500.0f && high && high->y < horizon, "the left drawn left, the higher higher");
+    report.expect(facing_x.scale_at({2.0, 0.0, 0.0}) > facing_x.scale_at({4.0, 0.0, 0.0}) &&
+                      std::fabs(facing_x.scale_at({2.0, 0.0, 0.0}) - 2.0f * facing_x.scale_at({4.0, 0.0, 0.0})) <
+                          1e-3f,
+                  "twice as near, twice as large");
+    report.expect(!facing_x.project({-1.0, 0.0, 1.2}), "behind the eyes: not drawn");
+
+    bool round_trip = true;
+    for (const double yaw : {0.0, 37.0, 180.0, -120.0})
+    {
+        const RoomCamera turned({{3.0, 2.0, 1.2}, yaw}, bounds);
+        for (const float x : {100.0f, 500.0f, 900.0f})
+            for (const float y : {300.0f, 450.0f, 590.0f})
+            {
+                const auto floor = turned.on_plane({x, y}, 0.0);
+                const auto back = floor ? turned.project(*floor) : std::nullopt;
+                round_trip = round_trip && back && std::fabs(back->x - x) < 1e-2f && std::fabs(back->y - y) < 1e-2f;
+            }
+    }
+    report.expect(round_trip, "a point of the floor read back is the one drawn, whichever way the head turns");
+    report.expect(!facing_x.on_plane({500.0f, 100.0f}, 0.0), "above the horizon there is no floor");
+
+    const auto cut = facing_x.project({-2.0, 0.5, 0.0}, {4.0, 0.5, 0.0});
+    report.expect(cut.has_value() && !facing_x.project({-2.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}),
+                  "a segment through the eyes' plane cut, one behind them not drawn");
+    return report.finish();
+}

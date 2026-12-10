@@ -21,5 +21,6 @@ inline constexpr float FALL_DB_PER_SECOND = 20.0f / 1.7f; // [PPM]
 // choices of the interface
 inline constexpr float FLOOR_DB = -60.0f;      // the bottom of the scale
 inline constexpr double HOLD_SECONDS = 1.5;    // a peak's mark stays this long before it falls
+inline constexpr double LOAD_WINDOW_SECONDS = 1.0; // the audio thread's load told: the worst callback of this window
 inline constexpr float UNLIT_ALPHA = 0.12f;    // the scale's zones, drawn faint where the level is not
 } // namespace grms::ui::meter

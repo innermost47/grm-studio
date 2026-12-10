@@ -9,6 +9,8 @@
 //           Mixing Time in Binaural Room Impulse Responses", J. Audio Eng. Soc. 60(11), pp. 887-898, 2012,
 //           doi:10.14279/depositonce-15236 (read on 09/12/2026). Regressions on nine rooms judged with dynamic
 //           binaural synthesis by ten expert listeners.
+//   [ISO3382] ISO 3382-1:2009, "Acoustics - Measurement of room acoustic parameters - Part 1: Performance spaces",
+//           annex A: the single-number reverberation time is the mean of the 500 Hz and 1 kHz octave bands.
 #pragma once
 
 #include <array>
@@ -22,6 +24,9 @@ namespace grms::rooms
 inline constexpr std::size_t TABLE_BANDS = 7;
 inline constexpr std::array<double, TABLE_BANDS> TABLE_BAND_CENTRES{125.0, 250.0, 500.0, 1000.0,
                                                                     2000.0, 4000.0, 8000.0}; // Hz
+
+// ---- one number for a room's reverberation time, as it is told: the mean of these two octave bands [ISO3382]
+inline constexpr std::array<double, 2> MID_BANDS{500.0, 1000.0}; // Hz
 
 inline constexpr std::size_t FACES = 6; // a shoebox's (models/room_face.hpp)
 inline constexpr std::size_t AXES = 3;

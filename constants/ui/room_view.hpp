@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The room seen from the listener (app/widgets/room_view.hpp, app/room/room_camera.hpp): a pinhole at the listener's
+// eyes, looking where their head turns, its horizon lifted to show the floor the instruments stand on. Choices of
+// drawing, not measurements.
+#pragma once
+
+namespace grms::ui::room_view
+{
+inline constexpr double FIELD_OF_VIEW = 90.0; // degrees across the view
+inline constexpr double HORIZON = 0.36;       // of the view's height, from its top
+inline constexpr double NEAR = 0.1;           // m: nearer than this, nothing is drawn
+inline constexpr double FLOOR_GRID = 1.0;     // m between the floor's lines
+inline constexpr int CIRCLE_POINTS = 48;      // a circle drawn as a polygon of this many sides
+inline constexpr int DOME_SLICES = 8;         // a shell's dome drawn as this many level slices, rim to top
+inline constexpr int RINGS = 3;               // around an instrument, its level radiated
+inline constexpr double RING_SPACING = 0.12;  // m between them, outside its body
+inline constexpr float RADIATED_FLOOR_DB = -60.0f; // an instrument this quiet at 1 m glows no more
+inline constexpr float GLOW_DECAY_DB_PER_SECOND = 24.0f; // the glow falls back this fast after a strike
+inline constexpr double TURN_DEGREES_PER_PIXEL = 0.25; // dragging the room turns the head
+inline constexpr double WALL_MARGIN = 0.3;    // m: an instrument stays this far from the walls
+inline constexpr float DRAG_START = 4.0f;     // px moved before a press becomes a drag
+inline constexpr int STRIKE_VELOCITY = 100;   // a field clicked
+inline constexpr int HEAD_DIAL = 56;          // px: the head's dial, bottom right
+inline constexpr float HEAD_DOT = 8.0f;       // px: the head in its dial
+inline constexpr float HEAD_WEDGE = 0.5f;     // radians each side of where the head faces
+inline constexpr double FIELD_DRAWN = 0.6;    // a field drawn at this share of its plate, so neighbours do not overlap
+inline constexpr float SHELL_TINT = 0.15f;    // the accent over a silent instrument's body
+inline constexpr float SHELL_GLOW = 0.5f;     // and more of it as it sounds
+inline constexpr float LINE_ALPHA = 0.7f;     // the room's edges and floor lines
+} // namespace grms::ui::room_view

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+#include "app/studio_application.hpp"
+
+#include <algorithm>
+#include <thread>
+
+#include "constants/handpan/scales.hpp"
+#include "constants/session.hpp"
+#include "models/room_finish.hpp"
+#include "scene/room/room_finishes.hpp"
+
+namespace grms::ui
+{
+StudioSetup StudioApplication::first_setup()
+{
+    StudioSetup setup;
+    setup.room_name = session::FIRST_ROOM_NAME;
+    setup.room = RoomFinishes::finished(session::FIRST_ROOM_SIZE, RoomFinish::studio);
+    // half the hardware threads (the other half are their twins on the same cores), eight at most
+    setup.threads = std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, session::THREADS_MAX);
+    setup.listener = session::FIRST_LISTENER;
+    handpan::PlacedHandPan pan;
+    pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    pan.pose = session::FIRST_HAND_PAN;
+    setup.hand_pans.push_back(pan);
+    return setup;
+}
+
+void StudioApplication::initialise(const juce::String&)
+{
+    look_ = std::make_unique<StudioLookAndFeel>();
+    juce::LookAndFeel::setDefaultLookAndFeel(look_.get());
+    audio_ = std::make_unique<StudioAudio>(first_setup());
+    window_ = std::make_unique<StudioWindow>(*audio_);
+    audio_->on_session = [this] { window_->view().refresh(); };
+}
+
+void StudioApplication::shutdown()
+{
+    window_.reset();
+    audio_.reset();
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    look_.reset();
+}
+} // namespace grms::ui

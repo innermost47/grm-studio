@@ -3,18 +3,19 @@
 #pragma once
 
 #include "models/handpan/settings.hpp"
-#include "models/player_hands.hpp"
+#include <cstddef>
+
 #include "models/pose.hpp"
 
 namespace grms::handpan
 {
 // a hand pan in the room: what the player chose, where it stands and faces (its player facing its x axis), who plays
-// it
+// it (models/studio_setup.hpp: one of the session's players)
 struct PlacedHandPan
 {
     Settings settings;
     Pose pose;
-    PlayerHands player{};
+    std::size_t player = 0;
 
     bool operator==(const PlacedHandPan&) const = default;
 };

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The hand pan's player on the audio thread: every gesture played live (a key, a click, MIDI) or by a part goes
-// through their two hands, one striking finger each (Anthony, 10/12/2026). The rules of GRM Hand Pan
-// (core/hand_assignment.hpp): a gesture given a hand keeps it; a field on a side is struck by that side's hand; a
-// field in the middle by the hand that did not play last (the strong hand leads). A finger needs its time before it
-// touches again (constants/finger.hpp): when the hand a field calls for is not ready, the other one takes the field
-// (a player has two fingers); when neither is, the gesture is not played. A finger laid holds its hand until it lifts;
-// lifting is always played. The weaker hand strikes slower: a MIDI velocity is a fingertip speed.
+// A hand pan player on the audio thread: every gesture played live (a key, a click, MIDI) or by a part goes through
+// their two hands, one striking finger each (Anthony, 10/12/2026), on one hand pan or several set around them (ticket
+// 27). The rules of GRM Hand Pan (core/hand_assignment.hpp): a gesture given a hand keeps it; a field on a side is
+// struck by that side's hand; a field in the middle by the hand that did not play last (the strong hand leads). A hand
+// touches again once its finger is ready (the tap rate [H24]) and its arm has carried it to the field aimed at (Fitts'
+// law [F54], modules/players/hand_travel.hpp): when the hand a field calls for cannot, the other one takes the field;
+// when neither can, the gesture is not played. A finger laid holds its hand until it lifts; lifting is always played.
+// The weaker hand strikes slower: a MIDI velocity is a fingertip speed.
+//
+// A gesture for any of the player's hand pans (the keyboard's) goes to one that has its note, the one a hand reaches
+// soonest (the first of them on a tie); a key let go lifts the note wherever it is held.
 //
 // Its expression (Anthony, 10/12/2026), each costing a finger:
 // - the bend, a harmonic: the other hand lays a finger on the field and the hand that strikes it strikes the antinode
@@ -16,8 +20,11 @@
 //   goes and slides with it while the note rings: the modes are damped by their shapes under it, imperfections
 //   included. Back at rest, the finger lifts. Both hands ready, or the strike is refused.
 // - the press, a muted note: the finger that struck stays and presses (RestingFinger::force); pressed after the
-//   strike, the hand lays it again once it is ready (striking then laying takes the time of a touch).
+//   strike, the hand lays it again once it is ready.
 // The expression reaches a note while its key is held (Gesture::held): the fingers follow the wheels to the sample.
+//
+// The hand pans are reached through `Pans` (session/players/handpan_performer.hpp, or a test's): count(), sound(pan)
+// (null before its first model), strike(pan, note, velocity, point), lay(pan, note, point, force), lift(pan, note).
 #pragma once
 
 #include <algorithm>
@@ -34,7 +41,9 @@
 #include "models/gesture.hpp"
 #include "models/handpan/sound_model.hpp"
 #include "models/player_hands.hpp"
+#include "models/player_reach.hpp"
 #include "modules/exciters/finger/resting_finger.hpp"
+#include "modules/players/hand_travel.hpp"
 #include "modules/players/two_hands.hpp"
 
 namespace grms::handpan
@@ -72,56 +81,82 @@ public:
         return tap_rate > 0.0 ? static_cast<std::int64_t>(std::ceil(sample_rate / tap_rate)) : 0;
     }
 
-    // plays `gesture` at sample `now` on `sound` into `engine` (strike, lay, lift: HandpanEngine's), as the player's
-    // hands can; false when they cannot (nothing is then played). A note the instrument has no field for is silent.
-    template <class Engine>
-    bool play(const Gesture& gesture, const SoundModel& sound, const PlayerHands& player, std::int64_t now,
-              Engine& engine)
+    // plays `gesture` at sample `now` on hand pan `pan` of `pans` (none: whichever has its note), as the player's
+    // hands can, aiming at `reach` (where each field stands; none known: no travel); false when they cannot (nothing
+    // is then played). A note no hand pan has is silent.
+    template <class Pans>
+    bool play(const Gesture& gesture, std::optional<std::size_t> pan, Pans& pans, const PlayerHands& player,
+              const PlayerReach* reach, std::int64_t now)
     {
+        const Context<Pans> at{pans, player, reach, now};
         if (gesture.kind == TouchKind::move)
         {
             bend_ = gesture.bend;
             press_ = gesture.press;
-            for (int f = 0; f < sound.field_count; ++f)
-                follow(f, sound, player, now, engine);
+            for_each_field(pans, [&](std::size_t p, int f) { follow(p, f, at); });
             return true;
         }
-        const int field = sound.field_of(gesture.note);
-        if (field < 0)
-            return true;
         if (gesture.kind == TouchKind::lift)
         {
-            fields_[static_cast<std::size_t>(field)].held = false;
-            lift(field, sound, engine);
+            for (std::size_t p = 0; p < played(pans); ++p)
+                if (!pan || *pan == p)
+                    if (const int f = field_of(pans, p, gesture.note); f >= 0)
+                    {
+                        state(p, f).held = false;
+                        lift(p, f, at);
+                    }
             return true;
         }
-        return gesture.kind == TouchKind::rest ? rest(gesture, field, sound, player, now, engine)
-                                               : strike(gesture, field, sound, player, now, engine);
+        const bool harmonic = gesture.kind == TouchKind::strike && gesture.bend != 0.0;
+        std::optional<Choice> chosen;
+        for (std::size_t p = 0; p < played(pans); ++p)
+        {
+            if (pan && *pan != p)
+                continue;
+            const int f = field_of(pans, p, gesture.note);
+            if (f < 0)
+                continue;
+            const std::optional<Choice> choice = take(gesture.hand, p, f, harmonic, at);
+            if (choice && (!chosen || choice->travel < chosen->travel))
+                chosen = choice;
+        }
+        if (!chosen)
+            return pan ? field_of(pans, *pan, gesture.note) < 0 : !has_note(pans, gesture.note);
+        if (gesture.kind == TouchKind::rest)
+        {
+            lift(chosen->pan, chosen->field, at);
+            touch(chosen->hand, chosen->pan, chosen->field, at);
+            lay(chosen->pan, chosen->field, chosen->hand, gesture.point, gesture.press, at);
+            return true;
+        }
+        strike(gesture, *chosen, harmonic, at);
+        return true;
     }
 
     // the next sample a finger waits for (a muted note's or a harmonic's, once its hand is ready), if one waits
     std::optional<std::int64_t> next_due() const
     {
         std::optional<std::int64_t> next;
-        for (const FieldState& state : fields_)
-            if (state.due && (!next || *state.due < *next))
-                next = state.due;
+        for (const auto& pan : fields_)
+            for (const FieldState& s : pan)
+                if (s.due && (!next || *s.due < *next))
+                    next = s.due;
         return next;
     }
 
     // the fingers due by sample `now` follow the expression
-    template <class Engine>
-    void run_due(const SoundModel& sound, const PlayerHands& player, std::int64_t now, Engine& engine)
+    template <class Pans>
+    void run_due(Pans& pans, const PlayerHands& player, const PlayerReach* reach, std::int64_t now)
     {
-        for (int f = 0; f < sound.field_count; ++f)
-        {
-            FieldState& state = fields_[static_cast<std::size_t>(f)];
-            if (state.due && *state.due <= now)
+        const Context<Pans> at{pans, player, reach, now};
+        for_each_field(pans, [&](std::size_t p, int f) {
+            FieldState& s = state(p, f);
+            if (s.due && *s.due <= now)
             {
-                state.due.reset();
-                follow(f, sound, player, now, engine);
+                s.due.reset();
+                follow(p, f, at);
             }
-        }
+        });
     }
 
 private:
@@ -135,117 +170,209 @@ private:
         std::optional<std::int64_t> due; // a finger waits for its hand until then
     };
 
-    // the hand that plays a gesture on `field` (both ready for a harmonic, the first one striking), if one can
-    std::optional<Hand> take(HandChoice choice, int field, bool both, const SoundModel& sound,
-                             const PlayerHands& player, std::int64_t now) const
+    // the hand that plays a field, and how long its arm travels there (samples)
+    struct Choice
+    {
+        std::size_t pan;
+        int field;
+        Hand hand;
+        std::int64_t travel;
+    };
+
+    template <class Pans>
+    struct Context
+    {
+        Pans& pans;
+        const PlayerHands& player;
+        const PlayerReach* reach;
+        std::int64_t now;
+    };
+
+    template <class Pans>
+    static std::size_t played(const Pans& pans)
+    {
+        return std::min(pans.count(), static_cast<std::size_t>(MAX_PANS_PER_PLAYER));
+    }
+
+    template <class Pans>
+    static int field_of(const Pans& pans, std::size_t pan, int note)
+    {
+        const SoundModel* sound = pans.sound(pan);
+        return sound != nullptr ? sound->field_of(note) : -1;
+    }
+
+    template <class Pans>
+    static bool has_note(const Pans& pans, int note)
+    {
+        for (std::size_t p = 0; p < played(pans); ++p)
+            if (field_of(pans, p, note) >= 0)
+                return true;
+        return false;
+    }
+
+    template <class Pans, class Visit>
+    static void for_each_field(const Pans& pans, const Visit& visit)
+    {
+        for (std::size_t p = 0; p < played(pans); ++p)
+            if (const SoundModel* sound = pans.sound(p))
+                for (int f = 0; f < sound->field_count; ++f)
+                    visit(p, f);
+    }
+
+    FieldState& state(std::size_t pan, int field) { return fields_[pan][static_cast<std::size_t>(field)]; }
+
+    template <class Pans>
+    static const SoundModel& sound_of(const Context<Pans>& at, std::size_t pan)
+    {
+        return *at.pans.sound(pan);
+    }
+
+    // where a field stands, if the player knows
+    static const TouchTarget* target(const PlayerReach* reach, std::size_t pan, int field)
+    {
+        if (reach == nullptr || pan >= reach->instruments.size())
+            return nullptr;
+        const auto& targets = reach->instruments[pan];
+        return field >= 0 && static_cast<std::size_t>(field) < targets.size()
+                   ? &targets[static_cast<std::size_t>(field)]
+                   : nullptr;
+    }
+
+    // the samples `hand`'s arm takes to the field (none if either place is unknown)
+    template <class Pans>
+    std::int64_t travel(Hand hand, std::size_t pan, int field, const Context<Pans>& at) const
+    {
+        const std::optional<Vector3> from = hands_.where(hand);
+        const TouchTarget* to = target(at.reach, pan, field);
+        if (!from || to == nullptr)
+            return 0;
+        const double seconds = HandTravel::seconds(*from, to->centre, to->width);
+        return static_cast<std::int64_t>(std::ceil(seconds * sound_of(at, pan).sample_rate));
+    }
+
+    // whether `hand` can touch the field now: free, its finger ready, its arm there
+    template <class Pans>
+    bool ready(Hand hand, std::size_t pan, int field, const Context<Pans>& at) const
+    {
+        return !hands_.holding(hand) && at.now >= ready_at(hand, pan, field, at);
+    }
+
+    template <class Pans>
+    std::int64_t ready_at(Hand hand, std::size_t pan, int field, const Context<Pans>& at) const
+    {
+        const std::int64_t tap = recovery_samples(sound_of(at, pan).sample_rate, at.player.tap_rate);
+        return hands_.ready_at(hand, std::max(tap, travel(hand, pan, field, at)));
+    }
+
+    // the hand that plays a gesture on a field (both ready for a harmonic, the first one striking), if one can
+    template <class Pans>
+    std::optional<Choice> take(HandChoice choice, std::size_t pan, int field, bool both, const Context<Pans>& at) const
     {
         const std::optional<Hand> chosen = TwoHands::chosen(choice);
-        const Hand first = chosen ? *chosen : called(sound.fields[static_cast<std::size_t>(field)].position, player);
-        const std::int64_t recovery = recovery_samples(sound.sample_rate, player.tap_rate);
-        const bool first_ready = hands_.ready(first, now, recovery);
-        const bool other_ready = hands_.ready(TwoHands::other(first), now, recovery);
+        const Hand first =
+            chosen ? *chosen : called(sound_of(at, pan).fields[static_cast<std::size_t>(field)].position, at.player);
+        const bool first_ready = ready(first, pan, field, at);
+        const bool other_ready = ready(TwoHands::other(first), pan, field, at);
+        std::optional<Hand> hand;
         if (both)
-            return first_ready && other_ready ? std::optional<Hand>(first) : std::nullopt;
-        if (first_ready)
-            return first;
-        if (!chosen && other_ready)
-            return TwoHands::other(first);
-        return std::nullopt;
+            hand = first_ready && other_ready ? std::optional<Hand>(first) : std::nullopt;
+        else if (first_ready)
+            hand = first;
+        else if (!chosen && other_ready)
+            hand = TwoHands::other(first);
+        if (!hand)
+            return std::nullopt;
+        return Choice{pan, field, *hand, travel(*hand, pan, field, at)};
     }
 
-    template <class Engine>
-    bool strike(const Gesture& gesture, int field, const SoundModel& sound, const PlayerHands& player,
-                std::int64_t now, Engine& engine)
+    template <class Pans>
+    void touch(Hand hand, std::size_t pan, int field, const Context<Pans>& at)
     {
-        const bool harmonic = gesture.bend != 0.0;
-        const std::optional<Hand> hand = take(gesture.hand, field, harmonic, sound, player, now);
-        if (!hand)
-            return false;
+        const TouchTarget* where = target(at.reach, pan, field);
+        hands_.touch(hand, at.now, where != nullptr ? std::optional<Vector3>(where->centre) : std::nullopt);
+    }
+
+    template <class Pans>
+    void strike(const Gesture& gesture, const Choice& chosen, bool harmonic, const Context<Pans>& at)
+    {
+        const std::size_t p = chosen.pan;
+        const int f = chosen.field;
         if (harmonic || gesture.press > 0.0)
-            lift(field, sound, engine); // a finger left on the field makes way for this one
+            lift(p, f, at); // a finger left on the field makes way for this one
         const TouchPoint point = harmonic ? harmonic_strike(gesture.bend) : gesture.point;
-        FieldState& state = fields_[static_cast<std::size_t>(field)];
-        state.held = gesture.held;
-        state.struck_by = *hand;
-        state.struck = point;
-        hands_.touch(*hand, now);
+        FieldState& s = state(p, f);
+        s.held = gesture.held;
+        s.struck_by = chosen.hand;
+        s.struck = point;
+        touch(chosen.hand, p, f, at);
         if (harmonic)
         {
-            hands_.touch(TwoHands::other(*hand), now);
-            lay(field, TwoHands::other(*hand), harmonic_finger(gesture.bend), gesture.press, sound, engine);
+            touch(TwoHands::other(chosen.hand), p, f, at);
+            lay(p, f, TwoHands::other(chosen.hand), harmonic_finger(gesture.bend), gesture.press, at);
         }
         else if (gesture.press > 0.0)
-            lay(field, *hand, point, gesture.press, sound, engine);
-        engine.strike(gesture.note, hand_velocity(gesture.velocity, *hand, player), point);
-        return true;
-    }
-
-    template <class Engine>
-    bool rest(const Gesture& gesture, int field, const SoundModel& sound, const PlayerHands& player,
-              std::int64_t now, Engine& engine)
-    {
-        const std::optional<Hand> hand = take(gesture.hand, field, false, sound, player, now);
-        if (!hand)
-            return false;
-        lift(field, sound, engine);
-        hands_.touch(*hand, now);
-        lay(field, *hand, gesture.point, gesture.press, sound, engine);
-        return true;
+            lay(p, f, chosen.hand, point, gesture.press, at);
+        at.pans.strike(p, gesture.note, hand_velocity(gesture.velocity, chosen.hand, at.player), point);
     }
 
     // the finger of a held field where the expression wants it: none, a harmonic's (the hand that did not strike), a
     // muted note's (the hand that struck, where it struck); a finger there slides, a hand not ready yet is waited for
-    template <class Engine>
-    void follow(int field, const SoundModel& sound, const PlayerHands& player, std::int64_t now, Engine& engine)
+    template <class Pans>
+    void follow(std::size_t pan, int field, const Context<Pans>& at)
     {
-        FieldState& state = fields_[static_cast<std::size_t>(field)];
-        if (!state.held)
+        FieldState& s = state(pan, field);
+        if (!s.held)
             return;
         const bool harmonic = bend_ != 0.0;
         if (!harmonic && press_ <= 0.0)
         {
-            lift(field, sound, engine);
+            lift(pan, field, at);
             return;
         }
-        const TouchPoint point = harmonic ? harmonic_finger(bend_) : state.struck;
-        if (state.finger)
+        const TouchPoint point = harmonic ? harmonic_finger(bend_) : s.struck;
+        if (s.finger)
         {
-            engine.lay(sound.fields[static_cast<std::size_t>(field)].note, point, RestingFinger::force(press_));
+            at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press_));
             return;
         }
-        const Hand hand = harmonic ? TwoHands::other(state.struck_by) : state.struck_by;
+        const Hand hand = harmonic ? TwoHands::other(s.struck_by) : s.struck_by;
         if (hands_.holding(hand))
             return;
-        const std::int64_t recovery = recovery_samples(sound.sample_rate, player.tap_rate);
-        if (!hands_.ready(hand, now, recovery))
+        if (!ready(hand, pan, field, at))
         {
-            state.due = hands_.ready_at(hand, recovery);
+            s.due = ready_at(hand, pan, field, at);
             return;
         }
-        hands_.touch(hand, now);
-        lay(field, hand, point, press_, sound, engine);
+        touch(hand, pan, field, at);
+        lay(pan, field, hand, point, press_, at);
     }
 
-    template <class Engine>
-    void lay(int field, Hand hand, TouchPoint point, double press, const SoundModel& sound, Engine& engine)
+    template <class Pans>
+    static int note_of(const Context<Pans>& at, std::size_t pan, int field)
     {
-        FieldState& state = fields_[static_cast<std::size_t>(field)];
+        return sound_of(at, pan).fields[static_cast<std::size_t>(field)].note;
+    }
+
+    template <class Pans>
+    void lay(std::size_t pan, int field, Hand hand, TouchPoint point, double press, const Context<Pans>& at)
+    {
+        FieldState& s = state(pan, field);
         hands_.hold(hand);
-        state.finger = hand;
-        state.due.reset();
-        engine.lay(sound.fields[static_cast<std::size_t>(field)].note, point, RestingFinger::force(press));
+        s.finger = hand;
+        s.due.reset();
+        at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press));
     }
 
-    // the finger on `field` lifts (if one lies there, or waits for its hand)
-    template <class Engine>
-    void lift(int field, const SoundModel& sound, Engine& engine)
+    // the finger on the field lifts (if one lies there, or waits for its hand)
+    template <class Pans>
+    void lift(std::size_t pan, int field, const Context<Pans>& at)
     {
-        FieldState& state = fields_[static_cast<std::size_t>(field)];
-        state.due.reset();
-        if (state.finger)
-            hands_.release(*state.finger);
-        state.finger.reset();
-        engine.lift(sound.fields[static_cast<std::size_t>(field)].note);
+        FieldState& s = state(pan, field);
+        s.due.reset();
+        if (s.finger)
+            hands_.release(*s.finger);
+        s.finger.reset();
+        at.pans.lift(pan, note_of(at, pan, field));
     }
 
     // the hand a field calls for: its side's, or in the middle the one that did not play last
@@ -258,7 +385,9 @@ private:
     }
 
     TwoHands hands_;
-    std::array<FieldState, static_cast<std::size_t>(MAX_FIELDS)> fields_{};
+    std::array<std::array<FieldState, static_cast<std::size_t>(MAX_FIELDS)>,
+               static_cast<std::size_t>(MAX_PANS_PER_PLAYER)>
+        fields_{};
     double bend_ = 0.0, press_ = 0.0; // the expression the held notes follow
 };
 } // namespace grms::handpan

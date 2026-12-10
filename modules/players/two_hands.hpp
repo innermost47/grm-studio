@@ -3,7 +3,8 @@
 //
 // A player's two hands on the audio thread, one striking finger each: when each last touched the instrument, whether
 // it can touch it again (a finger needs 1 / tap rate between two strikes, constants/finger.hpp; a finger held on the
-// instrument strikes nothing until it lifts), which touched last.
+// instrument strikes nothing until it lifts), where each touched last (its travel to the next target,
+// modules/players/hand_travel.hpp), which touched last.
 // Times are samples of the instrument's own clock. Nothing allocated.
 #pragma once
 
@@ -14,6 +15,7 @@
 #include <optional>
 
 #include "models/hand.hpp"
+#include "models/vector3.hpp"
 
 namespace grms
 {
@@ -53,12 +55,16 @@ public:
     void release(Hand hand) { held_[index(hand)] = false; }
     bool holding(Hand hand) const { return held_[index(hand)]; }
 
-    // `hand` touches at sample `now`
-    void touch(Hand hand, std::int64_t now)
+    // `hand` touches at sample `now`, at `where` in the room if it is known
+    void touch(Hand hand, std::int64_t now, std::optional<Vector3> where = std::nullopt)
     {
         touched_[index(hand)] = now;
+        where_[index(hand)] = where;
         last_ = hand;
     }
+
+    // where `hand` touched last, if it is known
+    std::optional<Vector3> where(Hand hand) const { return where_[index(hand)]; }
 
     // the hand that touched last, if any did
     std::optional<Hand> last() const { return last_; }
@@ -70,6 +76,7 @@ private:
 
     std::array<std::int64_t, 2> touched_{NEVER, NEVER};
     std::array<bool, 2> held_{};
+    std::array<std::optional<Vector3>, 2> where_{};
     std::optional<Hand> last_;
 };
 } // namespace grms

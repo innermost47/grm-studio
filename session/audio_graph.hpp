@@ -6,7 +6,9 @@
 // (kit/realtime_workers.hpp). At the start of each block the newest scene designed and each instrument's newest model
 // are taken from their solvers (only what changed is set: the room or a source whose revision is new, each source by
 // the thread that hears it); the gestures sent since (kit/event_queue.hpp, one queue per thread sending them) are
-// played at their sample of the block. The loudest each instrument radiated since it was last asked is kept for the
+// played at their sample of the block, each by the player of its instrument (session/instrument_player.hpp), or by
+// the player it names when it is for any of their instruments; rendering also stops at the sample a player's finger
+// waits for. The graph counts the samples it plays: the players' time. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
 #pragma once
@@ -31,6 +33,7 @@
 #include "models/scene_request.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
+#include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
 
 namespace grms
@@ -41,13 +44,25 @@ public:
     using SceneWorker = SolverWorker<SceneRequest, SceneDesign>;
 
     // off the audio thread: `voices` played in this order, their points the scene's sources in the same order (as
-    // scene/instrument_points.hpp lays them), heard in `designer`'s room as `scene` designs it, along `paths` paths
-    // per point at most, `max_block` samples at a time at most; `workers` (none: the audio thread alone) hear the
-    // points with the audio thread. The voices, the worker and the threads outlive the graph's use
-    void prepare(const SceneDesigner& designer, std::vector<InstrumentVoice*> voices, SceneWorker& scene,
-                 std::size_t paths, int max_block, RealtimeWorkers* workers = nullptr)
+    // scene/instrument_points.hpp lays them), by `players` (each instrument by one at most: one no player plays is
+    // silent), heard in `designer`'s room as `scene` designs it, along `paths` paths per point at most, `max_block`
+    // samples at a time at most; `workers` (none: the audio thread alone) hear the points with the audio thread. The
+    // voices, the players, the worker and the threads outlive the graph's use
+    void prepare(const SceneDesigner& designer, std::vector<InstrumentVoice*> voices,
+                 std::vector<InstrumentPlayer*> players, SceneWorker& scene, std::size_t paths, int max_block,
+                 RealtimeWorkers* workers = nullptr)
     {
         voices_ = std::move(voices);
+        players_ = std::move(players);
+        played_by_.assign(voices_.size(), {});
+        for (std::size_t p = 0; p < players_.size(); ++p)
+        {
+            const std::vector<std::size_t>& played = players_[p]->instruments();
+            for (std::size_t i = 0; i < played.size(); ++i)
+                if (played[i] < voices_.size())
+                    played_by_[played[i]] = {p, i};
+        }
+        clock_ = 0;
         scene_worker_ = &scene;
         block_ = std::max(1, max_block);
         std::size_t points = 0;
@@ -109,22 +124,47 @@ private:
                 heard_[heard++] = output(first + static_cast<std::size_t>(p));
             first += static_cast<std::size_t>(voices_[v]->max_points());
         }
+        for (InstrumentPlayer* player : players_)
+            player->update();
         const std::size_t pending = take_events(count);
         std::size_t next = 0;
         for (int done = 0; done < count;)
         {
+            const std::int64_t now = clock_ + done;
             while (next < pending && pending_[next].offset <= done)
+                dispatch(pending_[next++], now);
+            int until = next < pending ? pending_[next].offset : count;
+            for (InstrumentPlayer* player : players_)
             {
-                const Gesture& event = pending_[next++];
-                if (event.instrument < voices_.size())
-                    voices_[event.instrument]->play(event);
+                while (const std::optional<std::int64_t> due = player->next_due())
+                {
+                    if (*due > now)
+                    {
+                        until = static_cast<int>(std::min<std::int64_t>(until, done + (*due - now)));
+                        break;
+                    }
+                    player->run_due(now);
+                }
             }
-            const int until = next < pending ? pending_[next].offset : count;
             render_voices(done, until - done);
             done = until;
         }
+        clock_ += count;
         keep_radiated(count);
         scene_.render(std::span<const float* const>(heard_.data(), heard), left, right, count);
+    }
+
+    // a gesture to the player of its instrument (in that player's order), or to the player it names
+    void dispatch(const Gesture& event, std::int64_t now)
+    {
+        if (event.instrument == ANY_INSTRUMENT)
+        {
+            if (event.player < players_.size())
+                players_[event.player]->play(event, std::nullopt, now);
+        }
+        else if (event.instrument < played_by_.size())
+            if (const std::optional<PlayedBy>& by = played_by_[event.instrument])
+                players_[by->player]->play(event, by->index, now);
     }
 
     // the newest scene designed, set once
@@ -209,7 +249,17 @@ private:
     // a point's block: each voice's points after the previous voice's most
     float* output(std::size_t point) { return outputs_.data() + point * static_cast<std::size_t>(block_); }
 
+    // who plays an instrument, and which of theirs it is
+    struct PlayedBy
+    {
+        std::size_t player;
+        std::size_t index;
+    };
+
     std::vector<InstrumentVoice*> voices_;
+    std::vector<InstrumentPlayer*> players_;
+    std::vector<std::optional<PlayedBy>> played_by_;
+    std::int64_t clock_ = 0; // samples played
     std::vector<int> playing_;  // each voice's points this block
     SceneWorker* scene_worker_ = nullptr;
     const SceneDesign* design_ = nullptr;

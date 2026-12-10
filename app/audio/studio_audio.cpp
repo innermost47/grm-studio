@@ -217,9 +217,11 @@ void StudioAudio::audioDeviceStopped() {}
 
 void StudioAudio::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message)
 {
-    // a key struck strikes, held until let go, with the wheels where they are; a wheel turned moves the fingers held
+    // a key struck strikes, held until let go, with the wheels where they are; a wheel turned moves the fingers held.
+    // The keyboard is the first player's: each note on whichever of their hand pans has it
     const juce::SpinLock::ScopedLockType reading(midi_lock_);
     Gesture gesture{};
+    gesture.instrument = ANY_INSTRUMENT;
     if (message.isNoteOn() || message.isNoteOff())
     {
         gesture.note = message.getNoteNumber();

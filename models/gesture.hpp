@@ -16,9 +16,12 @@
 
 namespace grms
 {
+// a gesture for whichever of its player's instruments has its note (the keyboard's): the player chooses
+inline constexpr std::size_t ANY_INSTRUMENT = static_cast<std::size_t>(-1);
+
 struct Gesture
 {
-    std::size_t instrument = 0;
+    std::size_t instrument = 0; // or ANY_INSTRUMENT, for `player`
     int offset = 0;   // samples into the block it is played in
     int note = 0;     // MIDI: the body tuned to it
     int velocity = 0; // MIDI, 1-127: a strike's
@@ -28,6 +31,7 @@ struct Gesture
     double bend = 0.0;  // -1..1, 0 at rest: a pitch wheel
     double press = 0.0; // 0..1, 0 at rest: a modulation wheel
     bool held = false;  // a lift follows (a key held down): until then the expression reaches the note
+    std::size_t player = 0; // whose instruments, for ANY_INSTRUMENT
 
     bool operator==(const Gesture&) const = default;
 };

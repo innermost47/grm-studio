@@ -18,6 +18,8 @@ inline constexpr auto FIELD_MODE_COUNT = static_cast<std::size_t>(FIELD_MODES); 
 // ---- the instrument's size in the audio thread: fixed, so that nothing is allocated there
 inline constexpr int MAX_FIELDS = 16;
 inline constexpr int MAX_COUPLINGS = 192;
+// the hand pans one player plays at once (artists set two or three around them, Anthony 10/12/2026)
+inline constexpr int MAX_PANS_PER_PLAYER = 4;
 
 // ---- the listener
 inline constexpr double LISTENING_DISTANCE = 1.0;   // m

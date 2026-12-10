@@ -3,8 +3,8 @@
 //
 // The studio's window as it opens, saved for Anthony to look at in renders/studio.png at the root: the first session
 // (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, two fields struck at once (two
-// hands), a third once a finger is ready again, played for half a second, the window drawn as its display would draw
-// it then.
+// hands), the second again once its finger is ready (the same field: no travel), played for half a second, the window
+// drawn as its display would draw it then.
 #include <array>
 #include <vector>
 
@@ -50,7 +50,7 @@ int main()
         for (int b = 0; b < BLOCKS; ++b)
         {
             if (b == ready_again)
-                strike(5);
+                strike(3);
             audio.process(outputs.data(), 2, BLOCK);
             seconds += BLOCK / RATE;
             if (seconds >= next_frame)

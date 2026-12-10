@@ -6,8 +6,9 @@
 // sent at chosen samples of chosen blocks (one past the block's end: its last sample), from two threads' queues:
 // strikes, and a finger laid on a field's octave antinode then lifted. What the graph plays is the engine and the room
 // scene driven by hand with the same models, each gesture through the same player's hands, bit for bit, on the audio
-// thread alone or with three helpers; the gestures the hands could not play are counted (three strikes in 3 ms: one
-// at least); gestures for an instrument the graph does not have are ignored.
+// thread alone or with three helpers, the player knowing where each field stands (their arm's travel); the gestures
+// the hands could not play are counted (three strikes in 3 ms: one at least); gestures for an instrument the graph
+// does not have are ignored.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -30,6 +31,7 @@
 #include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
 #include "models/player_hands.hpp"
+#include "models/player_reach.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
@@ -41,8 +43,11 @@
 #include "scene/scene_designer.hpp"
 #include "scene/scene_solver.hpp"
 #include "session/audio_graph.hpp"
+#include "session/players/handpan_performer.hpp"
+#include "session/players/handpan_targets.hpp"
 #include "session/voices/handpan_voice.hpp"
 #include "support/identical.hpp"
+#include "support/one_pan.hpp"
 #include "support/test_report.hpp"
 #include "support/test_rooms.hpp"
 
@@ -57,6 +62,12 @@ constexpr std::size_t PATHS = 64; // the scene's
 
 const Pose HAND_PAN{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
+
+// where its fields stand, for its player
+PlayerReach reach_of(const handpan::SoundModel& sound)
+{
+    return {{HandpanTargets::of(sound, HAND_PAN)}};
+}
 
 // the gestures sent before a block: (block, gesture, the thread sending it)
 struct Sent
@@ -104,6 +115,8 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
     refused = 0;
     handpan::HandpanEngine engine(handpan::EngineOutput::points);
     engine.set_model(&sound);
+    test::OnePan pan{engine, sound};
+    const PlayerReach reach = reach_of(sound);
     const auto points = static_cast<std::size_t>(engine.channel_count());
     RoomScene scene;
     scene.prepare(RATE, designer.air(), points, std::min(PATHS, designer.max_paths()), designer.max_delay(), BLOCK);
@@ -138,7 +151,7 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
             done = until;
             if (e >= block.size())
                 continue;
-            if (!player.play(block[e], sound, hands, clock + done, engine))
+            if (!player.play(block[e], 0, pan, hands, &reach, clock + done))
                 ++refused;
         }
         clock += BLOCK;
@@ -186,12 +199,14 @@ int main()
 
     for (const std::size_t helpers : {std::size_t{0}, std::size_t{3}})
     {
-        HandpanVoice voice; // its player's hands and clock from the start, as by hand
+        HandpanVoice voice;
         voice.request(instrument);
         voice.wait_idle();
+        HandpanPerformer player({0}, {&voice}, PlayerHands{}); // their hands and the graph's clock from the start
+        player.set_reach(reach_of(model->sound()));
         RealtimeWorkers workers(helpers, 0.0);
         AudioGraph graph;
-        graph.prepare(designer, {&voice}, scene, PATHS, BLOCK, helpers > 0 ? &workers : nullptr);
+        graph.prepare(designer, {&voice}, {&player}, scene, PATHS, BLOCK, helpers > 0 ? &workers : nullptr);
         std::vector<float> right;
         const std::vector<float> left = through_graph(graph, right);
         test::Identical same;
@@ -212,8 +227,8 @@ int main()
             report.expect(radiated > 0.0f && graph.radiated(0) == 0.0f && graph.radiated(5) == 0.0f,
                           "the loudest it radiated, kept until asked; nothing for an instrument it does not have");
         }
-        const std::uint64_t refused = voice.refused();
-        report.expect(refused == refused_by_hand && refused >= 1 && voice.refused() == 0,
+        const std::uint64_t refused = player.refused();
+        report.expect(refused == refused_by_hand && refused >= 1 && player.refused() == 0,
                       "the gestures two hands could not play, counted as by hand, until asked");
     }
     return report.finish();

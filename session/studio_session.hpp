@@ -4,8 +4,10 @@
 // A session of the studio, on the message thread: the room and its instruments, the listener, and what plays them on
 // the audio thread (session/audio_graph.hpp). Opening it takes a second or two, off the message thread: the head
 // read, the room designed, the machine measured (scene/cost_probe.hpp), each hand pan solved, then the scene designed
-// within the share of each block left to it. Moving the listener or an instrument asks the scene solver again; the
-// audio thread takes the new scene at its next block. The audio thread is stopped before the session is destroyed.
+// within the share of each block left to it. Each player of the setup plays the hand pans that name them
+// (session/players/handpan_performer.hpp), knowing where each field stands. Moving the listener or an instrument asks
+// the scene solver again (and tells the players where the fields went); the audio thread takes the new scene at its
+// next block. The audio thread is stopped before the session is destroyed.
 #pragma once
 
 #include <cstddef>
@@ -19,12 +21,15 @@
 #include <utility>
 #include <vector>
 
+#include "constants/handpan/sound.hpp"
 #include "kit/realtime_workers.hpp"
 #include "models/handpan/solve_request.hpp"
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/machine_costs.hpp"
 #include "models/player_hands.hpp"
+#include "models/player_reach.hpp"
+#include "models/touch_target.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
@@ -38,7 +43,10 @@
 #include "scene/scene_designer.hpp"
 #include "scene/scene_solver.hpp"
 #include "session/audio_graph.hpp"
+#include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
+#include "session/players/handpan_performer.hpp"
+#include "session/players/handpan_targets.hpp"
 #include "session/voices/handpan_voice.hpp"
 
 namespace grms
@@ -58,7 +66,9 @@ public:
         std::vector<InstrumentVoice*> voices;
         for (const handpan::PlacedHandPan& placed : setup_.hand_pans)
         {
-            auto voice = std::make_unique<HandpanVoice>(placed.player);
+            if (placed.player >= setup_.players.size())
+                throw std::invalid_argument("a hand pan of the session is played by no player of it");
+            auto voice = std::make_unique<HandpanVoice>();
             voice->request({placed.settings, setup_.sample_rate});
             voices.push_back(voice.get());
             hand_pans_.push_back(std::move(voice));
@@ -69,7 +79,26 @@ public:
             if (voice->model() == nullptr)
                 throw std::runtime_error("a hand pan of the session could not be solved");
         }
-        graph_.prepare(designer_, std::move(voices), scene_worker_, setup_.path_budget, setup_.block, &workers_);
+        std::vector<InstrumentPlayer*> players;
+        for (std::size_t p = 0; p < setup_.players.size(); ++p)
+        {
+            std::vector<std::size_t> played;
+            std::vector<HandpanVoice*> pans;
+            for (std::size_t i = 0; i < setup_.hand_pans.size(); ++i)
+                if (setup_.hand_pans[i].player == p)
+                {
+                    played.push_back(i);
+                    pans.push_back(hand_pans_[i].get());
+                }
+            if (pans.size() > static_cast<std::size_t>(handpan::MAX_PANS_PER_PLAYER))
+                throw std::invalid_argument("a player of the session plays more hand pans than two hands can");
+            performers_.push_back(std::make_unique<HandpanPerformer>(played, pans, setup_.players[p]));
+            players.push_back(performers_.back().get());
+        }
+        for (std::size_t p = 0; p < performers_.size(); ++p)
+            tell_reach(p);
+        graph_.prepare(designer_, std::move(voices), std::move(players), scene_worker_, setup_.path_budget,
+                       setup_.block, &workers_);
         request_scene();
     }
 
@@ -85,17 +114,14 @@ public:
     // a gesture for the next block, from one thread per producer (session/audio_graph.hpp)
     bool play(const Gesture& event, std::size_t producer = 0) { return graph_.play(event, producer); }
 
-    // the gestures the player of `instrument` could not play since it was last asked (two hands have their limits)
-    std::uint64_t refused(std::size_t instrument)
-    {
-        return instrument < hand_pans_.size() ? hand_pans_[instrument]->refused() : 0;
-    }
+    // the gestures `player` could not play since it was last asked (two hands have their limits)
+    std::uint64_t refused(std::size_t player) { return player < performers_.size() ? performers_[player]->refused() : 0; }
 
-    // who plays `instrument`, from the next block on
-    void set_player(std::size_t instrument, const PlayerHands& player)
+    // who `player` is, from the next block on
+    void set_player(std::size_t player, const PlayerHands& hands)
     {
-        setup_.hand_pans.at(instrument).player = player;
-        hand_pans_.at(instrument)->set_player(player);
+        setup_.players.at(player) = hands;
+        performers_.at(player)->set_hands(hands);
     }
 
     void move_listener(const Pose& listener)
@@ -107,6 +133,7 @@ public:
     void move_instrument(std::size_t instrument, const Pose& pose)
     {
         setup_.hand_pans.at(instrument).pose = pose;
+        tell_reach(setup_.hand_pans[instrument].player);
         request_scene();
     }
 
@@ -143,6 +170,21 @@ private:
         return SofaReader::load(*file);
     }
 
+    // where each field of `player`'s hand pans stands, told to them
+    void tell_reach(std::size_t player)
+    {
+        PlayerReach reach;
+        for (std::size_t i = 0; i < setup_.hand_pans.size(); ++i)
+            if (setup_.hand_pans[i].player == player)
+            {
+                const std::shared_ptr<const handpan::HandpanModel> model = hand_pans_[i]->model();
+                reach.instruments.push_back(model != nullptr
+                                                ? HandpanTargets::of(model->sound(), setup_.hand_pans[i].pose)
+                                                : std::vector<TouchTarget>{});
+            }
+        performers_.at(player)->set_reach(reach);
+    }
+
     // the scene as it stands now, asked of the scene solver
     void request_scene()
     {
@@ -163,6 +205,7 @@ private:
     MachineCosts costs_;
     RealtimeWorkers workers_;
     std::vector<std::unique_ptr<HandpanVoice>> hand_pans_;
+    std::vector<std::unique_ptr<HandpanPerformer>> performers_;
     SceneSolver scene_solver_;
     AudioGraph::SceneWorker scene_worker_;
     AudioGraph graph_;

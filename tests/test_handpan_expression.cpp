@@ -17,6 +17,7 @@
 #include "instruments/handpan/handpan_player.hpp"
 #include "models/gesture.hpp"
 #include "models/player_hands.hpp"
+#include "support/one_pan.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -40,7 +41,8 @@ Modes struck(const SoundModel& sound, double bend, double press, int after)
     HandpanPlayer player;
     const PlayerHands hands;
     const Gesture key{0, 0, sound.fields[0].note, 100, TouchKind::strike, {}, HandChoice::automatic, bend, press, true};
-    player.play(key, sound, hands, 0, engine);
+    test::OnePan pan{engine, sound};
+    player.play(key, 0, pan, hands, nullptr, 0);
     std::vector<float> out(static_cast<std::size_t>(after));
     engine.render(out.data(), after);
     return {engine.amplitude(0, 0), engine.amplitude(0, 1), engine.amplitude(0, 2)};

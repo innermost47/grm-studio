@@ -68,6 +68,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/audio_thread_priority.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/studio_audio.cpp
+    ${PROJECT_SOURCE_DIR}/app/preferences/studio_preferences.cpp
     ${PROJECT_SOURCE_DIR}/app/studio_view.cpp
     ${PROJECT_SOURCE_DIR}/app/studio_window.cpp
     ${PROJECT_SOURCE_DIR}/app/studio_application.cpp)

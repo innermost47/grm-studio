@@ -123,7 +123,7 @@ int main(int argc, char** argv)
             driver = std::thread([&] {
                 phase("the room alone", audio, Gesture::none);
                 on_message_thread([&] {
-                    window = std::make_unique<grms::ui::StudioWindow>(audio);
+                    window = std::make_unique<grms::ui::StudioWindow>(audio, juce::String());
                     window->view().refresh();
                 });
                 phase("the window drawn", audio, Gesture::none);

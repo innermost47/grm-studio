@@ -29,18 +29,22 @@ StudioSetup StudioApplication::first_setup()
 
 void StudioApplication::initialise(const juce::String&)
 {
+    preferences_ = std::make_unique<StudioPreferences>(StudioPreferences::user_file());
     look_ = std::make_unique<StudioLookAndFeel>();
     juce::LookAndFeel::setDefaultLookAndFeel(look_.get());
     audio_ = std::make_unique<StudioAudio>(first_setup());
-    window_ = std::make_unique<StudioWindow>(*audio_);
+    window_ = std::make_unique<StudioWindow>(*audio_, preferences_->window_state());
     audio_->on_session = [this] { window_->view().refresh(); };
 }
 
 void StudioApplication::shutdown()
 {
+    if (window_ != nullptr)
+        preferences_->set_window_state(window_->getWindowStateAsString());
     window_.reset();
     audio_.reset();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     look_.reset();
+    preferences_.reset();
 }
 } // namespace grms::ui

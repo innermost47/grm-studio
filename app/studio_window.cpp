@@ -7,7 +7,7 @@
 
 namespace grms::ui
 {
-StudioWindow::StudioWindow(StudioAudio& audio)
+StudioWindow::StudioWindow(StudioAudio& audio, const juce::String& saved_state)
     : juce::DocumentWindow("GRM Studio", juce::Colour(colours::WINDOW), juce::DocumentWindow::allButtons),
       view_(audio)
 {
@@ -19,6 +19,10 @@ StudioWindow::StudioWindow(StudioAudio& audio)
                     4 * layout::WINDOW_HEIGHT);
     setSize(layout::WINDOW_WIDTH, layout::WINDOW_HEIGHT);
     centreWithSize(getWidth(), getHeight());
+    // on the desktop before its state is restored: filling the screen is the system's (maximised), not a size
+    addToDesktop();
+    if (!restoreWindowStateFromString(saved_state))
+        setFullScreen(true);
     setVisible(true);
     view_.grabKeyboardFocus();
 }

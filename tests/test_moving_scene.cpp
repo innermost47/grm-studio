@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A scene redesigned while it plays, in the 8 m test studio through the KEMAR of SADIE II: a 500 Hz tone from a source
-// walking at 1 m/s, then heard by a listener turning their head 90 degrees in a second, both redesigned every 10 ms
+// walking at 1 m/s, then heard by a listener turning their head 90 degrees in a second, then from a point 30 cm off the
+// centre of an instrument turning 90 degrees in a second (scene/instrument_points.hpp), each redesigned every 10 ms
 // (scene/moving_scene_render.hpp, scene/scene_source.hpp, scene/path_slots.hpp). Each reflection follows its image: its
 // delay glides, the images that come and go fade. No click: in every 5 ms of each ear, the largest second difference is
 // within a quarter of a pure tone's as loud as the window's peak, 2 (1 - cos w) A, as it is when the scene stands
@@ -21,6 +22,7 @@
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
+#include "scene/geometry/frame.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/moving_scene_render.hpp"
@@ -109,5 +111,9 @@ int main()
         listener.yaw = LISTENER.yaw + 90.0 * t;
     });
     check(report, "a listener turning their head", turning);
+    const AudioBuffer turned = render(designer, [](double t, Pose& source, Pose&) {
+        source = Frame({SOURCE.position, 90.0 * t}).to_room(Pose{{0.3, 0.0, 0.0}}); // the instrument's front point
+    });
+    check(report, "an instrument turning", turned);
     return report.finish();
 }

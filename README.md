@@ -40,8 +40,9 @@ already exist, in milestones chosen so that nothing is done twice ([architecture
    Hand Pan v0.2.3 to the last bit), cut into modules that other instruments reuse (a modal bank, a Helmholtz
    resonator, multipole radiation, couplings between bodies, a finger exciter); the room and the binaural listener
    (done: image sources and a feedback delay network, heard through measured heads, sources and listener that move
-   without a click); the design system (done); next, the real-time budget, then the session, the conductor and the
-   room seen from the listener.
+   without a click); the design system (done); the real-time budget (measured, then solved on each machine at
+   start-up: the paths go to the most energetic reflections, on several cores); next, the session, the conductor and
+   the room seen from the listener.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

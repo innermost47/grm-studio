@@ -41,6 +41,7 @@
 #include "models/cost_stats.hpp"
 #include "models/cost_timing.hpp"
 #include "models/machine_costs.hpp"
+#include "models/scene_time.hpp"
 #include "models/handpan/settings.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
@@ -50,9 +51,11 @@
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/cost_network.hpp"
 #include "scene/cost_probe.hpp"
+#include "scene/path_allocation.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/omnidirectional.hpp"
+#include "scene/time_budget.hpp"
 #include "support/test_rooms.hpp"
 
 using namespace grms;
@@ -76,6 +79,8 @@ constexpr std::array<std::size_t, 5> HELPERS{0, 1, 3, 7, 15};
 constexpr std::array<double, 2> SPINS{0.0, 0.01}; // s: asleep between blocks, or spinning through them
 
 constexpr std::array<std::size_t, 2> PROBE_THREADS{1, 8}; // the start-up probe on one thread, then eight
+constexpr double AFFORDED_SHARE = 0.5;                    // of each block, to tell what the machine affords
+constexpr std::array<std::size_t, 4> AFFORDED_SOURCES{1, 4, 8, 16};
 
 // the cost network solved from the start-up probe's small scenes (constants/budget.hpp), then asked to predict larger
 // ones (sources, paths each)
@@ -244,13 +249,41 @@ void print_probe(const SceneDesigner& designer)
                 REFERENCE_BLOCK);
     std::printf("| Threads | Probe (ms) | Tail (ns / sample) | Path (ns / sample) | Margin (p99 / median) | "
                 "Threads' efficiency |\n|---|---|---|---|---|---|\n");
+    std::vector<MachineCosts> measured;
     for (const std::size_t threads : PROBE_THREADS)
     {
         const auto start = std::chrono::steady_clock::now();
-        const MachineCosts costs = CostProbe::measure(designer, REFERENCE_BLOCK, threads);
+        measured.push_back(CostProbe::measure(designer, REFERENCE_BLOCK, threads));
+        const MachineCosts& costs = measured.back();
         const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         std::printf("| %zu | %.0f | %.1f | %.2f | %.2f | %.2f |\n", threads, ms(took), costs.model.tail.value * 1e9,
                     costs.model.path.value * 1e9, costs.margin, costs.efficiency);
+    }
+
+    // what the scene affords with these costs: as many images per source as the room has, sharing alike
+    std::printf("\n#### The paths this machine affords (half of each block to the scene)\n\n");
+    std::printf("| Threads | 1 source | 4 sources | 8 sources | 16 sources |\n|---|---|---|---|---|\n");
+    std::vector<double> images(designer.max_paths());
+    for (std::size_t i = 0; i < images.size(); ++i)
+        images[i] = 1.0 / static_cast<double>(i + 1);
+    for (const MachineCosts& costs : measured)
+    {
+        const TimeBudget budget(SceneTime{costs, AFFORDED_SHARE});
+        std::printf("| %zu |", costs.threads);
+        for (const std::size_t sources : AFFORDED_SOURCES)
+        {
+            const std::vector<std::vector<double>> scene(sources, images);
+            const std::vector<std::size_t> counts =
+                PathAllocation::allocate(scene, SceneDesigner::EVERY_IMAGE,
+                                         [&](const std::vector<std::size_t>& held, std::size_t s) {
+                                             return budget.affords(held, s);
+                                         });
+            std::size_t paths = 0;
+            for (const std::size_t n : counts)
+                paths += n;
+            std::printf(" %zu (%zu each) |", paths, paths / sources);
+        }
+        std::printf("\n");
     }
 }
 

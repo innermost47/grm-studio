@@ -244,3 +244,23 @@ own.
 - **Half a second on one thread, under a second on eight.** Without the spin-up, the first scenes ran on a processor
   still at rest: a path seemed to cost 38 ns instead of 28, and the margin was 4.8.
 - **Eight threads do 41 % of what eight lone cores would** (x 3.3), as the bench found in lot 2c.
+
+## Lot 3c: the scene within its time (10/12/2026)
+
+`scene/time_budget.hpp`: a bad block is predicted from the machine's costs, the margin times the tail plus the
+sources' work shared by the threads (T threads at efficiency e end when the work over T e is done, never before the
+longest source's own, since a source is heard by one thread). It must fit in the share of each block left to the
+scene (`models/scene_time.hpp`, a studio setting). `SceneRequest::time` carries both; the scene solver gives paths
+by energy until one more would not fit (`SceneSolver::allocate`), and refuses costs measured at another rate. Tested
+on simulated costs, the same on every machine (`tests/test_time_budget.cpp`, `tests/test_scene_solver.cpp`).
+
+What this machine affords, half of each block to the scene (the probe's costs, 48 kHz, blocks of 128):
+
+| Threads | 1 source | 4 sources | 8 sources | 16 sources |
+|---|---|---|---|---|
+| 1 | 176 (176 each) | 174 (43 each) | 171 (21 each) | 166 (10 each) |
+| 8 | 210 (210 each) | 739 (184 each) | 732 (91 each) | 718 (44 each) |
+
+- **One thread: about 170 paths in all**, whatever the sources: four instruments of 43 reflections, sixteen of ten.
+- **Eight threads: about 730**, sixteen instruments of 44 reflections each. A single source stays at one thread's
+  worth (210), since a source is heard by one thread: finer jobs (ticket 11) would lift that.

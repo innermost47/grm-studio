@@ -3,11 +3,12 @@
 //
 // The scene for the solver worker (kit/solver_worker.hpp): a request (models/scene_request.hpp) designs the room and
 // its sources as the listener hears them (scene/scene_designer.hpp). The scene's path budget goes to the most
-// energetic reflections, whichever source they come from (scene/path_allocation.hpp). Only what a request changes is
-// designed again: the room (its network, its calibration, the head's ear filters: the long part) only when the room,
-// the air, the head or the sample rate change; a source only when it or the listener moved, or its share of the paths
-// changed; what a source sends into the tail (its power over the sphere) once per directivity. Anything kept is what
-// designing it again would give, bit for bit.
+// energetic reflections, whichever source they come from (scene/path_allocation.hpp), as long as the audio thread's
+// time given allows (scene/time_budget.hpp). Only what a request changes is designed again: the room (its network,
+// its calibration, the head's ear filters: the long part) only when the room, the air, the head or the sample rate
+// change; a source only when it or the listener moved, or its share of the paths changed; what a source sends into
+// the tail (its power over the sphere) once per directivity. Anything kept is what designing it again would give, bit
+// for bit.
 #pragma once
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include "scene/room/tail_send_design.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/directivity.hpp"
+#include "scene/time_budget.hpp"
 
 namespace grms
 {
@@ -47,8 +49,7 @@ public:
         if (designer_ == nullptr || !same_room(request, designed_))
             design_room(request);
 
-        const std::vector<std::size_t> counts =
-            designer_->allocate(request.sources, request.listener, request.path_budget);
+        const std::vector<std::size_t> counts = allocate(*designer_, request);
         const bool kept = last != nullptr && same_room(request, last->settings) &&
                           request.listener == last->settings.listener;
         SceneDesign design;
@@ -67,6 +68,21 @@ public:
         }
         forget_radiations_but(request.sources);
         return design;
+    }
+
+    // how many paths each source of `request` is heard along: the scene's budget, by energy, within the audio thread's
+    // time when the request gives it
+    static std::vector<std::size_t> allocate(const SceneDesigner& designer, const SceneRequest& request)
+    {
+        if (!request.time)
+            return designer.allocate(request.sources, request.listener, request.path_budget);
+        if (request.time->costs.sample_rate != request.sample_rate)
+            throw std::invalid_argument("the machine's costs were measured at another sample rate");
+        const TimeBudget time(*request.time);
+        return designer.allocate(request.sources, request.listener, request.path_budget,
+                                 [&](const std::vector<std::size_t>& counts, std::size_t s) {
+                                     return time.affords(counts, s);
+                                 });
     }
 
     // two requests whose room's design is the same

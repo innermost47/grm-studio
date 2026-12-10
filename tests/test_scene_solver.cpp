@@ -4,8 +4,9 @@
 // The scene solver (scene/scene_solver.hpp) designs only what a request changes, and what it keeps is what designing
 // it again gives: through a run of requests (the first, the listener moved, a source added with another directivity,
 // a source moved, the path budget changed, the room changed), every design equals the scene designer's own
-// (scene/scene_designer.hpp), field for field; the scene's budget is shared by its sources. On the solver worker, the
-// newest request is the one shown. A source without a directivity, a scene without a path budget, are refused.
+// (scene/scene_designer.hpp), field for field; the scene's budget is shared by its sources; given the audio thread's
+// time, the scene keeps within it. On the solver worker, the newest request is the one shown. A source without a
+// directivity, a scene without a path budget, costs measured at another rate, are refused.
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
@@ -19,6 +20,7 @@
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
+#include "models/scene_time.hpp"
 #include "models/solved.hpp"
 #include "models/source_placement.hpp"
 #include "models/vector3.hpp"
@@ -28,6 +30,7 @@
 #include "scene/scene_solver.hpp"
 #include "scene/sources/directivity.hpp"
 #include "scene/sources/omnidirectional.hpp"
+#include "scene/time_budget.hpp"
 #include "support/test_report.hpp"
 #include "support/test_rooms.hpp"
 
@@ -49,7 +52,7 @@ SceneDesign designed(const SceneDesigner& designer, const SceneRequest& request)
 {
     SceneDesign design;
     design.room = designer.room();
-    const std::vector<std::size_t> counts = designer.allocate(request.sources, request.listener, request.path_budget);
+    const std::vector<std::size_t> counts = SceneSolver::allocate(designer, request);
     for (std::size_t s = 0; s < request.sources.size(); ++s)
     {
         const SourcePlacement& placement = request.sources[s];
@@ -124,6 +127,28 @@ int main()
     report.expect(shared.sources[0].paths.size() + shared.sources[1].paths.size() == 64 &&
                       shared.sources[0].paths.size() > 1 && shared.sources[1].paths.size() > 1,
                   "the scene's budget is shared by its sources");
+
+    // the audio thread's time given (simulated costs: one thread, a path of 30 ns a sample, a fifth of the block)
+    SceneTime time;
+    time.costs.sample_rate = RATE;
+    time.costs.block = 128;
+    time.costs.model.tail = {1e-6, 0.01};
+    time.costs.model.source = {5e-9, 0.05};
+    time.costs.model.path = {3e-8, 0.01};
+    time.costs.margin = 1.5;
+    time.share = 0.2;
+    request.time = time;
+    const SceneDesign timed = next(solver, request, last);
+    std::vector<std::size_t> counts;
+    for (const SourceDesign& source : timed.sources)
+        counts.push_back(source.paths.size());
+    const TimeBudget budget(time);
+    report.expect(timed == designed(in_studio, request) && budget.seconds(counts) <= budget.allowed() &&
+                      counts[0] + counts[1] < 64,
+                  "the audio thread's time given: fewer paths, within it, as the designer gives them");
+    SceneRequest elsewhere = request;
+    elsewhere.time->costs.sample_rate = 44100.0;
+    report.expect(refused(solver, elsewhere), "costs measured at another sample rate are refused");
 
     request.room = live;
     const SceneDesigner in_live(kemar, live, air, RATE);

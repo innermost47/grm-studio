@@ -185,9 +185,17 @@ lost in it. No tape machine, no mixing desk as the main metaphor.
 - One **audio graph** (tracks, effects, the scene, the listener) on the audio thread, with no allocation.
 - **Solver threads** for the networks, posting models through mailboxes; the scene's networks (room, sympathy) are
   solved when the room or the instruments' places change.
-- The real-time cost grows with the number of tracks, modes and sources. The hand pan already plays nine fields,
-  their couplings and a cavity in real time; how far that scales across a whole room, with a binaural listener, is
-  **not yet measured**: an early milestone measures it (section 11).
+- **Measured (ticket 10, `docs/real-time-budget.md`).** Hearing an instrument in the room costs far more than playing
+  it: the hand pan takes under 1 % of a core, one binaural path about 0.13 % (48 kHz, after vectorising the
+  convolution, ten times cheaper than at first), the room's tail about 6 %. The paths are what the budget is about.
+- **Several cores.** Helper threads share each block's sources with the audio thread, with no lock; the ears get the
+  same bits on one thread or many. Eight threads do about 3.3 times the work of one on the machine measured.
+- **The budget is solved, not written.** At start-up the solver thread measures the machine in about a second (a GRM
+  cost network, a margin for bad blocks, the threads' efficiency). The scene's paths then go to the most energetic
+  reflections, whichever source they come from, as long as a bad block fits in the share of each block left to the
+  scene, a studio setting. On the machine measured, half of each block holds 16 instruments of 44 paths each.
+- **Left to the audio graph (milestone 2, the session).** The tail could run alongside the sources; jobs smaller than
+  a source (an instrument, then its paths in groups) would keep every core busy with few sources.
 
 ## 7. External plugins
 
@@ -308,7 +316,8 @@ direction and external plugins sit on a session that already plays several nativ
 
 - **The size of a DAW**: audio graph, latency compensation, plugin hosting, project files, clip launcher. The
   milestones keep a playable studio at each step.
-- **Real-time cost** of one room for many instruments, heard binaurally: measured at milestone 2.
+- **Real-time cost** of one room for many instruments, heard binaurally: measured (ticket 10, section 6); it stays
+  watched as instruments with more modes arrive.
 - **Abstracting the physics too early**: modules come out of real instruments, not out of a plan; a module exists
   once two instruments use it, or one uses it and a second is the next milestone.
 - **Pinned versions**: the studio depends on cppgrm; it should take it at a fixed version, not `main`.

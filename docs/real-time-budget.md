@@ -97,7 +97,7 @@ point). One core is used.
 - **The solver**: a room designed in 466 ms (its tail is calibrated by measuring it), once per change of room; a
   source in 1 to 8.5 ms depending on its paths, each time it or the listener moves.
 
-## The levers (lot 2)
+## The levers
 
 1. **The convolution itself**: the inner product vectorised (the sum split over independent accumulators), or the
    paths convolved in the frequency domain with a partition the size of the audio block (no latency added: the
@@ -105,3 +105,22 @@ point). One core is used.
 2. **The budget of paths**, shared across the whole scene: the most energetic reflections first, whichever source
    they come from (Anthony, 10/12/2026), the rest given to the tail.
 3. **The cores**: the sources rendered in parallel.
+
+## Lot 2a: the convolution vectorised (10/12/2026)
+
+The inner product summed sixteen products at a time in four registers of four floats (`kit/float4.hpp`: SSE2 on
+x86-64, NEON on ARM64, both always there; separate multiplies and adds, one order of the sums, so every machine gives
+the same bits), and both ears of a path read from one history (`FirConvolver<MaxTaps, Outputs>`). Same machine, same
+bench:
+
+| Part, 48 kHz, block of 128 | Before | After | Gain |
+|---|---|---|---|
+| one binaural path | 36 us (1.4 %) | 6.1 us (0.23 %) | x 5.9 |
+| one source, 64 paths | 2316 us (87 %) | 389 us (14.6 %) | x 6.0 |
+| one source, 225 paths (every image) | 8200 us (308 %) | 1380 us (52 %) | x 5.9 |
+| room tail | 215 us (8.1 %) | 152 us (5.7 %) | x 1.4 |
+| one source, 64 paths, 96 kHz | 5028 us (377 %) | 603 us (45 %) | x 8.3 |
+
+A path now runs at about 2.9 products a cycle, a third of what four-float registers allow. What is left of a path's
+time is also its delay line (a cubic read a sample) and its fades. The tail is now mostly its network (16 lines,
+filters in double), no longer its ear filters.

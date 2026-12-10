@@ -50,10 +50,8 @@ public:
 
     void set(const TailEars& ears)
     {
-        first_left_.set(ears.first_left, fade_);
-        second_left_.set(ears.second_left, fade_);
-        first_right_.set(ears.first_right, fade_);
-        second_right_.set(ears.second_right, fade_);
+        first_.set({ears.first_left, ears.first_right}, fade_);
+        second_.set({ears.second_left, ears.second_right}, fade_);
     }
 
     // the network's `count` input samples (the sources' sends), heard: added into each ear
@@ -65,9 +63,10 @@ public:
             for (std::size_t s = 0; s < shape_.count; ++s)
                 shaped = shape_.stage.gain * stages_[s].process(shaped, shape_.stage.pole, shape_.stage.eq);
             const FeedbackDelayNetwork::Outputs r = network_.process(shaped);
-            const auto first = static_cast<float>(r.first), second = static_cast<float>(r.second);
-            left[n] += first_left_.process(first) + second_left_.process(second);
-            right[n] += first_right_.process(first) + second_right_.process(second);
+            const auto first = first_.process(static_cast<float>(r.first));
+            const auto second = second_.process(static_cast<float>(r.second));
+            left[n] += first[0] + second[0];
+            right[n] += first[1] + second[1];
         }
     }
 
@@ -76,17 +75,15 @@ public:
         for (AbsorptionFilter& stage : stages_)
             stage.reset();
         network_.reset();
-        first_left_.reset();
-        second_left_.reset();
-        first_right_.reset();
-        second_right_.reset();
+        first_.reset();
+        second_.reset();
     }
 
 private:
     TailShape shape_;
     std::array<AbsorptionFilter, room_tail::MAX_SHAPE_STAGES> stages_;
     FeedbackDelayNetwork network_;
-    FirConvolver<scene::PATH_MAX_TAPS> first_left_, second_left_, first_right_, second_right_;
+    FirConvolver<scene::PATH_MAX_TAPS, 2> first_, second_; // the network's outputs r1, r2, each heard by both ears
     int fade_ = 1;
     bool started_ = false;
 };

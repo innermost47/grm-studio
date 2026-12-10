@@ -40,8 +40,7 @@ public:
     // plays `path` from now on, gliding from the one playing (at once if it is the first)
     void set(const PathResponse& path)
     {
-        left_.set(path.left, fade_);
-        right_.set(path.right, fade_);
+        ears_.set({path.left, path.right}, fade_);
         delay_.set(path.delay);
     }
 
@@ -51,23 +50,20 @@ public:
     void enter(const PathResponse& path, const DelayLine& source)
     {
         delay_.jump(path.delay);
-        left_.fade_in(path.left, fade_);
-        right_.fade_in(path.right, fade_);
+        ears_.fade_in({path.left, path.right}, fade_);
         // what the path gave `age` samples ago (1 the last): the source `delay` samples before its sample `age - 1` old
         const auto past = [&](std::size_t age) { return static_cast<float>(source.read(path.delay, age - 1)); };
-        left_.prime(past);
-        right_.prime(past);
+        ears_.prime(past);
     }
 
     // nothing is heard along the path any more: never set, or faded out to the end
-    bool silent() const { return left_.silent() && right_.silent(); }
+    bool silent() const { return ears_.silent(); }
 
     // the path fades out to silence over scene::PATH_FADE_SECONDS (a reflection a new design no longer has); its delay
     // stays
     void fade_out()
     {
-        left_.fade_out(fade_);
-        right_.fade_out(fade_);
+        ears_.fade_out(fade_);
     }
 
     // the `count` samples just written into `source` (DelayLine::write), heard: added into each ear
@@ -77,20 +73,20 @@ public:
         {
             const auto age = static_cast<std::size_t>(count - 1 - n);
             const auto arrived = static_cast<float>(source.read(delay_.next(), age));
-            left[n] += left_.process(arrived);
-            right[n] += right_.process(arrived);
+            const auto heard = ears_.process(arrived);
+            left[n] += heard[0];
+            right[n] += heard[1];
         }
     }
 
     void silence()
     {
-        left_.reset();
-        right_.reset();
+        ears_.reset();
     }
 
 private:
     Glide delay_;
-    FirConvolver<scene::PATH_MAX_TAPS> left_, right_;
+    FirConvolver<scene::PATH_MAX_TAPS, 2> ears_; // left, right
     int fade_ = 1;
 };
 } // namespace grms

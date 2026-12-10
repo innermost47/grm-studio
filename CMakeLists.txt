@@ -11,6 +11,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# floating-point expressions computed as written, on every compiler: GCC and Clang fuse a multiply and an add into
+# one rounding by default where the processor can (ARM64 always can), which changes the last bit from one machine to
+# the next; the studio's results, and its checks against GRM Hand Pan to the bit, must not depend on the machine.
+# MSVC never fuses without /fp:contract.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 option(GRMS_BUILD_TESTS "Build the unit and integration tests" OFF)
 option(GRMS_BUILD_UI "Build the interface (L6, JUCE)" ON)
 

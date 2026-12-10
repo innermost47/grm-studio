@@ -3,7 +3,7 @@
 //
 // The audio graph (session/audio_graph.hpp): the hand pan in D Kurd (session/voices/handpan_voice.hpp), its ten
 // points heard in the 8 m test studio through the KEMAR, each solved on its worker. Blocks of 128 at 48 kHz, notes
-// sent at chosen samples of chosen blocks (one past the block's end: its last sample). What the graph plays is the
+// sent at chosen samples of chosen blocks (one past the block's end: its last sample), from two threads' queues. What the graph plays is the
 // engine and the room scene driven by hand with the same models, bit for bit, on the audio thread alone or with three
 // helpers; notes for an instrument the graph does not have are ignored.
 #include <algorithm>
@@ -52,17 +52,18 @@ constexpr std::size_t PATHS = 64; // the scene's
 const Pose HAND_PAN{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
 
-// the notes sent before a block: (block, event)
+// the notes sent before a block: (block, event, the thread sending it)
 struct Sent
 {
     int block;
     NoteEvent event;
+    std::size_t producer = 0;
 };
 
 std::vector<Sent> sent()
 {
     const auto& notes = handpan::D_KURD;
-    return {{0, {0, 17, notes[0], 100}},     {2, {0, 0, notes[3], 80}},   {2, {0, 100, notes[5], 60}},
+    return {{0, {0, 17, notes[0], 100}},     {2, {0, 0, notes[3], 80}},   {2, {0, 100, notes[5], 60}, 1},
             {2, {0, 40, notes[1], 90}},      {7, {0, 500, notes[8], 70}}, {7, {3, 10, notes[2], 127}},
             {40, {0, 127, notes[4], 110}},   {40, {0, 127, notes[6], 50}}, {90, {0, 64, notes[0], 0}}};
 }
@@ -77,7 +78,7 @@ std::vector<float> through_graph(AudioGraph& graph, std::vector<float>& right)
     {
         for (const Sent& s : notes)
             if (s.block == b)
-                graph.play(s.event);
+                graph.play(s.event, s.producer);
         const auto at = static_cast<std::size_t>(b * BLOCK);
         graph.process(left.data() + at, right.data() + at, BLOCK);
     }
@@ -138,7 +139,7 @@ int main()
 {
     test::TestReport report("audio_graph");
     const AirConditions air;
-    const ShoeboxRoom room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
+    const ShoeboxRoom room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, RATE));
     const SceneDesigner designer(head, room, air, RATE);
 
@@ -188,6 +189,9 @@ int main()
             for (const float x : left)
                 peak = std::max(peak, std::fabs(x));
             report.expect(peak > 0.0f, "the hand pan heard");
+            const float radiated = graph.radiated(0);
+            report.expect(radiated > 0.0f && graph.radiated(0) == 0.0f && graph.radiated(5) == 0.0f,
+                          "the loudest it radiated, kept until asked; nothing for an instrument it does not have");
         }
     }
     return report.finish();

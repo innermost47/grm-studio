@@ -7,8 +7,13 @@
 
 #include <cstddef>
 
+#include "models/pose.hpp"
+#include "models/vector3.hpp"
+
 namespace grms::session
 {
+// the threads that send notes, each through its own queue: the message thread, a MIDI input
+inline constexpr std::size_t NOTE_PRODUCERS = 2;
 // notes waiting for the audio thread: a MIDI keyboard played fast sends a few dozen in a block
 inline constexpr std::size_t EVENT_CAPACITY = 1024;
 // notes played in one block at most; the others wait for the next block
@@ -21,4 +26,13 @@ inline constexpr std::size_t MAX_INSTRUMENT_POINTS = 64;
 inline constexpr double SCENE_SHARE_DEFAULT = 0.5;
 // the scene's paths at most, whatever the time given: more than the machine measured affords
 inline constexpr std::size_t PATH_BUDGET_DEFAULT = 2048;
+// the threads the audio thread shares the room with at most: beyond eight, nothing gained (docs/real-time-budget.md)
+inline constexpr std::size_t THREADS_MAX = 8;
+
+// ---- the first session: the 8 m studio of GRM Monolith's sizes (8 x 6 x 2.8 m), the listener seated near its
+// front wall facing the back one, a hand pan 1.5 m ahead of them, a little to their left, on its player's lap
+inline constexpr const char* FIRST_ROOM_NAME = "Studio";
+inline constexpr Vector3 FIRST_ROOM_SIZE{8.0, 6.0, 2.8};
+inline constexpr Pose FIRST_LISTENER{{6.0, 3.0, 1.2}, 180.0};
+inline constexpr Pose FIRST_HAND_PAN{{4.5, 3.4, 0.8}, 0.0};
 } // namespace grms::session

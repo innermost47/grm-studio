@@ -80,8 +80,8 @@ public:
     const StudioSetup& setup() const { return setup_; }
     const MachineCosts& costs() const { return costs_; }
 
-    // a note for the next block (session/audio_graph.hpp)
-    bool play(const NoteEvent& event) { return graph_.play(event); }
+    // a note for the next block, from one thread per producer (session/audio_graph.hpp)
+    bool play(const NoteEvent& event, std::size_t producer = 0) { return graph_.play(event, producer); }
 
     void move_listener(const Pose& listener)
     {
@@ -102,6 +102,12 @@ public:
         for (std::size_t i = 0; i < hand_pans_.size(); ++i)
             placed.push_back({setup_.hand_pans[i].pose, hand_pans_[i]->points()});
         return placed;
+    }
+
+    // the hand pan `instrument` as last solved (null before the first), to draw it
+    std::shared_ptr<const handpan::HandpanModel> hand_pan(std::size_t instrument) const
+    {
+        return instrument < hand_pans_.size() ? hand_pans_[instrument]->model() : nullptr;
     }
 
     // the last scene designed (null before the first), to draw it

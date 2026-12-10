@@ -27,7 +27,7 @@ int main()
     constexpr double RATE = 48000.0;
     constexpr int BLOCK = 128;
     const HrirSet kemar = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, RATE));
-    const SceneDesigner designer(kemar, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio),
+    const SceneDesigner designer(kemar, RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio),
                                  AirConditions{}, RATE);
 
     for (const std::size_t threads : {std::size_t{1}, std::size_t{4}})

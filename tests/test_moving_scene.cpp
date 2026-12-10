@@ -103,7 +103,7 @@ int main()
     test::TestReport report("moving_scene");
     const AirConditions air;
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, RATE));
-    const SceneDesigner designer(head, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio), air, RATE);
+    const SceneDesigner designer(head, RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio), air, RATE);
 
     check(report, "the still scene", render(designer, [](double, Pose&, Pose&) {}));
     const AudioBuffer walking = render(designer, [](double t, Pose& source, Pose&) {

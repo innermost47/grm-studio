@@ -106,7 +106,7 @@ int main()
     test::TestReport report("room_scene");
     const AirConditions air;
     const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::ku100, RATE));
-    const SceneDesigner designer(head, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio), air, RATE);
+    const SceneDesigner designer(head, RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio), air, RATE);
     const Omnidirectional omni;
     const Pose source{{3.0, 3.0, 0.8}};
     const Pose listener{{4.5, 3.0, 1.2}, 180.0};

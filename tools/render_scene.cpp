@@ -38,6 +38,7 @@
 #include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
+#include "models/shoebox_room.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/moving_scene_render.hpp"
@@ -153,7 +154,8 @@ int main()
         const HandPan played = hand_pan(performance());
         const AirConditions air;
         const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, RATE));
-        const SceneDesigner designer(head, test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio), air, RATE);
+        const ShoeboxRoom room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
+        const SceneDesigner designer(head, room, air, RATE);
         const auto heard = [&](const MovingSceneRender::Motion& motion) {
             return MovingSceneRender::render(designer, played.points, played.from_points, motion,
                                              SceneDesigner::EVERY_IMAGE);

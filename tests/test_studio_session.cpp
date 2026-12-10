@@ -50,7 +50,7 @@ int main()
 {
     test::TestReport report("studio_session");
     StudioSetup setup;
-    setup.room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
+    setup.room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
     setup.sample_rate = RATE;
     setup.block = BLOCK;
     setup.threads = 2;

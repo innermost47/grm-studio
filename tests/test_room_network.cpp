@@ -113,8 +113,8 @@ int main()
 
     for (const Vector3& size : test::TEST_ROOM_SIZES)
     {
-        const std::string name = test::name_of(size, test::Finish::studio);
-        const ShoeboxRoom room = test::finished(size, test::Finish::studio);
+        const std::string name = test::name_of(size, RoomFinish::studio);
+        const ShoeboxRoom room = RoomFinishes::finished(size, RoomFinish::studio);
         const RoomAcoustics acoustics(room, air);
         const TailNetwork design = TailNetworkDesign::design(acoustics, RATE);
 

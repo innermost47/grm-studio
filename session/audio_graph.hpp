@@ -4,12 +4,16 @@
 // What plays the room on the audio thread: each instrument renders one output per point it radiates from
 // (session/instrument_voice.hpp), and the room hears every point (scene/room_scene.hpp) on the threads given
 // (kit/realtime_workers.hpp). At the start of each block the newest scene designed and each instrument's newest model
-// are taken from their solvers; the notes sent since (kit/event_queue.hpp) are played at their sample of the block.
+// are taken from their solvers; the notes sent since (kit/event_queue.hpp, one queue per thread sending them) are
+// played at their sample of the block. The loudest each instrument radiated since it was last asked is kept for the
+// interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
 #pragma once
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -57,12 +61,16 @@ public:
         outputs_.assign(points * static_cast<std::size_t>(block_), 0.0f);
         heard_.assign(points, nullptr);
         playing_.assign(voices_.size(), 0);
+        radiated_ = std::vector<std::atomic<float>>(voices_.size());
         design_ = nullptr;
     }
 
-    // any one thread but the audio one (the message thread, a MIDI input): a note for the next block; false when too
-    // many wait (it is dropped)
-    bool play(const NoteEvent& event) { return events_.push(event); }
+    // a note for the next block, from one thread per `producer` (below session::NOTE_PRODUCERS: the message thread
+    // 0, a MIDI input 1), never the audio one; false when too many wait (it is dropped)
+    bool play(const NoteEvent& event, std::size_t producer = 0) { return events_.at(producer).push(event); }
+
+    // any thread but the audio one: the loudest an instrument radiated since it was last asked (full scale at 1 m)
+    float radiated(std::size_t voice) { return voice < radiated_.size() ? radiated_[voice].exchange(0.0f) : 0.0f; }
 
     // audio thread: `count` samples of the room as the listener hears it, written into each ear
     void process(float* left, float* right, int count)
@@ -111,6 +119,7 @@ private:
             render_voices(done, until - done);
             done = until;
         }
+        keep_radiated(count);
         scene_.render(std::span<const float* const>(heard_.data(), heard), left, right, count);
     }
 
@@ -127,23 +136,46 @@ private:
             scene_.set(s, design_->sources[s]);
     }
 
+    // each voice's loudest sum of its points over this block, kept until asked
+    void keep_radiated(int count)
+    {
+        std::size_t first = 0;
+        for (std::size_t v = 0; v < voices_.size(); ++v)
+        {
+            float peak = 0.0f;
+            for (int n = 0; n < count; ++n)
+            {
+                float sum = 0.0f;
+                for (std::size_t p = 0; p < static_cast<std::size_t>(playing_[v]); ++p)
+                    sum += output(first + p)[n];
+                peak = std::max(peak, std::fabs(sum));
+            }
+            float kept = radiated_[v].load(std::memory_order_relaxed);
+            while (peak > kept && !radiated_[v].compare_exchange_weak(kept, peak, std::memory_order_relaxed))
+            {
+            }
+            first += static_cast<std::size_t>(voices_[v]->max_points());
+        }
+    }
+
     // the notes waiting, at most EVENTS_PER_BLOCK, each at its sample within `count` (the last one if later), in the
-    // order of their samples (the order sent among those at one sample)
+    // order of their samples (among those at one sample: by producer, then in the order sent)
     std::size_t take_events(int count)
     {
         std::size_t taken = 0;
-        while (taken < pending_.size())
-        {
-            const std::optional<NoteEvent> event = events_.pop();
-            if (!event)
-                break;
-            NoteEvent placed = *event;
-            placed.offset = std::clamp(placed.offset, 0, count - 1);
-            std::size_t at = taken++;
-            for (; at > 0 && pending_[at - 1].offset > placed.offset; --at)
-                pending_[at] = pending_[at - 1];
-            pending_[at] = placed;
-        }
+        for (auto& queue : events_)
+            while (taken < pending_.size())
+            {
+                const std::optional<NoteEvent> event = queue.pop();
+                if (!event)
+                    break;
+                NoteEvent placed = *event;
+                placed.offset = std::clamp(placed.offset, 0, count - 1);
+                std::size_t at = taken++;
+                for (; at > 0 && pending_[at - 1].offset > placed.offset; --at)
+                    pending_[at] = pending_[at - 1];
+                pending_[at] = placed;
+            }
         return taken;
     }
 
@@ -174,7 +206,8 @@ private:
     int block_ = 1;
     std::vector<float> outputs_;       // a block per point
     std::vector<const float*> heard_;  // the points the scene hears this block
-    EventQueue<NoteEvent, session::EVENT_CAPACITY> events_;
+    std::array<EventQueue<NoteEvent, session::EVENT_CAPACITY>, session::NOTE_PRODUCERS> events_;
+    std::vector<std::atomic<float>> radiated_; // each voice's loudest, until asked
     std::array<NoteEvent, session::EVENTS_PER_BLOCK> pending_{};
 };
 } // namespace grms

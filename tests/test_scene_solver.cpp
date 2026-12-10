@@ -89,8 +89,8 @@ int main()
     const HeadFiles heads(GRMS_SADIE2_DIR);
     const HrirSet kemar = SofaReader::load(*heads.at(ListenerHead::kemar, RATE));
     const AirConditions air;
-    const ShoeboxRoom studio = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
-    const ShoeboxRoom live = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::live);
+    const ShoeboxRoom studio = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
+    const ShoeboxRoom live = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::live);
     const SceneDesigner in_studio(kemar, studio, air, RATE);
     const auto omni = std::make_shared<const Omnidirectional>();
     const auto half = std::make_shared<const HalfBehind>();

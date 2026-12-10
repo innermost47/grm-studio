@@ -413,7 +413,7 @@ int main()
     try
     {
         const AirConditions air;
-        const ShoeboxRoom room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
+        const ShoeboxRoom room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
         std::printf("## Measured on this machine (%u hardware threads), Release\n",
                     std::thread::hardware_concurrency());
         std::printf("\nThe 8 m test studio, the KEMAR of SADIE II, the source and the listener where the start-up "

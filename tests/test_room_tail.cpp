@@ -191,7 +191,7 @@ int main()
     for (const test::TestRoom& test_room : test::test_rooms(false))
         check_room(report, test_room, head, air, 0.0);
     // the studio, its tail taking over before the mixing time: after the earliest entry, then before it
-    const test::TestRoom studio{"8 m studio", test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio)};
+    const test::TestRoom studio{"8 m studio", RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio)};
     for (const double early : EARLIER)
         check_room(report, studio, head, air, early);
     return report.finish();

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "constants/session.hpp"
@@ -20,6 +21,7 @@ namespace grms
 {
 struct StudioSetup
 {
+    std::string room_name; // as the studio tells it
     ShoeboxRoom room;
     AirConditions air;
     ListenerHead head = ListenerHead::kemar;

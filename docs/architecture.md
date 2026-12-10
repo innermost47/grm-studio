@@ -122,7 +122,8 @@ instruments after it reuse it.
 
 - **The room**: its size, shape, materials, changeable (rehearsal room, studio, hall). Monolith and GRM Guitar
   already solve rooms.
-- **The sources**: each instrument stands somewhere, facing somewhere, radiating as its modes do.
+- **The sources**: each instrument stands somewhere, facing somewhere, radiating as its modes do, from several
+  points of its own body moved and turned with it (the hand pan: each of its fields and its Gu, ticket 23).
 - **Sympathy between instruments**: the hand pan already exchanges energy between the modes of its fields, pair by
   pair, only for the pairs that matter (3 % of their amplitude or more). The same rule, across instruments, lets a
   guitar string answer a hand pan.
@@ -194,8 +195,10 @@ lost in it. No tape machine, no mixing desk as the main metaphor.
   cost network, a margin for bad blocks, the threads' efficiency). The scene's paths then go to the most energetic
   reflections, whichever source they come from, as long as a bad block fits in the share of each block left to the
   scene, a studio setting. On the machine measured, half of each block holds 16 instruments of 44 paths each.
-- **Left to the audio graph (milestone 2, the session).** The tail could run alongside the sources; jobs smaller than
-  a source (an instrument, then its paths in groups) would keep every core busy with few sources.
+- **Left to the audio graph (milestone 2, the session).** One thread's task is one radiating point (ticket 23: the
+  same paths over ten points take half the time of one source on eight threads), so a single hand pan already keeps
+  the cores busy. The tail could run alongside the sources; the bad blocks of sleeping helpers vary with the
+  machine's state, which the start-up probe reads.
 
 ## 7. External plugins
 

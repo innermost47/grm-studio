@@ -12,7 +12,9 @@
 //   - the cost network (scene/cost_network.hpp) solved from small scenes, its predictions of larger ones measured;
 //   - the start-up probe (scene/cost_probe.hpp), on one thread and eight;
 //   - eight sources heard on 1 to 16 threads (kit/realtime_workers.hpp), each block at its time, the helpers sleeping
-//     between blocks or spinning through them.
+//     between blocks or spinning through them;
+//   - the hand pan from its ten points (ticket 23): its engine's outputs, the paths hand pans get with the probe's
+//     costs, and the same paths shared by ten sources or by fewer (the size of a thread's task).
 //
 // In the 8 m test studio (tests/support/test_rooms.hpp), heard through the KEMAR, the source and the listener where
 // the start-up probe puts them (constants/budget.hpp).
@@ -31,6 +33,7 @@
 #include "constants/handpan/scales.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_instrument.hpp"
+#include "instruments/handpan/shell_layout.hpp"
 #include "discover.hpp"
 #include "constants/budget.hpp"
 #include "kit/cost_meter.hpp"
@@ -44,6 +47,7 @@
 #include "models/scene_time.hpp"
 #include "models/handpan/settings.hpp"
 #include "models/hrir_set.hpp"
+#include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
 #include "models/source_placement.hpp"
@@ -51,6 +55,7 @@
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/cost_network.hpp"
 #include "scene/cost_probe.hpp"
+#include "scene/instrument_points.hpp"
 #include "scene/path_allocation.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
@@ -81,6 +86,12 @@ constexpr std::array<double, 2> SPINS{0.0, 0.01}; // s: asleep between blocks, o
 constexpr std::array<std::size_t, 2> PROBE_THREADS{1, 8}; // the start-up probe on one thread, then eight
 constexpr double AFFORDED_SHARE = 0.5;                    // of each block, to tell what the machine affords
 constexpr std::array<std::size_t, 4> AFFORDED_SOURCES{1, 4, 8, 16};
+constexpr std::array<std::size_t, 4> AFFORDED_HAND_PANS{1, 2, 4, 8};
+
+// the size of a thread's task: these paths shared by 1 to 20 sources, on eight threads asleep between blocks
+constexpr std::size_t GRAIN_PATHS = 320;
+constexpr std::array<std::size_t, 5> GRAIN_SOURCES{1, 2, 5, 10, 20};
+constexpr std::size_t GRAIN_HELPERS = 7;
 
 // the cost network solved from the start-up probe's small scenes (constants/budget.hpp), then asked to predict larger
 // ones (sources, paths each)
@@ -112,21 +123,39 @@ CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::si
     return scene_case(designer, sources, paths, block, workers, paced).cost;
 }
 
-CostStats hand_pan_cost(double rate, int block)
+handpan::HandpanModel d_kurd(double rate)
 {
     handpan::Settings settings;
     settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
-    const handpan::HandpanModel model = handpan::HandpanInstrument::solve(settings, rate);
-    handpan::HandpanEngine engine(handpan::EngineOutput::mono);
+    return handpan::HandpanInstrument::solve(settings, rate);
+}
+
+// the hand pan (D Kurd, every field struck) rendering a block in its `output`
+CostStats hand_pan_cost(double rate, int block, handpan::EngineOutput output = handpan::EngineOutput::mono)
+{
+    const handpan::HandpanModel model = d_kurd(rate);
+    handpan::HandpanEngine engine(output);
     engine.set_model(&model.sound());
     for (const int note : handpan::D_KURD)
         engine.strike(note, 100);
-    std::vector<float> out(static_cast<std::size_t>(block));
-    const auto work = [&] {
-        std::fill(out.begin(), out.end(), 0.0f);
-        engine.render(out.data(), block);
-    };
+    std::vector<std::vector<float>> out(static_cast<std::size_t>(engine.channel_count()),
+                                        std::vector<float>(static_cast<std::size_t>(block)));
+    std::vector<float*> channels;
+    for (std::vector<float>& channel : out)
+        channels.push_back(channel.data());
+    const auto work = [&] { engine.render(channels.data(), block); };
     return CostMeter::measure(work, 1, MIN_RUNS, TIMED_SECONDS);
+}
+
+// the paths each source of a scene (the energies of each one's images, nearest first) gets within AFFORDED_SHARE of
+// each block, with these costs
+std::vector<std::size_t> afforded(const std::vector<std::vector<double>>& scene, const MachineCosts& costs)
+{
+    const TimeBudget budget(SceneTime{costs, AFFORDED_SHARE});
+    return PathAllocation::allocate(scene, SceneDesigner::EVERY_IMAGE,
+                                    [&](const std::vector<std::size_t>& held, std::size_t s) {
+                                        return budget.affords(held, s);
+                                    });
 }
 
 void print_rates(const std::deque<SceneDesigner>& designers)
@@ -243,7 +272,8 @@ void print_model(const SceneDesigner& designer)
                 verdict.needed ? "a node is missing" : "nothing is missing", verdict.value, verdict.t);
 }
 
-void print_probe(const SceneDesigner& designer)
+// the start-up probe's costs on each of PROBE_THREADS, and the paths they afford
+std::vector<MachineCosts> print_probe(const SceneDesigner& designer)
 {
     std::printf("\n### The start-up probe (%.1f kHz, block of %d)\n\n", designer.sample_rate() / 1e3,
                 REFERENCE_BLOCK);
@@ -268,22 +298,88 @@ void print_probe(const SceneDesigner& designer)
         images[i] = 1.0 / static_cast<double>(i + 1);
     for (const MachineCosts& costs : measured)
     {
-        const TimeBudget budget(SceneTime{costs, AFFORDED_SHARE});
         std::printf("| %zu |", costs.threads);
         for (const std::size_t sources : AFFORDED_SOURCES)
         {
-            const std::vector<std::vector<double>> scene(sources, images);
-            const std::vector<std::size_t> counts =
-                PathAllocation::allocate(scene, SceneDesigner::EVERY_IMAGE,
-                                         [&](const std::vector<std::size_t>& held, std::size_t s) {
-                                             return budget.affords(held, s);
-                                         });
+            const std::vector<std::size_t> counts = afforded(std::vector(sources, images), costs);
             std::size_t paths = 0;
             for (const std::size_t n : counts)
                 paths += n;
             std::printf(" %zu (%zu each) |", paths, paths / sources);
         }
         std::printf("\n");
+    }
+    return measured;
+}
+
+// the hand pan from its ten points (ticket 23), in front of the listener where the probe puts its source
+void print_hand_pans(const SceneDesigner& designer, const std::vector<MachineCosts>& measured)
+{
+    const double rate = designer.sample_rate();
+    std::printf("\n### The hand pan from its points (%.1f kHz, block of %d)\n\n", rate / 1e3, REFERENCE_BLOCK);
+    std::printf("| Engine output | Median (us) | p99 (us) | Share of the block (median / p99) |\n|---|---|---|---|\n");
+    const std::pair<const char*, handpan::EngineOutput> outputs[] = {
+        {"one channel", handpan::EngineOutput::mono}, {"ten points", handpan::EngineOutput::points}};
+    for (const auto& [name, output] : outputs)
+    {
+        const CostStats cost = hand_pan_cost(rate, REFERENCE_BLOCK, output);
+        std::printf("| %s | %.1f | %.1f | %.2f %% / %.2f %% |\n", name, us(cost.median), us(cost.p99),
+                    share(cost.median, REFERENCE_BLOCK, rate), share(cost.p99, REFERENCE_BLOCK, rate));
+    }
+
+    // the energies of each point's images, the hand pan where the probe puts its source, its player facing the
+    // listener; several hand pans counted as many copies of it (their images alike)
+    const handpan::HandpanModel model = d_kurd(rate);
+    const auto omni = std::make_shared<const Omnidirectional>();
+    InstrumentPlacement pan{SOURCE, {}};
+    for (const Pose& point :
+         handpan::ShellLayout::points(model.sound(), {handpan::D_KURD.begin(), handpan::D_KURD.end()}))
+        pan.points.push_back({point, omni});
+    std::vector<SourcePlacement> points;
+    InstrumentPoints::place(pan, points);
+    std::vector<std::vector<double>> one_pan;
+    for (const SourcePlacement& point : points)
+        one_pan.push_back(designer.energies(designer.images(point.pose, LISTENER), point.pose, *omni, LISTENER));
+
+    std::printf("\n#### The paths hand pans get (half of each block to the scene, the probe's costs)\n\n");
+    std::printf("| Threads |");
+    for (const std::size_t pans : AFFORDED_HAND_PANS)
+        std::printf(" %zu hand pan%s |", pans, pans > 1 ? "s" : "");
+    std::printf("\n|---|");
+    for (std::size_t i = 0; i < AFFORDED_HAND_PANS.size(); ++i)
+        std::printf("---|");
+    std::printf("\n");
+    for (const MachineCosts& costs : measured)
+    {
+        std::printf("| %zu |", costs.threads);
+        for (const std::size_t pans : AFFORDED_HAND_PANS)
+        {
+            std::vector<std::vector<double>> scene;
+            for (std::size_t p = 0; p < pans; ++p)
+                scene.insert(scene.end(), one_pan.begin(), one_pan.end());
+            const std::vector<std::size_t> counts = afforded(scene, costs);
+            std::size_t paths = 0, fewest = SceneDesigner::EVERY_IMAGE, most = 0;
+            for (const std::size_t n : counts)
+            {
+                paths += n;
+                fewest = std::min(fewest, n);
+                most = std::max(most, n);
+            }
+            std::printf(" %zu (%zu to %zu a point) |", paths, fewest, most);
+        }
+        std::printf("\n");
+    }
+
+    std::printf("\n#### The same paths, shared by fewer sources (%zu threads, each block at its time)\n\n",
+                GRAIN_HELPERS + 1);
+    std::printf("| Sources x paths | Median (us) | p99 (us) | Share of the block (median / p99) |\n|---|---|---|---|\n");
+    RealtimeWorkers workers(GRAIN_HELPERS, 0.0);
+    for (const std::size_t sources : GRAIN_SOURCES)
+    {
+        const std::size_t paths = GRAIN_PATHS / sources;
+        const CostStats cost = scene_cost(designer, sources, paths, REFERENCE_BLOCK, &workers, true);
+        std::printf("| %zu x %zu | %.1f | %.1f | %.2f %% / %.2f %% |\n", sources, paths, us(cost.median),
+                    us(cost.p99), share(cost.median, REFERENCE_BLOCK, rate), share(cost.p99, REFERENCE_BLOCK, rate));
     }
 }
 
@@ -337,7 +433,8 @@ int main()
         print_blocks(designers[1]);
         print_cores(designers[1]);
         print_model(designers[1]);
-        print_probe(designers[1]);
+        const std::vector<MachineCosts> measured = print_probe(designers[1]);
+        print_hand_pans(designers[1], measured);
         print_solver(heads[1], room, air);
         return 0;
     }

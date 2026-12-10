@@ -264,3 +264,48 @@ What this machine affords, half of each block to the scene (the probe's costs, 4
 - **One thread: about 170 paths in all**, whatever the sources: four instruments of 43 reflections, sixteen of ten.
 - **Eight threads: about 730**, sixteen instruments of 44 reflections each. A single source stays at one thread's
   worth (210), since a source is heard by one thread: finer jobs (ticket 11) would lift that.
+
+## Ticket 23: the hand pan from its ten points (10/12/2026)
+
+The hand pan now radiates from each of its nine fields and from its Gu, ten sources of the scene moved and turned
+with it (`scene/instrument_points.hpp`, `instruments/handpan/shell_layout.hpp`). Measured with the bench, same
+machine, 48 kHz, blocks of 128 (`tools/measure_budget.cpp`).
+
+Playing it costs the same: its engine renders ten outputs in the time it rendered one (the fields were already
+computed apart, only their sum changes).
+
+| Engine output | Median (us) | p99 (us) | Share of the block (median / p99) |
+|---|---|---|---|
+| one channel | 21.3 | 32.8 | 0.80 % / 1.23 % |
+| ten points | 20.7 | 37.9 | 0.78 % / 1.42 % |
+
+Hearing it: the scene's paths go to the most energetic reflections of its ten points (half of each block to the
+scene, the probe's costs of this run, several hand pans counted as copies of the first):
+
+| Threads | 1 hand pan | 2 hand pans | 4 hand pans | 8 hand pans |
+|---|---|---|---|---|
+| 1 | 243 (22 to 42 a point) | 242 (6 to 13 a point) | 240 (4 to 13 a point) | 237 (2 to 3 a point) |
+| 8 | 271 (22 to 44 a point) | 259 (12 to 19 a point) | 236 (4 to 13 a point) | 189 (2 to 3 a point) |
+
+The same 320 paths shared by fewer or more sources, eight threads asleep between blocks, each block at its time:
+
+| Sources x paths | Median (us) | p99 (us) | Share of the block (median / p99) |
+|---|---|---|---|
+| 1 x 320 | 990.8 | 2784.0 | 37.16 % / 104.40 % |
+| 2 x 160 | 851.6 | 2603.1 | 31.94 % / 97.62 % |
+| 5 x 64 | 618.7 | 2192.3 | 23.20 % / 82.21 % |
+| 10 x 32 | 534.4 | 2092.1 | 20.04 % / 78.45 % |
+| 20 x 16 | 518.0 | 1971.8 | 19.43 % / 73.94 % |
+
+- **Ten points cost no more to play, and are cheaper to hear in parallel.** A source is one thread's task: one
+  source of 320 paths takes 1 ms, the same paths over ten points half of it. A hand pan alone now keeps the threads
+  busy, which a single source could not (lot 3c). One task per point is the graph's grain (ticket 11); twenty points
+  gain little more.
+- **The direct sound of every point is kept**, whatever the budget: eight hand pans are 80 direct sounds before any
+  reflection, and each point gets two or three reflections. Groups of points (one source for the ring's far side,
+  say) would be the lever if many hand pans must share a room; not needed for a first room.
+- **The bad blocks of eight threads moved between runs.** This run's probe measured a margin of 2.99 on eight
+  threads (1.51 in lot 3b, 1.29 on one thread today): the p99 of helpers woken every block varies with the machine's
+  state (power, other programs), and the budget shrinks with it (16 sources: 264 paths today, 718 in lot 3c). The
+  probe reads it at start-up, which is its point; spinning helpers (lot 2c) and running the tail alongside the
+  sources are the levers, for the audio graph (ticket 11).

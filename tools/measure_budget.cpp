@@ -9,6 +9,7 @@
 //   - one source heard along N paths, its tail subtracted, from one path to every image up to the mixing time;
 //   - the hand pan (D Kurd, its nine fields ringing);
 //   - the solver: a room designed, a source designed along N paths;
+//   - the cost network (scene/cost_network.hpp) solved from small scenes, its predictions of larger ones measured;
 //   - eight sources heard on 1 to 16 threads (kit/realtime_workers.hpp), each block at its time, the helpers sleeping
 //     between blocks or spinning through them.
 //
@@ -20,14 +21,18 @@
 #include <exception>
 #include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "constants/handpan/scales.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_instrument.hpp"
+#include "discover.hpp"
 #include "kit/cost_meter.hpp"
 #include "kit/realtime_workers.hpp"
 #include "models/air_conditions.hpp"
+#include "models/cost_case.hpp"
+#include "models/cost_model.hpp"
 #include "models/cost_stats.hpp"
 #include "models/handpan/settings.hpp"
 #include "models/hrir_set.hpp"
@@ -35,6 +40,7 @@
 #include "models/pose.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
+#include "scene/cost_network.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/sources/omnidirectional.hpp"
@@ -59,6 +65,13 @@ constexpr std::size_t PARALLEL_SOURCES = 8;
 constexpr std::size_t PARALLEL_PATHS = 64;
 constexpr std::array<std::size_t, 5> HELPERS{0, 1, 3, 7, 15};
 constexpr std::array<double, 2> SPINS{0.0, 0.01}; // s: asleep between blocks, or spinning through them
+
+// the cost network solved from small scenes (sources, paths each), as a short measurement at start-up would, then
+// asked to predict larger ones
+constexpr std::array<std::pair<std::size_t, std::size_t>, 4> MODEL_SMALL{{{1, 1}, {1, 8}, {1, 32}, {2, 16}}};
+constexpr std::size_t MODEL_SMALL_PATHS = 32;
+constexpr std::array<std::pair<std::size_t, std::size_t>, 10> MODEL_LARGE{
+    {{1, 96}, {1, 128}, {1, 160}, {1, 192}, {1, 224}, {2, 48}, {2, 64}, {2, 96}, {4, 32}, {8, 64}}};
 
 const Pose SOURCE{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
@@ -199,6 +212,41 @@ void print_cores(const SceneDesigner& designer)
         }
 }
 
+// a case of the model: `sources` sources of `paths` paths, measured on one thread
+CostCase measured_case(const SceneDesigner& designer, std::size_t sources, std::size_t paths)
+{
+    return {sources, paths, REFERENCE_BLOCK, scene_cost(designer, sources, paths, REFERENCE_BLOCK)};
+}
+
+void print_model(const SceneDesigner& designer)
+{
+    const double rate = designer.sample_rate();
+    std::printf("\n### The cost network (%.1f kHz, block of %d, one thread)\n\n", rate / 1e3, REFERENCE_BLOCK);
+    std::vector<CostCase> small{measured_case(designer, 0, 1)};
+    for (const auto& [sources, paths] : MODEL_SMALL)
+        small.push_back(measured_case(designer, sources, paths));
+    const CostModel model = CostNetwork::solve(small);
+    std::printf("Solved from %zu small scenes (the tail alone; up to %zu paths in all), per sample: tail %.1f ns "
+                "(+/- %.1f %%), source %.2f ns (+/- %.0f %%), path %.2f ns (+/- %.1f %%).\n\n",
+                small.size(), MODEL_SMALL_PATHS, model.tail.value * 1e9, 100.0 * model.tail.spread,
+                model.source.value * 1e9, 100.0 * model.source.spread, model.path.value * 1e9,
+                100.0 * model.path.spread);
+    std::printf("| Larger scene | Measured (us) | Predicted (us) | Error | Residual (sigmas) |\n"
+                "|---|---|---|---|---|\n");
+    std::vector<double> residuals;
+    for (const auto& [sources, paths] : MODEL_LARGE)
+    {
+        const CostCase large = measured_case(designer, sources, paths);
+        const Measured predicted = CostNetwork::predict(model, sources, paths, REFERENCE_BLOCK);
+        residuals.push_back(CostNetwork::residual(model, large));
+        std::printf("| %zu x %zu paths | %.1f | %.1f | %+.1f %% | %+.1f |\n", sources, paths, us(large.cost.median),
+                    us(predicted.value), 100.0 * (large.cost.median / predicted.value - 1.0), residuals.back());
+    }
+    const grm::discover::HiddenNode verdict = grm::discover::hidden_node(residuals);
+    std::printf("\nhidden_node on the %zu larger scenes: %s (mean residual %+.1f sigmas, t = %.1f).\n", verdict.rows,
+                verdict.needed ? "a node is missing" : "nothing is missing", verdict.value, verdict.t);
+}
+
 void print_solver(const HrirSet& head, const ShoeboxRoom& room, const AirConditions& air)
 {
     std::printf("\n### The solver thread (%.1f kHz)\n\n", REFERENCE_RATE / 1e3);
@@ -242,6 +290,7 @@ int main()
         print_rates(designers);
         print_blocks(designers[1]);
         print_cores(designers[1]);
+        print_model(designers[1]);
         print_solver(heads[1], room, air);
         return 0;
     }

@@ -181,3 +181,35 @@ as they would be:
 - **What comes next is the graph's (ticket 11)**: the tail could run alongside the sources if it took their sends one
   block later (they reach it 20 ms or more after the direct sound anyway); jobs smaller than a whole source (a source's
   instrument, then its paths in a few groups) would keep every core busy when sources are fewer than cores.
+
+## Lot 2d: the cost network (10/12/2026)
+
+`scene/cost_network.hpp`: a block of B samples costs B (tail + S source + S P path) seconds, S sources of P paths each,
+as a GRM network solved from measured scenes, each weighed by how well its median is known (`CostStats::median_sigma`:
+one sigma is sqrt(n) / 2 ranks around the median, whatever the law of the durations). Then any scene is predicted,
+with its spread; how far measured scenes stand from their predictions, in sigmas, is what `grm::discover::hidden_node`
+judges. Solved here as a short measurement at start-up would be, from small scenes, and asked about larger ones:
+
+Solved from 5 small scenes (the tail alone; up to 32 paths in all), per sample: tail 1205.9 ns (+/- 0.1 %), source 20.09 ns (+/- 4 %), path 28.63 ns (+/- 0.1 %).
+
+| Larger scene | Measured (us) | Predicted (us) | Error | Residual (sigmas) |
+|---|---|---|---|---|
+| 1 x 96 paths | 503.8 | 508.7 | -1.0 % | -9.5 |
+| 1 x 128 paths | 614.8 | 626.0 | -1.8 % | -18.2 |
+| 1 x 160 paths | 732.8 | 743.2 | -1.4 % | -13.0 |
+| 1 x 192 paths | 848.4 | 860.5 | -1.4 % | -9.7 |
+| 1 x 224 paths | 964.4 | 977.7 | -1.4 % | -7.0 |
+| 2 x 48 paths | 502.7 | 511.3 | -1.7 % | -15.1 |
+| 2 x 64 paths | 620.1 | 628.5 | -1.3 % | -12.6 |
+| 2 x 96 paths | 846.1 | 863.0 | -2.0 % | -14.9 |
+| 4 x 32 paths | 625.1 | 633.7 | -1.4 % | -10.8 |
+| 8 x 64 paths | 2070.5 | 2051.0 | +0.9 % | +2.1 |
+
+hidden_node on the 10 larger scenes: a node is missing (mean residual -10.9 sigmas, t = 6.1).
+
+- **The model predicts scenes sixteen times larger than any it was solved from to 2 %.** A start-up measurement of a
+  few small scenes is enough to tell how many paths this machine can play (lot 3).
+- **hidden_node finds a node missing**, honestly: the larger scenes cost about 1.4 % less than predicted, far beyond
+  what the medians' sigmas (0.1 %) allow. Something is shared as scenes grow (the loop over paths, the source's history
+  read by more paths while still in cache); with eight sources (512 paths, past the core's cache) the sign turns
+  (+0.9 %). Worth a node only if 2 % ever matters: the budget keeps a margin from the p99 (lot 3), which is wider.

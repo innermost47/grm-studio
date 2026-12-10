@@ -77,6 +77,12 @@ public:
         result.median = quantile(seconds, 0.5);
         result.p99 = quantile(seconds, 0.99);
         result.mean = std::accumulate(seconds.begin(), seconds.end(), 0.0) / static_cast<double>(seconds.size());
+        // the count of runs below the true median is binomial (n, 1/2): one sigma is sqrt(n) / 2 ranks, whatever the
+        // law of the durations (they are skewed: a run is sometimes interrupted, never faster than the work)
+        const double ranks = 0.5 * std::sqrt(static_cast<double>(seconds.size()));
+        const double share = ranks / static_cast<double>(seconds.size());
+        result.median_sigma = 0.5 * (quantile(seconds, std::min(1.0, 0.5 + share)) -
+                                     quantile(seconds, std::max(0.0, 0.5 - share)));
         return result;
     }
 

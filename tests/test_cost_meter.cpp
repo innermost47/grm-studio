@@ -5,6 +5,7 @@
 // warm-up untimed, at least the runs asked, more while the time budget lasts; paced, one run a period, the waits
 // between them not counted.
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -26,6 +27,9 @@ int main()
     report.expect_near(known.median, 51.0, 1e-12, "the median of 1..101 is 51");
     report.expect_near(known.p99, 100.0, 1e-12, "the 99th percentile of 1..101 is 100");
     report.expect_near(known.mean, 51.0, 1e-12, "the mean of 1..101 is 51");
+    // sqrt(101) / 2 ranks each side of the median, read as quantiles over the 100 gaps between 1..101
+    report.expect_near(known.median_sigma, 0.5 * std::sqrt(101.0) * 100.0 / 101.0, 1e-9,
+                       "the median's sigma is sqrt(n) / 2 ranks");
 
     // between two ranks: the median of four values is halfway between the middle two
     std::vector<double> four{4.0, 1.0, 3.0, 2.0};

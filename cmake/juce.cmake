@@ -64,6 +64,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/head_dial.cpp
     ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/audio_thread_priority.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/studio_audio.cpp

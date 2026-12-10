@@ -3,9 +3,12 @@
 //
 // The pinhole the room is seen through (app/room/room_camera.hpp): straight ahead is drawn on the lifted horizon, the
 // left on the left, what is higher higher, nearer things larger; a point of the floor drawn and read back is the same
-// point, whichever way the head turns; a segment through the eyes' plane is cut, one behind them not drawn.
+// point, whichever way the head turns; a segment through the eyes' plane is cut, one behind them not drawn. The head's
+// dial (app/room/head_dial.hpp): pointing up faces the room's x axis, right turns the head right; a head drawn facing
+// a way and read back from a pointer drawn there has the same yaw.
 #include <cmath>
 
+#include "app/room/head_dial.hpp"
 #include "app/room/room_camera.hpp"
 #include "constants/ui/room_view.hpp"
 #include "models/pose.hpp"
@@ -50,5 +53,18 @@ int main()
     const auto cut = facing_x.project({-2.0, 0.5, 0.0}, {4.0, 0.5, 0.0});
     report.expect(cut.has_value() && !facing_x.project({-2.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}),
                   "a segment through the eyes' plane cut, one behind them not drawn");
+
+    report.expect(std::fabs(HeadDial::yaw_toward({0.0f, -10.0f})) < 1e-9 &&
+                      std::fabs(HeadDial::yaw_toward({10.0f, 0.0f}) + 90.0) < 1e-9 &&
+                      std::fabs(HeadDial::yaw_toward({-10.0f, 0.0f}) - 90.0) < 1e-9,
+                  "the dial: up faces the room's x axis, right turns the head right (-90), left left (+90)");
+    bool dial_round_trip = true;
+    for (double yaw = -175.0; yaw < 180.0; yaw += 25.0)
+    {
+        const float a = HeadDial::facing(yaw); // clockwise from the top: x = sin a, y = -cos a on screen
+        const double back = HeadDial::yaw_toward({30.0f * std::sin(a), -30.0f * std::cos(a)});
+        dial_round_trip = dial_round_trip && std::fabs(std::remainder(back - yaw, 360.0)) < 1e-4;
+    }
+    report.expect(dial_round_trip, "the dial: the yaw read where a head is drawn facing is that head's");
     return report.finish();
 }

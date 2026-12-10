@@ -10,4 +10,5 @@
 namespace grms::angles
 {
 inline constexpr double RADIANS_PER_DEGREE = std::numbers::pi / 180.0;
+inline constexpr double DEGREES_PER_RADIAN = 180.0 / std::numbers::pi;
 } // namespace grms::angles

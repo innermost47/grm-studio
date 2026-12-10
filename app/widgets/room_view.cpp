@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app/room/head_dial.hpp"
 #include "app/style/typefaces.hpp"
-#include "constants/angles.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_view.hpp"
@@ -95,9 +95,9 @@ void RoomView::paint(juce::Graphics& g)
     }
     paint_labels(g, view);
     paint_head(g);
-    paint_hint(g, juce::String::fromUTF8("Seen from the listener  \xc2\xb7  drag the room to turn your head, drag an "
-                                         "instrument to move it, click a field to strike it, or play the keys 1 to 9 "
-                                         "or a MIDI keyboard"));
+    paint_hint(g, juce::String::fromUTF8("Seen from the listener  \xc2\xb7  drag the room or point in the dial to turn "
+                                         "your head, drag an instrument to move it, click a field to strike it, or "
+                                         "play the keys 1 to 9 or a MIDI keyboard"));
 }
 
 void RoomView::paint_room(juce::Graphics& g, const RoomCamera& view) const
@@ -157,18 +157,40 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
     }
 }
 
-void RoomView::paint_head(juce::Graphics& g) const
+juce::Rectangle<float> RoomView::dial() const
 {
     const float size = room_view::HEAD_DIAL;
     const auto area = getLocalBounds().toFloat().reduced(spacing::XXL);
-    const juce::Rectangle<float> dial(area.getRight() - size, area.getBottom() - size - typography::CAPTION -
-                                                                   spacing::MD,
-                                      size, size);
+    return {area.getRight() - size, area.getBottom() - size - typography::CAPTION - spacing::MD, size, size};
+}
+
+void RoomView::aim(juce::Point<float> pointer)
+{
+    const juce::Point<float> from = pointer - dial().getCentre();
+    if (from.getDistanceFromOrigin() < room_view::HEAD_DOT)
+        return; // on the head itself: no direction
+    listener_.yaw = HeadDial::yaw_toward(from);
+    listener_moved();
+}
+
+void RoomView::listener_moved()
+{
+    if (StudioSession* session = audio_.session())
+        session->move_listener(listener_);
+    if (on_moved)
+        on_moved();
+    repaint();
+}
+
+void RoomView::paint_head(juce::Graphics& g) const
+{
+    const float size = room_view::HEAD_DIAL;
+    const juce::Rectangle<float> dial = this->dial();
     g.setColour(juce::Colour(colours::LINE));
     g.drawEllipse(dial, borders::HAIRLINE);
     // the head seen from above, the room's x axis up: the wedge points where it faces
     const juce::Point<float> centre = dial.getCentre();
-    const auto facing = static_cast<float>(-listener_.yaw * angles::RADIANS_PER_DEGREE);
+    const float facing = HeadDial::facing(listener_.yaw);
     juce::Path wedge;
     wedge.addPieSegment(dial.reduced(spacing::SM), facing - room_view::HEAD_WEDGE, facing + room_view::HEAD_WEDGE,
                         0.0f);
@@ -199,6 +221,13 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
     drag_ = Drag::none;
     pressed_.reset();
     yaw_at_press_ = listener_.yaw;
+    const juce::Rectangle<float> head = dial();
+    if (event.position.getDistanceFrom(head.getCentre()) <= 0.5f * head.getWidth())
+    {
+        drag_ = Drag::aiming; // at once, no drag to wait for
+        aim(event.position);
+        return;
+    }
     const RoomCamera view = camera();
     for (std::size_t i = figures_.size(); i-- > 0;)
     {
@@ -223,24 +252,27 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
             return;
         drag_ = pressed_ ? Drag::moving : Drag::turning;
     }
+    if (drag_ == Drag::aiming)
+    {
+        aim(event.position);
+        return;
+    }
     if (drag_ == Drag::turning)
     {
         listener_.yaw = yaw_at_press_ - event.getDistanceFromDragStartX() * room_view::TURN_DEGREES_PER_PIXEL;
-        session->move_listener(listener_);
+        listener_moved();
+        return;
     }
-    else
-    {
-        const std::size_t i = *pressed_;
-        Pose pose = poses_[i];
-        const auto on_floor = camera().on_plane(event.position, pose.position.z);
-        if (!on_floor)
-            return;
-        const Vector3 size = session->setup().room.size;
-        pose.position.x = std::clamp(on_floor->x, room_view::WALL_MARGIN, size.x - room_view::WALL_MARGIN);
-        pose.position.y = std::clamp(on_floor->y, room_view::WALL_MARGIN, size.y - room_view::WALL_MARGIN);
-        session->move_instrument(i, pose);
-        refresh();
-    }
+    const std::size_t i = *pressed_;
+    Pose pose = poses_[i];
+    const auto on_floor = camera().on_plane(event.position, pose.position.z);
+    if (!on_floor)
+        return;
+    const Vector3 size = session->setup().room.size;
+    pose.position.x = std::clamp(on_floor->x, room_view::WALL_MARGIN, size.x - room_view::WALL_MARGIN);
+    pose.position.y = std::clamp(on_floor->y, room_view::WALL_MARGIN, size.y - room_view::WALL_MARGIN);
+    session->move_instrument(i, pose);
+    refresh();
     if (on_moved)
         on_moved();
     repaint();

@@ -22,7 +22,8 @@ inline constexpr double TURN_DEGREES_PER_PIXEL = 0.25; // dragging the room turn
 inline constexpr double WALL_MARGIN = 0.3;    // m: an instrument stays this far from the walls
 inline constexpr int DRAG_START = 4;          // px moved before a press becomes a drag
 inline constexpr int STRIKE_VELOCITY = 100;   // a field clicked
-inline constexpr int HEAD_DIAL = 56;          // px: the head's dial, bottom right
+inline constexpr int HEAD_DIAL = 96;          // px: the head's dial, bottom right; pressed or dragged, the head faces
+                                              // the pointer
 inline constexpr float HEAD_DOT = 8.0f;       // px: the head in its dial
 inline constexpr float HEAD_WEDGE = 0.5f;     // radians each side of where the head faces
 inline constexpr double FIELD_DRAWN = 0.6;    // a field drawn at this share of its plate, so neighbours do not overlap

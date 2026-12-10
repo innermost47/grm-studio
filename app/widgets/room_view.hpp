@@ -3,8 +3,9 @@
 //
 // The room seen from the listener (docs/architecture.md section 5): its walls and floor in perspective from their eyes
 // (app/room/room_camera.hpp), the instruments standing in it, each lit by the level it really radiates (read every
-// frame, VBlankAttachment). Dragging the room turns the head, and the sound turns with it; dragging an instrument
-// moves it; clicking a hand pan's field strikes it.
+// frame, VBlankAttachment). Dragging the room turns the head, and the sound turns with it; in the head's dial, the head
+// faces the pointer at once, as fast as the hand moves; dragging an instrument moves it; clicking a hand pan's field
+// strikes it.
 #pragma once
 
 #include <cstddef>
@@ -46,6 +47,7 @@ private:
     {
         none,
         turning,
+        aiming, // in the head's dial
         moving,
     };
 
@@ -53,6 +55,12 @@ private:
     void paint_room(juce::Graphics& g, const RoomCamera& camera) const;
     void paint_labels(juce::Graphics& g, const RoomCamera& camera) const;
     void paint_head(juce::Graphics& g) const;
+    // the head's dial, bottom right
+    juce::Rectangle<float> dial() const;
+    // the head turned to face `pointer`, seen from above in the dial
+    void aim(juce::Point<float> pointer);
+    // the listener moved: the scene follows, the panels are told
+    void listener_moved();
     void paint_hint(juce::Graphics& g, const juce::String& text) const;
 
     StudioAudio& audio_;

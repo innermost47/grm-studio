@@ -1,7 +1,8 @@
 # GRM Studio: architecture
 
-Status: **validated** by Anthony on 08/12/2026 (written the same day). It gathers what
-GRM Guitar, GRM Hand Pan, GRM Monolith and GRM Open Labs already do, and how they become one studio.
+Status: **validated** by Anthony on 08/12/2026 (written the same day); the interface rethought with Anthony on
+10/12/2026 (section 5, the room first). It gathers what GRM Guitar, GRM Hand Pan, GRM Monolith and GRM Open Labs
+already do, and how they become one studio.
 
 ## 1. Why one more DAW
 
@@ -22,7 +23,7 @@ Everything else (tracks, clips, arrangement, effects, MIDI, Ableton Link, extern
   amplifiers; the hand pan gives its strikes, its fields and a roll a drum kit can start from.
 - Instruments wanted: drums, sitar, sarod, guitars, hand pan, basses, didgeridoo, tablas, pianos, harps, strings,
   flutes, brass, zithers, percussion, an advanced physical synthesizer for pads and cinematic sounds. The first new
-  one is the **didgeridoo** (section 9).
+  one is the **didgeridoo** (section 10).
 - Each kind of instrument has its own roll (guitar roll, drum roll, piano roll...).
 - Effects (flanger, phaser...) are solved by the GRM too, added on a track as in any DAW.
 - External VST plugins are hosted and interact with the built-in instruments.
@@ -30,8 +31,10 @@ Everything else (tracks, clips, arrangement, effects, MIDI, Ableton Link, extern
 - **Builds may be sold one day** (GRM Studio stays AGPL, which allows it). So every dependency and every data set
   shipped must allow selling builds: attribution (CC BY) and share-alike are fine, **non-commercial (NC) or
   "research only" licences are excluded**. A feature that would need such data is dropped or done otherwise.
-- The interface is freely inspired by Bitwig Studio and Ableton Live: clip launcher and arrangement, both visible
-  at once as Bitwig allows. GRM Guitar's colours, SVG icons wherever possible, the GRM's equations on the dialogs.
+- The interface starts from the room, not from a mixing desk or a tape machine (10/12/2026, section 5): the user
+  steps into a space and fills it with sound. One design system for the whole studio and every instrument in it,
+  as Bitwig's and Ableton's own instruments wear their host's colours: "tempered steel" (graphite, steel white, the
+  temper colours from straw to blue), SVG icons, the GRM's equations on the dialogs.
 
 ## 3. The principle every GRM instrument already follows
 
@@ -39,7 +42,7 @@ Everything else (tracks, clips, arrangement, effects, MIDI, Ableton Link, extern
 (a model); the audio thread only plays them.
 
 ```
- message thread    settings, rolls, clips
+ message thread    settings, rolls, parts
        |
  solver thread(s)  GRM networks -> models          (allocate freely)
        |  Mailbox::post (lock-free)
@@ -54,8 +57,9 @@ host. What only depends on compiled-in data (the hand pan's calibrations) is sol
 ## 4. The layers
 
 ```
- L6  interface    shell (browser, clip launcher + arrangement, mixer), device panels, rolls
- L5  session      tracks, clips, arrangement, transport, MIDI, Ableton Link, effects, external plugins, saving
+ L6  interface    the room seen from the listener, the instruments in it, the conductor, device panels, rolls
+ L5  session      instruments and their parts, the conductor, transport, automation, MIDI, Ableton Link, effects,
+                  external plugins, saving
  L4  scene        the room, where each source stands, sympathy between instruments, the binaural listener
  L3  instruments  an instrument = modules + sourced data + a roll + a device panel
  L2  modules      exciters, resonators, couplings, radiation, electronics, materials
@@ -86,7 +90,7 @@ Two families, because instruments are excited in two ways:
   modes (hand pan fields, guitar strings, Monolith bodies). This is what exists today.
 - **Self-sustained**: lips, a reed, a jet or a bow keep feeding the resonator, and the resonator's answer drives
   them back (a loop in time, non-linear). Didgeridoo, brass, flutes, bowed strings, sitar and sarod (their bridge)
-  need it. **None of the existing instruments has it**: the didgeridoo is where it is built (section 9).
+  need it. **None of the existing instruments has it**: the didgeridoo is where it is built (section 10).
 
 | Kind        | Modules (existing ones in brackets)                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------- |
@@ -123,41 +127,76 @@ instruments after it reuse it.
   pair, only for the pairs that matter (3 % of their amplitude or more). The same rule, across instruments, lets a
   guitar string answer a hand pan.
 - **The listener**: a position in the room and a head (HRTF), rendered binaurally. Which HRTF set (and its licence)
-  is to be chosen (section 11).
+  is to be chosen (section 12).
 
 ### L5, the session
 
-Tracks, clips and the clip launcher, the arrangement, the transport and its tempo, MIDI in and out, Ableton Link,
-effects on a track (solved by the GRM), saving and loading a project, exporting audio. The hand pan's patterns,
-banks, arranger, transport and undo history are a first version of several of these.
+The instruments present in the room and their **parts**, the **conductor** that orders the parts into a piece
+(section 5), the transport and its tempo, automation, MIDI in and out, Ableton Link, effects on an instrument (solved
+by the GRM), saving and loading a project, exporting audio. The hand pan's patterns, banks, arranger, transport and
+undo history are a first version of several of these.
 
 ### L6, the interface
 
-- The shell: browser, clip launcher and arrangement (both at once), mixer, the room's view.
-- A **device panel** per instrument and per effect, native components in the track's chain: the plugins' current
-  editors are not reused as they are; their controls are redrawn as panels of the studio.
-- The **rolls**, built on one roll framework: lines of steps or a timeline, notes or strikes, selection, copy,
-  paste, clone, undo, zoom. The hand pan roll leads to a drum roll, the guitar roll stays a guitar roll, a piano roll
-  joins them.
-- GRM Guitar's colours, SVG icons, the GRM's equations on the dialogs, `VBlankAttachment` for every refresh.
+The room, the instruments in it and the conductor (section 5); a **device panel** per instrument and per effect
+(the plugins' current editors are not reused as they are: their controls are redrawn in the studio's design
+system); the **rolls**, built on one roll framework: lines of steps or a timeline, notes or strikes, selection, copy,
+paste, clone, undo, zoom. The hand pan roll leads to a drum roll, the guitar roll stays a guitar roll, a piano roll
+joins them. `VBlankAttachment` for every refresh.
 
-## 5. Threads and the real-time budget
+## 5. The interface: the room first
+
+Other DAWs start from tracks on a mixing desk and put the room last, a reverb on a send or at the end of the chain.
+GRM Studio goes the other way: **it starts from the container and fills it with sound.** The whole interface follows
+from that (Anthony, 10/12/2026): the user is in a studio, a rehearsal room or a hall, and feels it, without getting
+lost in it. No tape machine, no mixing desk as the main metaphor.
+
+- **Minimal.** Few planes, few words, the design system's colours (Anthony, 10/12/2026): the room is felt, not
+  decorated.
+- **The room is the home.** A new project starts by choosing a room (a studio, a rehearsal room, a concert hall),
+  not an empty track. The instruments are objects standing in it; the listener is an object too, picked up and moved.
+- **An immersive view, seen from the listener.** The room drawn in perspective from where the listener sits, a
+  stage rather than a plan: what you see is what you hear. When the listener's head turns, the view turns with it,
+  and so does the binaural sound. Not a full 3D engine: a few planes and stylised instruments, drawn on the
+  interface's thread (JUCE 8 renders through the graphics card on Windows), never on the audio thread. Its cost is
+  measured, not assumed (ticket 10).
+- **What glows is the physics solved, never decoration.** The rings around an instrument follow the level it really
+  radiates; a link between two instruments lights with the energy the GRM's sympathy really exchanges; the
+  reflections drawn are the scene's real paths.
+- **Stepping into an instrument.** Click an instrument: the view glides until you stand in front of it, with its
+  roll and its parts. Deeper, its fields and their modes (a Chladni view: the nodal lines of a mode, as sand on a
+  vibrating plate). Step back out the same way, into the room.
+- **Parts.** Each instrument has its own parts ("verse groove", "fill", "chorus"), composed in front of it, in its
+  roll.
+- **The conductor.** The piece is written as a rehearsal sheet: a series of **sections** (intro, verse, chorus...),
+  each a card saying which part each instrument plays, or that it rests; repeats ("x2") and jumps (to a coda).
+  Unlike a sheet of paper, it is visual: each card shows a miniature of every instrument's part, so the parts need
+  not be known by heart.
+- **Live: the same conductor, directed on the fly.** Playing live is steering the form, as a band leader cues a band:
+  next section, stay on the chorus until my cue, jump to the coda; changes fall on the bar; an instrument can keep
+  its part while the others move on. Composing and playing live share one concept instead of two views.
+- **Automation at two zooms.** The conductor's cards (the form), or the same sections laid end to end at their real
+  length (time), with the automation lanes under them. A curve belongs to a section (it comes back with every
+  chorus) or to the whole piece. And one automation only this studio has: **moving in the room**. Move the listener
+  or an instrument while the piece plays, the path is recorded, and drawn in the room.
+
+## 6. Threads and the real-time budget
 
 - One **audio graph** (tracks, effects, the scene, the listener) on the audio thread, with no allocation.
 - **Solver threads** for the networks, posting models through mailboxes; the scene's networks (room, sympathy) are
   solved when the room or the instruments' places change.
 - The real-time cost grows with the number of tracks, modes and sources. The hand pan already plays nine fields,
   their couplings and a cavity in real time; how far that scales across a whole room, with a binaural listener, is
-  **not yet measured**: an early milestone measures it (section 10).
+  **not yet measured**: an early milestone measures it (section 11).
 
-## 6. External plugins
+## 7. External plugins
 
 Hosted through JUCE (VST3, and CLAP if the host side allows it). Their own physics is invisible to the GRM: they only
 give audio. In the room they are **sources** like any other: placed, facing somewhere, heard binaurally, and their
 sound can excite the built-in resonators (a VST guitar making a hand pan ring), which is physically right. Their
 editors can only be their own windows: what is native is the studio's own instruments.
 
-## 7. What comes from each repository
+## 8. What comes from each repository
 
 | From           | Brings (first reading, by file names for Monolith and Open Labs)                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -171,7 +210,7 @@ editors can only be their own windows: what is native is the studio's own instru
 
 Before any module is moved, its repository is read in full: the table above is a starting inventory, not a plan.
 
-## 8. Repository layout (target)
+## 9. Repository layout (target)
 
 ```
 grm-studio/
@@ -190,7 +229,7 @@ grm-studio/
 
 One class a file, one widget a file, constants grouped by theme, structs in `models/`, as in every GRM project.
 
-## 9. The first new instrument: the didgeridoo
+## 10. The first new instrument: the didgeridoo
 
 Why it comes first: it brings the **self-sustained** family (section 4, L2), which brass, flutes and bowed strings
 will reuse, and it tests the scene with a sustained, low source.
@@ -224,24 +263,26 @@ Smith), to be read in full before any constant is written:
 Its roll is to be designed with Anthony: a drone, rhythmic accents, vocal shapes and toots on a time line, closer
 to automation lanes than to notes.
 
-## 10. Milestones, in the order that avoids work done twice
+## 11. Milestones, in the order that avoids work done twice
 
 1. **The kit, extracted from GRM Hand Pan** (the most recent and most tested): mailbox, solver worker, Measured,
    build-time calibrations, renderer, tests. Everything after it builds on it.
 2. **A first room you can sit in**: the scene (one room, sources, binaural listener) with the hand pan as its first
-   native instrument, its device panel and its roll, a transport and a minimal arrangement. Binaural is there from
-   the start, as asked, and the real-time budget is measured here, before the studio grows on it.
+   native instrument, its device panel and its roll, a transport and a first conductor, in the room seen from the
+   listener (section 5). Binaural is there from the start, as asked, and the real-time budget is measured here,
+   before the studio grows on it.
 3. **The didgeridoo**: the self-sustained family, its roll.
 4. **The guitar migrated**: strings, amplifiers, its roll; sympathy between two instruments in the room.
-5. **The session grows**: clip launcher beside the arrangement, mixer, effects solved by the GRM.
+5. **The session grows**: the conductor directed live, automation (moving in the room included), effects solved by
+   the GRM.
 6. **External plugins** in the room.
 7. **Ableton Link**, the installer, the splash screen, the logo.
 
 Why this order: the instrument contract (L3) and the scene (L4) are fixed by a real instrument before a second one
-depends on them; binaural comes in milestone 2 so that nothing is mixed in stereo first and redone later; the clip
-launcher and external plugins sit on a session that already plays several native instruments.
+depends on them; binaural comes in milestone 2 so that nothing is mixed in stereo first and redone later; live
+direction and external plugins sit on a session that already plays several native instruments.
 
-## 11. Questions, and what was decided (08/12/2026)
+## 12. Questions, and what was decided (08/12/2026)
 
 - **The standalone plugins after the studio**: not known yet. So the kit (L1) and the modules (L2) are written
   without JUCE as a **separate CMake library inside this repository**: the studio links it, and a plugin could take
@@ -263,7 +304,7 @@ launcher and external plugins sit on a session that already plays several native
   (strong or soft), the vowel as a curve, the voice and the toots as events; playable live from MIDI too (a key a
   gesture, the wheel for the vowel, a breath controller). Mock-ups at milestone 3.
 
-## 12. Risks
+## 13. Risks
 
 - **The size of a DAW**: audio graph, latency compensation, plugin hosting, project files, clip launcher. The
   milestones keep a playable studio at each step.

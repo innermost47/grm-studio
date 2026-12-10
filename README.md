@@ -5,24 +5,46 @@ rings, how a body radiates, how the room answers, how one instrument makes its n
 **binaurally**, from where you sit. All of it comes out of **GRM networks**: physical relations solved against
 published measurements, each with its uncertainty. Free software under the AGPL-3.0.
 
-A DAW plays instruments side by side, and each plugin knows nothing of the others. GRM Studio puts them in a rehearsal
-room, a studio or a concert hall that you can change, and solves them together. Tracks, clips, arrangement, effects,
-MIDI, Ableton Link and external plugins all serve that room.
+A DAW plays instruments side by side, and each plugin knows nothing of the others; the room comes last, a reverb on a
+send. GRM Studio goes the other way: **it starts from the room and fills it with sound.** You step into a rehearsal
+room, a studio or a concert hall that you can change, place your instruments in it, and hear them from where you
+stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins all serve that room.
+
+## The interface: the room first
+
+- **The room is the home.** A project starts by choosing a room, not an empty track. Instruments stand in it; the
+  listener is an object you pick up and move.
+- **Seen from the listener.** The room is drawn in perspective from where you sit: what you see is what you hear.
+  Turn the head, and the view and the sound turn together.
+- **What glows is the physics.** Rings follow the level an instrument really radiates; a link between two
+  instruments lights with the energy their sympathy really exchanges.
+- **Step into an instrument.** Click it and you stand in front of it, with its roll and its **parts** ("verse groove",
+  "fill", "chorus"). Deeper, its tone fields and their modes.
+- **The conductor.** A piece is written like a rehearsal sheet: sections (intro, verse, chorus...), each a card saying
+  which part every instrument plays, with a miniature of each part so you need not know them by heart. Repeats and
+  jumps, automation per section or for the whole piece, and moving in the room as an automation of its own.
+- **Live, the same conductor.** Playing live is directing the form, as a band leader cues a band: next section, stay
+  on the chorus until my cue, jump to the coda, on the bar.
+
+One design system dresses the whole studio and every instrument in it: "tempered steel", graphite surfaces and the
+colours heated steel takes, from straw to blue.
 
 ## Status
 
 **Early development: there is no application to play yet.** The studio is being built from the GRM instruments that
-already exist, in milestones chosen so that nothing is done twice ([architecture](docs/architecture.md), section 10):
+already exist, in milestones chosen so that nothing is done twice ([architecture](docs/architecture.md), section 11):
 
 1. **The kit** (done): a lock-free mailbox, the solver worker, measured values and network helpers, calibrations
    solved at build time, offline rendering, WAV files, level and spectrum probes.
 2. **A first room you can sit in** (under way): the hand pan is the first native instrument (done, the same as GRM
    Hand Pan v0.2.3 to the last bit), cut into modules that other instruments reuse (a modal bank, a Helmholtz
-   resonator, multipole radiation, couplings between bodies, a finger exciter); next, the room and the binaural
-   listener.
+   resonator, multipole radiation, couplings between bodies, a finger exciter); the room and the binaural listener
+   (done: image sources and a feedback delay network, heard through measured heads, sources and listener that move
+   without a click); the design system (done); next, the real-time budget, then the session, the conductor and the
+   room seen from the listener.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
-5. **The session**: clip launcher beside the arrangement, mixer, effects solved by the GRM.
+5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.
 6. **External plugins** in the room.
 7. **Ableton Link**, the installer, the logo.
 
@@ -43,7 +65,7 @@ Each instrument will have its own roll (hand pan roll, guitar roll, drum roll, p
 model); the audio thread only plays them.
 
 ```
- message thread    settings, rolls, clips
+ message thread    settings, rolls, parts
        |
  solver thread(s)  GRM networks -> models          (allocate freely)
        |  mailbox (lock-free)
@@ -53,8 +75,8 @@ model); the audio thread only plays them.
 The code is in layers, the physics without JUCE so that it is tested and rendered offline without a host:
 
 ```
- L6  interface    shell (browser, clip launcher + arrangement, mixer), device panels, rolls
- L5  session      tracks, clips, arrangement, transport, MIDI, Ableton Link, effects, external plugins
+ L6  interface    the room seen from the listener, the instruments in it, the conductor, device panels, rolls
+ L5  session      instruments and their parts, the conductor, transport, automation, MIDI, Link, effects, plugins
  L4  scene        the room, where each source stands, sympathy between instruments, the binaural listener
  L3  instruments  an instrument = modules + sourced data + a roll + a device panel
  L2  modules      exciters, resonators, couplings, radiation, electronics, materials

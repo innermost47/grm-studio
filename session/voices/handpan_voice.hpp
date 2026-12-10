@@ -63,10 +63,9 @@ public:
         return engine_.channel_count();
     }
 
-    void play(int note, int velocity) override
+    void play(const Gesture& gesture) override
     {
-        if (velocity > 0)
-            engine_.strike(note, velocity);
+        engine_.play(gesture.note, gesture.velocity, gesture.kind, gesture.point);
     }
 
     void render(float* const* points, int count) override { engine_.render_points(points, count); }

@@ -39,9 +39,9 @@ namespace
 constexpr int LOWEST_NOTE = 36, HIGHEST_NOTE = 96; // C2-C7: past every scale a hand pan is tuned to
 
 // a grid over the field and past its rim
-std::vector<FieldPoint> places()
+std::vector<TouchPoint> places()
 {
-    std::vector<FieldPoint> grid;
+    std::vector<TouchPoint> grid;
     for (int i = -12; i <= 12; ++i)
         for (int j = -12; j <= 12; ++j)
             grid.push_back({i / 10.0, j / 10.0});
@@ -95,7 +95,7 @@ void check_tone_fields(test::TestReport& report)
 void check_places(test::TestReport& report)
 {
     test::Identical same;
-    for (const FieldPoint p : places())
+    for (const TouchPoint p : places())
         for (std::size_t m = 0; m < FIELD_MODE_COUNT; ++m)
         {
             same.compare(FieldShapes::of_mode(m, p), grmh::FieldShapes::of_mode(m, {p.x, p.y}));

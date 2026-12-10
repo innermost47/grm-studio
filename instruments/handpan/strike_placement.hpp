@@ -15,7 +15,7 @@
 
 #include "constants/handpan/touch.hpp"
 #include "instruments/handpan/field_shapes.hpp"
-#include "models/handpan/field_point.hpp"
+#include "models/touch_point.hpp"
 
 namespace grms::handpan
 {
@@ -23,7 +23,7 @@ class StrikePlacement
 {
 public:
     // how much louder mode `mode` sounds when struck at `point` than at 'D' (an amplitude ratio, 1 at 'D')
-    static double mode_gain(std::size_t mode, FieldPoint point)
+    static double mode_gain(std::size_t mode, TouchPoint point)
     {
         const double boost = antinode_boost(mode);
         if (boost == 0.0)

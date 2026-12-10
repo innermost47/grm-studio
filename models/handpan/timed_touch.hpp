@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 #pragma once
 
-#include "models/handpan/field_point.hpp"
-#include "models/handpan/touch_kind.hpp"
+#include "models/touch_point.hpp"
+#include "models/touch_kind.hpp"
 
 namespace grms::handpan
 {
@@ -13,7 +13,7 @@ struct TimedTouch
     double time;  // s
     int note;     // MIDI
     int velocity; // MIDI, 1-127
-    FieldPoint point{};
+    TouchPoint point{};
     TouchKind kind = TouchKind::strike;
 };
 } // namespace grms::handpan

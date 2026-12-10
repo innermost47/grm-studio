@@ -5,7 +5,7 @@
 // (session/instrument_voice.hpp), and the room hears every point (scene/room_scene.hpp) on the threads given
 // (kit/realtime_workers.hpp). At the start of each block the newest scene designed and each instrument's newest model
 // are taken from their solvers (only what changed is set: the room or a source whose revision is new, each source by
-// the thread that hears it); the notes sent since (kit/event_queue.hpp, one queue per thread sending them) are
+// the thread that hears it); the gestures sent since (kit/event_queue.hpp, one queue per thread sending them) are
 // played at their sample of the block. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
@@ -26,7 +26,7 @@
 #include "kit/event_queue.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
-#include "models/note_event.hpp"
+#include "models/gesture.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
 #include "scene/room_scene.hpp"
@@ -69,9 +69,9 @@ public:
         sources_set_.assign(points, 0);
     }
 
-    // a note for the next block, from one thread per `producer` (below session::NOTE_PRODUCERS: the message thread
+    // a gesture for the next block, from one thread per `producer` (below session::GESTURE_PRODUCERS: the message thread
     // 0, a MIDI input 1), never the audio one; false when too many wait (it is dropped)
-    bool play(const NoteEvent& event, std::size_t producer = 0) { return events_.at(producer).push(event); }
+    bool play(const Gesture& event, std::size_t producer = 0) { return events_.at(producer).push(event); }
 
     // any thread but the audio one: the loudest an instrument radiated since it was last asked (full scale at 1 m)
     float radiated(std::size_t voice) { return voice < radiated_.size() ? radiated_[voice].exchange(0.0f) : 0.0f; }
@@ -115,9 +115,9 @@ private:
         {
             while (next < pending && pending_[next].offset <= done)
             {
-                const NoteEvent& event = pending_[next++];
+                const Gesture& event = pending_[next++];
                 if (event.instrument < voices_.size())
-                    voices_[event.instrument]->play(event.note, event.velocity);
+                    voices_[event.instrument]->play(event);
             }
             const int until = next < pending ? pending_[next].offset : count;
             render_voices(done, until - done);
@@ -169,7 +169,7 @@ private:
         }
     }
 
-    // the notes waiting, at most EVENTS_PER_BLOCK, each at its sample within `count` (the last one if later), in the
+    // the gestures waiting, at most GESTURES_PER_BLOCK, each at its sample within `count` (the last one if later), in the
     // order of their samples (among those at one sample: by producer, then in the order sent)
     std::size_t take_events(int count)
     {
@@ -177,10 +177,10 @@ private:
         for (auto& queue : events_)
             while (taken < pending_.size())
             {
-                const std::optional<NoteEvent> event = queue.pop();
+                const std::optional<Gesture> event = queue.pop();
                 if (!event)
                     break;
-                NoteEvent placed = *event;
+                Gesture placed = *event;
                 placed.offset = std::clamp(placed.offset, 0, count - 1);
                 std::size_t at = taken++;
                 for (; at > 0 && pending_[at - 1].offset > placed.offset; --at)
@@ -219,8 +219,8 @@ private:
     int block_ = 1;
     std::vector<float> outputs_;       // a block per point
     std::vector<const float*> heard_;  // the points the scene hears this block
-    std::array<EventQueue<NoteEvent, session::EVENT_CAPACITY>, session::NOTE_PRODUCERS> events_;
+    std::array<EventQueue<Gesture, session::GESTURE_CAPACITY>, session::GESTURE_PRODUCERS> events_;
     std::vector<std::atomic<float>> radiated_; // each voice's loudest, until asked
-    std::array<NoteEvent, session::EVENTS_PER_BLOCK> pending_{};
+    std::array<Gesture, session::GESTURES_PER_BLOCK> pending_{};
 };
 } // namespace grms

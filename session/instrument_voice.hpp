@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "models/gesture.hpp"
 #include "models/source_placement.hpp"
 
 namespace grms
@@ -27,8 +28,8 @@ public:
     // audio thread, at the start of each block: the newest model solved; the points it radiates from now
     virtual int update() = 0;
 
-    // audio thread: a MIDI note played now (a velocity of 0 lifts it)
-    virtual void play(int note, int velocity) = 0;
+    // audio thread: a gesture played now
+    virtual void play(const Gesture& gesture) = 0;
 
     // audio thread: `count` samples, each point written into its output (as many as update() said)
     virtual void render(float* const* points, int count) = 0;

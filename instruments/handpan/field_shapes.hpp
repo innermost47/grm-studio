@@ -14,7 +14,7 @@
 
 #include "constants/handpan/sound.hpp"
 #include "constants/handpan/touch.hpp"
-#include "models/handpan/field_point.hpp"
+#include "models/touch_point.hpp"
 
 namespace grms::handpan
 {
@@ -24,7 +24,7 @@ public:
     using Shapes = std::array<double, FIELD_MODE_COUNT>;
 
     // mode `mode`'s displacement at `point`, against its antinode's (-1..1)
-    static double of_mode(std::size_t mode, FieldPoint point)
+    static double of_mode(std::size_t mode, TouchPoint point)
     {
         const double r2 = point.x * point.x + point.y * point.y;
         if (r2 >= 1.0)
@@ -46,7 +46,7 @@ public:
     }
 
     // every mode's displacement at `point`
-    static Shapes at(FieldPoint point)
+    static Shapes at(TouchPoint point)
     {
         Shapes shapes{};
         for (std::size_t m = 0; m < shapes.size(); ++m)
@@ -86,7 +86,7 @@ public:
     }
 
     // where the octave's antinode lies on the long axis ('O'), the compound fifth's on the short one ('P')
-    static FieldPoint octave_antinode() { return {ONE_DIAMETER_RADIUS, 0.0}; }
-    static FieldPoint fifth_antinode() { return {0.0, ONE_DIAMETER_RADIUS}; }
+    static TouchPoint octave_antinode() { return {ONE_DIAMETER_RADIUS, 0.0}; }
+    static TouchPoint fifth_antinode() { return {0.0, ONE_DIAMETER_RADIUS}; }
 };
 } // namespace grms::handpan

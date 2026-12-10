@@ -2,10 +2,11 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The audio graph (session/audio_graph.hpp): the hand pan in D Kurd (session/voices/handpan_voice.hpp), its ten
-// points heard in the 8 m test studio through the KEMAR, each solved on its worker. Blocks of 128 at 48 kHz, notes
-// sent at chosen samples of chosen blocks (one past the block's end: its last sample), from two threads' queues. What the graph plays is the
-// engine and the room scene driven by hand with the same models, bit for bit, on the audio thread alone or with three
-// helpers; notes for an instrument the graph does not have are ignored.
+// points heard in the 8 m test studio through the KEMAR, each solved on its worker. Blocks of 128 at 48 kHz, gestures
+// sent at chosen samples of chosen blocks (one past the block's end: its last sample), from two threads' queues:
+// strikes, and a finger laid on a field's octave antinode then lifted. What the graph plays is the engine and the room
+// scene driven by hand with the same models, bit for bit, on the audio thread alone or with three helpers; gestures for
+// an instrument the graph does not have are ignored.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "constants/handpan/scales.hpp"
+#include "instruments/handpan/field_shapes.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
@@ -24,7 +26,7 @@
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
-#include "models/note_event.hpp"
+#include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
@@ -52,11 +54,11 @@ constexpr std::size_t PATHS = 64; // the scene's
 const Pose HAND_PAN{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
 
-// the notes sent before a block: (block, event, the thread sending it)
+// the gestures sent before a block: (block, gesture, the thread sending it)
 struct Sent
 {
     int block;
-    NoteEvent event;
+    Gesture event;
     std::size_t producer = 0;
 };
 
@@ -65,7 +67,9 @@ std::vector<Sent> sent()
     const auto& notes = handpan::D_KURD;
     return {{0, {0, 17, notes[0], 100}},     {2, {0, 0, notes[3], 80}},   {2, {0, 100, notes[5], 60}, 1},
             {2, {0, 40, notes[1], 90}},      {7, {0, 500, notes[8], 70}}, {7, {3, 10, notes[2], 127}},
-            {40, {0, 127, notes[4], 110}},   {40, {0, 127, notes[6], 50}}, {90, {0, 64, notes[0], 0}}};
+            {40, {0, 127, notes[4], 110}},   {40, {0, 127, notes[6], 50}}, {90, {0, 64, notes[0], 0}},
+            {60, {0, 30, notes[4], 0, TouchKind::rest, handpan::FieldShapes::octave_antinode()}},
+            {75, {0, 5, notes[4], 0, TouchKind::lift}, 1}};
 }
 
 // the graph's ears, block after block
@@ -105,16 +109,16 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
     const std::vector<Sent> notes = sent();
     for (int b = 0; b < BLOCKS; ++b)
     {
-        std::vector<NoteEvent> block;
+        std::vector<Gesture> block;
         for (const Sent& s : notes)
             if (s.block == b && s.event.instrument == 0)
             {
-                NoteEvent e = s.event;
+                Gesture e = s.event;
                 e.offset = std::min(e.offset, BLOCK - 1);
                 block.push_back(e);
             }
         std::stable_sort(block.begin(), block.end(),
-                         [](const NoteEvent& x, const NoteEvent& y) { return x.offset < y.offset; });
+                         [](const Gesture& x, const Gesture& y) { return x.offset < y.offset; });
         int done = 0;
         for (std::size_t e = 0; e <= block.size(); ++e)
         {
@@ -123,8 +127,8 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
                 at[p] = outputs[p].data() + done;
             engine.render_points(at.data(), until - done);
             done = until;
-            if (e < block.size() && block[e].velocity > 0)
-                engine.strike(block[e].note, block[e].velocity);
+            if (e < block.size())
+                engine.play(block[e].note, block[e].velocity, block[e].kind, block[e].point);
         }
         for (std::size_t p = 0; p < points; ++p)
             heard[p] = outputs[p].data();

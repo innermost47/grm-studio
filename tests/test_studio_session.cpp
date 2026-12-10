@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "constants/handpan/scales.hpp"
-#include "models/note_event.hpp"
+#include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/studio_setup.hpp"

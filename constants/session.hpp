@@ -12,12 +12,12 @@
 
 namespace grms::session
 {
-// the threads that send notes, each through its own queue: the message thread, a MIDI input
-inline constexpr std::size_t NOTE_PRODUCERS = 2;
-// notes waiting for the audio thread: a MIDI keyboard played fast sends a few dozen in a block
-inline constexpr std::size_t EVENT_CAPACITY = 1024;
-// notes played in one block at most; the others wait for the next block
-inline constexpr std::size_t EVENTS_PER_BLOCK = 256;
+// the threads that send gestures, each through its own queue: the message thread, a MIDI input
+inline constexpr std::size_t GESTURE_PRODUCERS = 2;
+// gestures waiting for the audio thread: a MIDI keyboard played fast sends a few dozen in a block
+inline constexpr std::size_t GESTURE_CAPACITY = 1024;
+// gestures played in one block at most; the others wait for the next block
+inline constexpr std::size_t GESTURES_PER_BLOCK = 256;
 // the points one instrument radiates from at most (a hand pan: 17)
 inline constexpr std::size_t MAX_INSTRUMENT_POINTS = 64;
 

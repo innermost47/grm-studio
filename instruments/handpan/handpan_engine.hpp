@@ -40,7 +40,7 @@ public:
 
     // a finger strikes the field tuned to `note`, at a MIDI velocity, at a place of it ('D' by default); a note no
     // field is tuned to is silent
-    void strike(int note, int midi_velocity, FieldPoint point = {})
+    void strike(int note, int midi_velocity, TouchPoint point = {})
     {
         if (sound_ == nullptr)
             return;
@@ -59,7 +59,7 @@ public:
 
     // what a finger does to the field tuned to `note`: strikes it (at a MIDI velocity), lays itself at `point` and
     // damps it until lifted, or lifts what lay there
-    void play(int note, int midi_velocity, TouchKind kind, FieldPoint point)
+    void play(int note, int midi_velocity, TouchKind kind, TouchPoint point)
     {
         if (kind == TouchKind::strike)
         {

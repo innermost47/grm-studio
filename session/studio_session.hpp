@@ -23,7 +23,7 @@
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/machine_costs.hpp"
-#include "models/note_event.hpp"
+#include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
@@ -81,7 +81,7 @@ public:
     const MachineCosts& costs() const { return costs_; }
 
     // a note for the next block, from one thread per producer (session/audio_graph.hpp)
-    bool play(const NoteEvent& event, std::size_t producer = 0) { return graph_.play(event, producer); }
+    bool play(const Gesture& event, std::size_t producer = 0) { return graph_.play(event, producer); }
 
     void move_listener(const Pose& listener)
     {

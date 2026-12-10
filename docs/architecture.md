@@ -167,6 +167,12 @@ lost in it. No tape machine, no mixing desk as the main metaphor.
 - **Stepping into an instrument.** Click an instrument: the view glides until you stand in front of it, with its
   roll and its parts. Deeper, its fields and their modes (a Chladni view: the nodal lines of a mode, as sand on a
   vibrating plate). Step back out the same way, into the room.
+- **Each instrument has its player, and the player's limits** (Anthony, 10/12/2026). What the simulation plays is
+  what a player could: a hand pan has two hands, a finger striking each, so neither a roll nor a keyboard plays a
+  third note at once, and a hand needs its time before it strikes again. And each instrument keeps the expressive
+  gestures of its own (on the hand pan: where the finger lands, a muted note, the harmonics of fifth and octave),
+  on its roll and live alike. No volume knob on an acoustic instrument: its level comes from how it is played,
+  where it stands and the room; gains come with the microphones, amplifiers and speakers.
 - **Parts.** Each instrument has its own parts ("verse groove", "fill", "chorus"), composed in front of it, in its
   roll.
 - **The conductor.** The piece is written as a rehearsal sheet: a series of **sections** (intro, verse, chorus...),

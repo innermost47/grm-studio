@@ -43,8 +43,8 @@ handpan::Settings settings_of(int scale, bool on_lap, double temperature, unsign
 // what a player does on these notes: every place, every kind of velocity, fingers laid and lifted, a fast roll
 std::vector<TimedTouch> performance(const std::vector<int>& notes)
 {
-    const FieldPoint d{}, o = FieldShapes::octave_antinode(), p = FieldShapes::fifth_antinode();
-    const FieldPoint off_centre{-0.3, 0.55};
+    const TouchPoint d{}, o = FieldShapes::octave_antinode(), p = FieldShapes::fifth_antinode();
+    const TouchPoint off_centre{-0.3, 0.55};
     std::vector<TimedTouch> touches;
     for (std::size_t i = 0; i < notes.size(); ++i)
         touches.push_back({0.05 * static_cast<double>(i), notes[i], 20 + static_cast<int>(i) * 13, d});

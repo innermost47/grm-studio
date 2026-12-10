@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// A gesture of a player on an instrument, for the audio thread (session/audio_graph.hpp): which instrument, at which
+// sample of the next block, what is done (a strike, a finger laid, lifted), where on the body touched, which note
+// (the body tuned to it), how hard, and by which hand. Played live (a key, a click, MIDI) or by a part.
+#pragma once
+
+#include <cstddef>
+
+#include "models/hand.hpp"
+#include "models/touch_kind.hpp"
+#include "models/touch_point.hpp"
+
+namespace grms
+{
+struct Gesture
+{
+    std::size_t instrument = 0;
+    int offset = 0;   // samples into the block it is played in
+    int note = 0;     // MIDI: the body tuned to it
+    int velocity = 0; // MIDI, 1-127: a strike's
+    TouchKind kind = TouchKind::strike;
+    TouchPoint point{};
+    HandChoice hand = HandChoice::automatic;
+
+    bool operator==(const Gesture&) const = default;
+};
+} // namespace grms

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// A session of the studio, on the message thread: the room and its instruments, the listener, and what plays them on
+// the audio thread (session/audio_graph.hpp). Opening it takes a second or two, off the message thread: the head
+// read, the room designed, the machine measured (scene/cost_probe.hpp), each hand pan solved, then the scene designed
+// within the share of each block left to it. Moving the listener or an instrument asks the scene solver again; the
+// audio thread takes the new scene at its next block. The audio thread is stopped before the session is destroyed.
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "kit/realtime_workers.hpp"
+#include "models/handpan/solve_request.hpp"
+#include "models/hrir_set.hpp"
+#include "models/instrument_placement.hpp"
+#include "models/machine_costs.hpp"
+#include "models/note_event.hpp"
+#include "models/pose.hpp"
+#include "models/scene_design.hpp"
+#include "models/scene_request.hpp"
+#include "models/scene_time.hpp"
+#include "models/studio_setup.hpp"
+#include "scene/cost_probe.hpp"
+#include "scene/instrument_points.hpp"
+#include "scene/listener/head_files.hpp"
+#include "scene/listener/sofa_reader.hpp"
+#include "scene/scene_designer.hpp"
+#include "scene/scene_solver.hpp"
+#include "session/audio_graph.hpp"
+#include "session/instrument_voice.hpp"
+#include "session/voices/handpan_voice.hpp"
+
+namespace grms
+{
+class StudioSession
+{
+public:
+    // the heads under `heads` (HeadFiles); `on_helper_start` runs first on each helper thread (its priority)
+    StudioSession(const std::filesystem::path& heads, StudioSetup setup, std::function<void()> on_helper_start = {})
+        : setup_(std::move(setup)), head_(read_head(heads, setup_)),
+          designer_(head_, setup_.room, setup_.air, setup_.sample_rate),
+          costs_(CostProbe::measure(designer_, setup_.block, setup_.threads)),
+          workers_(setup_.threads > 1 ? setup_.threads - 1 : 0, 0.0, std::move(on_helper_start)),
+          scene_solver_(HeadFiles(heads)),
+          scene_worker_(scene_solver_)
+    {
+        std::vector<InstrumentVoice*> voices;
+        for (const handpan::PlacedHandPan& placed : setup_.hand_pans)
+        {
+            auto voice = std::make_unique<HandpanVoice>();
+            voice->request({placed.settings, setup_.sample_rate});
+            voices.push_back(voice.get());
+            hand_pans_.push_back(std::move(voice));
+        }
+        for (const std::unique_ptr<HandpanVoice>& voice : hand_pans_)
+        {
+            voice->wait_idle();
+            if (voice->model() == nullptr)
+                throw std::runtime_error("a hand pan of the session could not be solved");
+        }
+        graph_.prepare(designer_, std::move(voices), scene_worker_, setup_.path_budget, setup_.block, &workers_);
+        request_scene();
+    }
+
+    StudioSession(const StudioSession&) = delete;
+    StudioSession& operator=(const StudioSession&) = delete;
+
+    // what the sound card's callback runs (on the audio thread)
+    AudioGraph& graph() { return graph_; }
+
+    const StudioSetup& setup() const { return setup_; }
+    const MachineCosts& costs() const { return costs_; }
+
+    // a note for the next block (session/audio_graph.hpp)
+    bool play(const NoteEvent& event) { return graph_.play(event); }
+
+    void move_listener(const Pose& listener)
+    {
+        setup_.listener = listener;
+        request_scene();
+    }
+
+    void move_instrument(std::size_t instrument, const Pose& pose)
+    {
+        setup_.hand_pans.at(instrument).pose = pose;
+        request_scene();
+    }
+
+    // each instrument where it stands, with the points it radiates from in its own axes
+    std::vector<InstrumentPlacement> instruments() const
+    {
+        std::vector<InstrumentPlacement> placed;
+        for (std::size_t i = 0; i < hand_pans_.size(); ++i)
+            placed.push_back({setup_.hand_pans[i].pose, hand_pans_[i]->points()});
+        return placed;
+    }
+
+    // the last scene designed (null before the first), to draw it
+    std::shared_ptr<const SceneDesign> scene() const { return scene_worker_.shown_model(); }
+
+    // blocks until the scene asked for is designed (tests, offline renders)
+    void wait_idle() const { scene_worker_.wait_idle(); }
+
+    // why the last scene asked for could not be designed (empty after a success)
+    std::optional<std::string> scene_error() const { return scene_worker_.last_error(); }
+
+private:
+    static HrirSet read_head(const std::filesystem::path& heads, const StudioSetup& setup)
+    {
+        const std::optional<std::filesystem::path> file = HeadFiles(heads).at(setup.head, setup.sample_rate);
+        if (!file)
+            throw std::invalid_argument("the head is not measured at this sample rate");
+        return SofaReader::load(*file);
+    }
+
+    // the scene as it stands now, asked of the scene solver
+    void request_scene()
+    {
+        SceneRequest request{setup_.room,
+                             setup_.air,
+                             setup_.head,
+                             setup_.sample_rate,
+                             setup_.listener,
+                             InstrumentPoints::in_room(instruments()),
+                             setup_.path_budget,
+                             SceneTime{costs_, setup_.scene_share}};
+        scene_worker_.request(request);
+    }
+
+    StudioSetup setup_;
+    HrirSet head_;
+    SceneDesigner designer_; // holds head_
+    MachineCosts costs_;
+    RealtimeWorkers workers_;
+    std::vector<std::unique_ptr<HandpanVoice>> hand_pans_;
+    SceneSolver scene_solver_;
+    AudioGraph::SceneWorker scene_worker_;
+    AudioGraph graph_;
+};
+} // namespace grms

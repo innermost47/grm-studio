@@ -371,7 +371,8 @@ void print_hand_pans(const SceneDesigner& designer, const std::vector<MachineCos
 
     std::printf("\n#### The same paths, shared by fewer sources (%zu threads, each block at its time)\n\n",
                 GRAIN_HELPERS + 1);
-    std::printf("| Sources x paths | Median (us) | p99 (us) | Share of the block (median / p99) |\n|---|---|---|---|\n");
+    std::printf("| Sources x paths | Median (us) | p99 (us) | Share of the block (median / p99) |\n"
+                "|---|---|---|---|\n");
     RealtimeWorkers workers(GRAIN_HELPERS, 0.0);
     for (const std::size_t sources : GRAIN_SOURCES)
     {

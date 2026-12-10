@@ -15,4 +15,10 @@ inline constexpr std::size_t EVENT_CAPACITY = 1024;
 inline constexpr std::size_t EVENTS_PER_BLOCK = 256;
 // the points one instrument radiates from at most (a hand pan: 17)
 inline constexpr std::size_t MAX_INSTRUMENT_POINTS = 64;
+
+// ---- the studio's settings, until the user sets them (models/studio_setup.hpp)
+// half of each block to the room, the rest to the instruments and everything else (docs/real-time-budget.md)
+inline constexpr double SCENE_SHARE_DEFAULT = 0.5;
+// the scene's paths at most, whatever the time given: more than the machine measured affords
+inline constexpr std::size_t PATH_BUDGET_DEFAULT = 2048;
 } // namespace grms::session

@@ -3,6 +3,7 @@
 grms_add_test(test_scaffold grm_engine_solves)
 grms_add_test(test_measured measured_and_networks)
 grms_add_test(test_mailbox mailbox)
+grms_add_test(test_realtime_workers realtime_workers)
 grms_add_test(test_solver_worker solver_worker)
 grms_add_test(test_generated_header generated_header)
 grms_add_test(test_build_solver build_solver)

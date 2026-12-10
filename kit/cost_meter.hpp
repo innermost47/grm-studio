@@ -3,7 +3,8 @@
 //
 // The time a piece of work takes on this machine, run after run: warmed up first (caches, branch predictors, the
 // state the work leaves behind), then run until a time budget is spent (and at least a number of runs), each run timed
-// on the steady clock. The median says what it typically costs, the 99th percentile what a deadline must allow.
+// on the steady clock; or paced, started once a period as an audio callback is. The median says what it typically
+// costs, the 99th percentile what a deadline must allow.
 #pragma once
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <thread>
 #include <vector>
 
 #include "models/cost_stats.hpp"
@@ -35,6 +37,31 @@ public:
             const auto before = Clock::now();
             work();
             seconds.push_back(std::chrono::duration<double>(Clock::now() - before).count());
+        }
+        return stats(seconds);
+    }
+
+    // `work` started once every `period_seconds`, as an audio callback is: `warmup` times untimed, then `runs` times,
+    // each run timed alone (the waits between runs are not counted). Threads that sleep between blocks are woken as
+    // they would be in the studio.
+    template <class Work>
+    static CostStats measure_paced(Work&& work, double period_seconds, std::size_t warmup, std::size_t runs)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(period_seconds));
+        std::vector<double> seconds;
+        seconds.reserve(runs);
+        auto next = Clock::now();
+        for (std::size_t i = 0; i < warmup + runs; ++i)
+        {
+            next += period;
+            const auto before = Clock::now();
+            work();
+            const auto after = Clock::now();
+            if (i >= warmup)
+                seconds.push_back(std::chrono::duration<double>(after - before).count());
+            while (Clock::now() < next) // the rest of the period, idle; sleeping would wake too late
+                std::this_thread::yield();
         }
         return stats(seconds);
     }

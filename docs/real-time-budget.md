@@ -149,3 +149,35 @@ today's convolution on its own. With responses of 256 taps (SADIE II at 44.1 and
 the remaining 0.8 to 1.5 us of a 3.5 us path, for a second convolution engine, crossfades moved to the input side and
 a real-time FFT to write: not worth it. It becomes worth it with longer responses: at 96 kHz (512 taps), or if a path
 ever carries more than a head (a directivity or a near field of its own); the decision is to be measured again then.
+
+## Lot 2c: the sources on several cores (10/12/2026)
+
+`kit/realtime_workers.hpp`: helper threads share a block's jobs with the audio thread, which takes some itself; one
+atomic word says what can be claimed (the run's number, its count, the next index), nothing is locked or allocated.
+Between blocks a helper spins for a while, then sleeps. `RoomScene` hears each source into its own buffers and adds
+them in their order: the ears get the same bits on one thread or sixteen (`tests/test_room_scene.cpp`). Each block is
+started at its time, as a sound card asks (`CostMeter::measure_paced`), so helpers that sleep between blocks are woken
+as they would be:
+
+| Threads | Helpers between blocks | Median (us) | p99 (us) | Share of the block (median / p99) | Faster than one thread |
+|---|---|---|---|---|---|
+| 1 | - | 2060.6 | 2738.0 | 77.27 % / 102.68 % | x 1.00 |
+| 2 | asleep | 1624.2 | 1707.5 | 60.91 % / 64.03 % | x 1.27 |
+| 4 | asleep | 963.4 | 1129.9 | 36.13 % / 42.37 % | x 2.14 |
+| 8 | asleep | 648.8 | 825.4 | 24.33 % / 30.95 % | x 3.18 |
+| 16 | asleep | 711.5 | 883.8 | 26.68 % / 33.14 % | x 2.90 |
+| 2 | spinning | 1664.0 | 1742.8 | 62.40 % / 65.36 % | x 1.24 |
+| 4 | spinning | 911.7 | 987.2 | 34.19 % / 37.02 % | x 2.26 |
+| 8 | spinning | 552.7 | 617.7 | 20.73 % / 23.16 % | x 3.73 |
+| 16 | spinning | 574.0 | 1599.2 | 21.52 % / 59.97 % | x 3.59 |
+
+- **Eight threads, about x 3.2 to x 3.7**, not eight: the room's tail (about 150 us) and the sum of the sources stay
+  on the audio thread after them, and a laptop's cores slow down when all of them work. Sixteen threads (the
+  hyper-threads) add nothing, and spinning helpers then fight the system for the cores (p99 x 2.6).
+- **Two threads, x 1.25 only**: the system tends to put the helper on the other half of the same core.
+- **Spinning or asleep**: helpers that spin through the blocks answer at once (p99 617 against 825 us at eight
+  threads), but keep their cores busy all the time; on a laptop that is heat and battery. A studio setting, with the
+  threads' count (helpers = physical cores - 1 by default).
+- **What comes next is the graph's (ticket 11)**: the tail could run alongside the sources if it took their sends one
+  block later (they reach it 20 ms or more after the direct sound anyway); jobs smaller than a whole source (a source's
+  instrument, then its paths in a few groups) would keep every core busy when sources are fewer than cores.

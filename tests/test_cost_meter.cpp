@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The cost meter's statistics on known durations (median, 99th percentile between ranks, mean), and its runs: every
-// warm-up untimed, at least the runs asked, more while the time budget lasts.
+// warm-up untimed, at least the runs asked, more while the time budget lasts; paced, one run a period, the waits
+// between them not counted.
+#include <chrono>
 #include <cstddef>
 #include <vector>
 
@@ -44,5 +46,14 @@ int main()
     const CostStats timed = CostMeter::measure([&calls] { ++calls; }, 0, 1, 0.01);
     report.expect(timed.runs == calls && timed.runs > 1, "runs go on while the time budget lasts");
     report.expect(timed.median >= 0.0 && timed.p99 >= timed.median, "measured durations are ordered");
+
+    // paced: the waits between runs are not counted, and the runs keep to the period
+    calls = 0;
+    const auto start = std::chrono::steady_clock::now();
+    const CostStats paced = CostMeter::measure_paced([&calls] { ++calls; }, 0.002, 2, 20);
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    report.expect(paced.runs == 20 && calls == 22, "paced: warm-up runs untimed, the runs asked timed");
+    report.expect(paced.p99 < 0.001, "paced: the waits between runs are not counted");
+    report.expect(elapsed >= 22 * 0.002 * 0.99, "paced: one run a period");
     return report.finish();
 }

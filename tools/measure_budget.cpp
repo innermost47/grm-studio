@@ -3,12 +3,14 @@
 //
 // What the audio thread and the solver spend on this machine, part by part (ticket 10), printed as Markdown tables
 // for docs/real-time-budget.md. Not a test: timings depend on the machine and on what else it runs. Build it in
-// Release. Each part is warmed up, then timed block after block (kit/cost_meter.hpp), on one core:
+// Release. Each part is warmed up, then timed block after block (kit/cost_meter.hpp), on one core unless said:
 //
 //   - the room's tail alone (a scene without sources);
 //   - one source heard along N paths, its tail subtracted, from one path to every image up to the mixing time;
 //   - the hand pan (D Kurd, its nine fields ringing);
-//   - the solver: a room designed, a source designed along N paths.
+//   - the solver: a room designed, a source designed along N paths;
+//   - eight sources heard on 1 to 16 threads (kit/realtime_workers.hpp), each block at its time, the helpers sleeping
+//     between blocks or spinning through them.
 //
 // In the 8 m test studio (tests/support/test_rooms.hpp), heard through the KEMAR, the source 1.5 m from the listener.
 #include <array>
@@ -24,6 +26,7 @@
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_instrument.hpp"
 #include "kit/cost_meter.hpp"
+#include "kit/realtime_workers.hpp"
 #include "models/air_conditions.hpp"
 #include "models/cost_stats.hpp"
 #include "models/handpan/settings.hpp"
@@ -50,6 +53,12 @@ constexpr std::array<std::size_t, 7> PATHS{1, 8, 32, 64, 128, 256, SceneDesigner
 constexpr double WARMUP_SECONDS = 0.3; // of sound before timing: every path faded in, the tail filled
 constexpr std::size_t MIN_RUNS = 200;
 constexpr double TIMED_SECONDS = 0.4; // per case
+constexpr std::size_t PACED_RUNS = 1000; // blocks, each at its time as the sound card asks
+
+constexpr std::size_t PARALLEL_SOURCES = 8;
+constexpr std::size_t PARALLEL_PATHS = 64;
+constexpr std::array<std::size_t, 5> HELPERS{0, 1, 3, 7, 15};
+constexpr std::array<double, 2> SPINS{0.0, 0.01}; // s: asleep between blocks, or spinning through them
 
 const Pose SOURCE{{3.0, 3.0, 0.8}};
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
@@ -72,12 +81,14 @@ std::vector<float> noise(std::size_t count)
 }
 
 // a scene of `sources` sources (0: the tail alone) along `paths` paths each, rendered block after block
-CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::size_t paths, int block)
+CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::size_t paths, int block,
+                     RealtimeWorkers* workers = nullptr, bool paced = false)
 {
     const double rate = designer.sample_rate();
     const std::size_t capacity = std::min(paths, designer.max_paths());
     RoomScene scene;
     scene.prepare(rate, designer.air(), sources, capacity, designer.max_delay(), block);
+    scene.use(workers);
     scene.set(designer.room());
     if (sources > 0)
     {
@@ -90,6 +101,8 @@ CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::si
     std::vector<float> left(static_cast<std::size_t>(block)), right(left.size());
     const auto work = [&] { scene.render(inputs, left.data(), right.data(), block); };
     const auto warmup = static_cast<std::size_t>(WARMUP_SECONDS * rate / block) + 1;
+    if (paced)
+        return CostMeter::measure_paced(work, block / rate, warmup, PACED_RUNS);
     return CostMeter::measure(work, warmup, MIN_RUNS, TIMED_SECONDS);
 }
 
@@ -159,6 +172,33 @@ void print_blocks(const SceneDesigner& designer)
     }
 }
 
+void print_cores(const SceneDesigner& designer)
+{
+    const double rate = designer.sample_rate();
+    std::printf("\n### Sources heard in parallel (%.1f kHz, block of %d)\n\n", rate / 1e3, REFERENCE_BLOCK);
+    std::printf("%zu sources of %zu paths each and the room's tail (heard after them, on the audio thread); each block "
+                "started at its time, as the sound card asks.\n\n",
+                PARALLEL_SOURCES, PARALLEL_PATHS);
+    std::printf("| Threads | Helpers between blocks | Median (us) | p99 (us) | Share of the block (median / p99) | "
+                "Faster than one thread |\n|---|---|---|---|---|---|\n");
+    double alone = 0.0;
+    for (const double spin : SPINS)
+        for (const std::size_t helpers : HELPERS)
+        {
+            if (helpers == 0 && spin > 0.0)
+                continue;
+            RealtimeWorkers workers(helpers, spin);
+            const CostStats cost = scene_cost(designer, PARALLEL_SOURCES, PARALLEL_PATHS, REFERENCE_BLOCK,
+                                              helpers > 0 ? &workers : nullptr, true);
+            if (helpers == 0)
+                alone = cost.median;
+            std::printf("| %zu | %s | %.1f | %.1f | %.2f %% / %.2f %% | x %.2f |\n", helpers + 1,
+                        helpers == 0 ? "-" : (spin > 0.0 ? "spinning" : "asleep"), us(cost.median), us(cost.p99),
+                        share(cost.median, REFERENCE_BLOCK, rate), share(cost.p99, REFERENCE_BLOCK, rate),
+                        alone / cost.median);
+        }
+}
+
 void print_solver(const HrirSet& head, const ShoeboxRoom& room, const AirConditions& air)
 {
     std::printf("\n### The solver thread (%.1f kHz)\n\n", REFERENCE_RATE / 1e3);
@@ -185,7 +225,7 @@ int main()
     {
         const AirConditions air;
         const ShoeboxRoom room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
-        std::printf("## Measured on this machine (%u hardware threads), one core, Release\n",
+        std::printf("## Measured on this machine (%u hardware threads), Release\n",
                     std::thread::hardware_concurrency());
         std::printf("\nThe 8 m test studio, the KEMAR of SADIE II, the source 1.5 m from the listener.\n");
 
@@ -201,6 +241,7 @@ int main()
 
         print_rates(designers);
         print_blocks(designers[1]);
+        print_cores(designers[1]);
         print_solver(heads[1], room, air);
         return 0;
     }

@@ -5,16 +5,18 @@
 // scene/room_scene.hpp): an impulse. Until the first reflection arrives, the scene is the direct sound alone, sample
 // for sample; the first reflection then joins it; every path arrives within the direct sound plus the mixing time;
 // after the last path has ended, the late reverberation is still heard in each ear; every sample is finite; two
-// renders are the same, bit for bit. With a path budget, the nearest images are kept and the tail takes over where the
-// first one left out arrives.
+// renders are the same, bit for bit; sources heard in parallel give the same bits. With a path budget, the nearest
+// images are kept and the tail takes over where the first one left out arrives.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "constants/audio.hpp"
 #include "kit/delay_line.hpp"
+#include "kit/realtime_workers.hpp"
 #include "models/air_conditions.hpp"
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
@@ -43,19 +45,35 @@ struct Heard
     std::vector<float> left, right;
 };
 
-Heard heard_through_scene(const SceneDesigner& designer, const SourceDesign& source, const AirConditions& air,
-                          std::size_t length)
+// each source an impulse, a sample later than the one before; heard by the audio thread alone, or with `workers`
+Heard heard_through_scene(const SceneDesigner& designer, std::span<const SourceDesign> designs,
+                          const AirConditions& air, std::size_t length, RealtimeWorkers* workers = nullptr)
 {
+    std::size_t paths = 0;
+    for (const SourceDesign& design : designs)
+        paths = std::max(paths, design.paths.size());
     RoomScene scene;
-    scene.prepare(RATE, air, 1, source.paths.size(), designer.max_delay(), audio::OFFLINE_BLOCK_FRAMES);
+    scene.prepare(RATE, air, designs.size(), paths, designer.max_delay(), audio::OFFLINE_BLOCK_FRAMES);
+    scene.use(workers);
     scene.set(designer.room());
-    scene.set(0, source);
-    std::vector<float> impulse(length, 0.0f);
-    impulse[0] = 1.0f;
-    const float* sources[] = {impulse.data()};
+    std::vector<std::vector<float>> impulses;
+    std::vector<const float*> sources;
+    for (std::size_t s = 0; s < designs.size(); ++s)
+    {
+        scene.set(s, designs[s]);
+        impulses.emplace_back(length, 0.0f)[s] = 1.0f;
+    }
+    for (const std::vector<float>& impulse : impulses)
+        sources.push_back(impulse.data());
     Heard heard{std::vector<float>(length, 0.0f), std::vector<float>(length, 0.0f)};
     scene.render(sources, heard.left.data(), heard.right.data(), static_cast<int>(length));
     return heard;
+}
+
+Heard heard_through_scene(const SceneDesigner& designer, const SourceDesign& design, const AirConditions& air,
+                          std::size_t length)
+{
+    return heard_through_scene(designer, std::span<const SourceDesign>(&design, 1), air, length);
 }
 
 Heard heard_through_direct(const SceneDesigner& designer, const SourceDesign& source, std::size_t length)
@@ -144,5 +162,14 @@ int main()
 
     const Heard again = heard_through_scene(designer, design, air, length);
     report.expect(again.left == scene.left && again.right == scene.right, "two renders are the same, bit for bit");
+
+    // three sources heard in parallel by three helpers and the audio thread: the bits of the audio thread alone
+    const std::vector<SourceDesign> three{design, designer.source({{2.0, 5.0, 1.0}}, omni, listener, 64),
+                                          designer.source({{6.0, 1.5, 1.5}}, omni, listener, 64)};
+    RealtimeWorkers workers(3, 0.0);
+    const Heard serial = heard_through_scene(designer, three, air, length);
+    const Heard shared = heard_through_scene(designer, three, air, length, &workers);
+    report.expect(shared.left == serial.left && shared.right == serial.right,
+                  "sources heard in parallel give the bits of the audio thread alone");
     return report.finish();
 }

@@ -65,6 +65,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
     ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp
+    ${PROJECT_SOURCE_DIR}/app/audio/audio_thread_priority.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/studio_audio.cpp
     ${PROJECT_SOURCE_DIR}/app/studio_view.cpp
     ${PROJECT_SOURCE_DIR}/app/studio_window.cpp
@@ -72,6 +73,10 @@ add_library(grms_ui STATIC
 target_link_libraries(grms_ui
     PUBLIC  grms_kit grms_juce grms_session grms_sadie2
     PRIVATE grms_ui_assets grms_warnings)
+# the helpers of the audio thread raised to its class: MMCSS (avrt) on Windows
+if(WIN32)
+    target_link_libraries(grms_ui PRIVATE avrt)
+endif()
 
 # the application: a window on the sound card (the heads read from the build's folder until it is packaged)
 add_executable(grm_studio WIN32 MACOSX_BUNDLE ${PROJECT_SOURCE_DIR}/app/main.cpp)

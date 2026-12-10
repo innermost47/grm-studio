@@ -5,12 +5,14 @@
 // (session/studio_session.hpp). A session opens off the message thread, at the device's rate and block, and opens
 // again when the device changes; until it is ready the card plays silence. The audio thread never waits: it plays the
 // session only when it can take it at once. What the interface shows is read here: the levels at the ears, the share
-// of each callback's time the room took, the loudest each instrument radiated.
+// of each callback's time the room took, the loudest each instrument radiated, and the callbacks that failed the card
+// (late: they took longer than the sound they gave; skipped: the session was being swapped).
 #pragma once
 
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -58,6 +60,11 @@ public:
     std::array<float, 2> ear_peaks();
     float load();
 
+    // any thread: the callbacks that gave the card a glitch since the session opened, counted here (WASAPI counts
+    // none), and those the device itself counted (-1: it does not count them)
+    std::uint64_t xruns() const;
+    int device_xruns() const;
+
 private:
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override;
     void audioDeviceIOCallbackWithContext(const float* const* inputs, int input_count, float* const* outputs,
@@ -72,6 +79,9 @@ private:
 
     // opens a session for the device's rate and block, off the message thread, unless one already plays them
     void open_for(double sample_rate, int block);
+
+    // what raises each helper of the session's audio thread to its class (none without a device)
+    std::function<void()> helper_priority() const;
 
     static void keep_max(std::atomic<float>& kept, float value);
 
@@ -93,5 +103,6 @@ private:
 
     std::array<std::atomic<float>, 2> ears_{};
     std::atomic<float> load_{0.0f};
+    std::atomic<std::uint64_t> late_{0}, skipped_{0};
 };
 } // namespace grms::ui

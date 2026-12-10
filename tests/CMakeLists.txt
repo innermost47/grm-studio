@@ -86,4 +86,7 @@ if(GRMS_BUILD_UI)
     add_executable(render_studio ${PROJECT_SOURCE_DIR}/tools/render_studio.cpp)
     target_link_libraries(render_studio PRIVATE grms_ui grms_warnings)
     target_compile_definitions(render_studio PRIVATE GRMS_RENDERS_DIR="${PROJECT_SOURCE_DIR}/renders")
+    # the studio on this machine's sound card and its glitches (tools/measure_device.cpp), not a test: run in Release
+    add_executable(measure_device ${PROJECT_SOURCE_DIR}/tools/measure_device.cpp)
+    target_link_libraries(measure_device PRIVATE grms_ui grms_warnings)
 endif()

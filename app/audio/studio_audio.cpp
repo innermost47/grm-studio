@@ -8,6 +8,7 @@
 #include <exception>
 #include <utility>
 
+#include "app/audio/audio_thread_priority.hpp"
 #include "models/note_event.hpp"
 
 namespace grms::ui
@@ -59,6 +60,18 @@ std::array<float, 2> StudioAudio::ear_peaks() { return {ears_[0].exchange(0.0f),
 
 float StudioAudio::load() { return load_.exchange(0.0f); }
 
+std::uint64_t StudioAudio::xruns() const
+{
+    return late_.load(std::memory_order_relaxed) + skipped_.load(std::memory_order_relaxed);
+}
+
+int StudioAudio::device_xruns() const
+{
+    if (juce::AudioIODevice* device = with_device_ ? devices_.getCurrentAudioDevice() : nullptr)
+        return device->getXRunCount();
+    return -1;
+}
+
 void StudioAudio::keep_max(std::atomic<float>& kept, float value)
 {
     float current = kept.load(std::memory_order_relaxed);
@@ -90,12 +103,12 @@ void StudioAudio::open_for(double sample_rate, int block)
     }
     opening_ = true;
     error_.clear();
-    opener_ = std::thread([this, setup = setup_] {
+    opener_ = std::thread([this, setup = setup_, raise = helper_priority()] {
         std::unique_ptr<StudioSession> made;
         juce::String error;
         try
         {
-            made = std::make_unique<StudioSession>(GRMS_SADIE2_DIR, setup);
+            made = std::make_unique<StudioSession>(GRMS_SADIE2_DIR, setup, raise);
         }
         catch (const std::exception& e)
         {
@@ -109,6 +122,15 @@ void StudioAudio::open_for(double sample_rate, int block)
         }
         triggerAsyncUpdate();
     });
+}
+
+std::function<void()> StudioAudio::helper_priority() const
+{
+    juce::AudioIODevice* device = with_device_ ? devices_.getCurrentAudioDevice() : nullptr;
+    if (device == nullptr)
+        return {};
+    const double period_ms = 1000.0 * device->getCurrentBufferSizeSamples() / device->getCurrentSampleRate();
+    return [workgroup = device->getWorkgroup(), period_ms] { AudioThreadPriority::raise(workgroup, period_ms); };
 }
 
 void StudioAudio::handleAsyncUpdate()
@@ -133,6 +155,8 @@ void StudioAudio::install(std::unique_ptr<StudioSession> made)
         const juce::SpinLock::ScopedLockType audio(lock_);
         const juce::SpinLock::ScopedLockType midi(midi_lock_);
         std::swap(session_, made);
+        late_.store(0, std::memory_order_relaxed);
+        skipped_.store(0, std::memory_order_relaxed);
     }
     made.reset(); // the old session, once the audio thread has let it go
     if (on_session)
@@ -161,8 +185,9 @@ void StudioAudio::process(float* const* outputs, int output_count, int samples)
     double rate = 0.0;
     {
         const juce::SpinLock::ScopedTryLockType playing(lock_);
-        if (playing.isLocked() && session_ != nullptr && output_count >= OUTPUTS && outputs[0] != nullptr &&
-            outputs[1] != nullptr)
+        if (!playing.isLocked())
+            skipped_.fetch_add(1, std::memory_order_relaxed);
+        else if (session_ != nullptr && output_count >= OUTPUTS && outputs[0] != nullptr && outputs[1] != nullptr)
         {
             session_->graph().process(outputs[0], outputs[1], samples);
             rate = session_->setup().sample_rate;
@@ -179,7 +204,10 @@ void StudioAudio::process(float* const* outputs, int output_count, int samples)
     if (rate > 0.0 && samples > 0)
     {
         const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        keep_max(load_, static_cast<float>(took * rate / samples));
+        const double share = took * rate / samples;
+        keep_max(load_, static_cast<float>(share));
+        if (share > 1.0)
+            late_.fetch_add(1, std::memory_order_relaxed);
     }
 }
 

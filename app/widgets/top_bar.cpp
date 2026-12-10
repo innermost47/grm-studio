@@ -38,6 +38,7 @@ void TopBar::advance(double seconds)
     if (seconds - window_start_ >= meter::LOAD_WINDOW_SECONDS)
     {
         shown_load_ = worst_load_;
+        shown_xruns_ = audio_.xruns();
         worst_load_ = 0.0f;
         window_start_ = seconds;
         repaint();
@@ -79,12 +80,13 @@ void TopBar::paint(juce::Graphics& g)
         for (const double band : rooms::MID_BANDS)
             t60 += acoustics.reverb_time(band) / static_cast<double>(rooms::MID_BANDS.size());
         const juce::String times = juce::String::fromUTF8(" \xc3\x97 ");
-        const juce::String room = juce::String(setup.room_name) + ", " + number(setup.room.size.x) + times + number(setup.room.size.y) + times +
-                                  number(setup.room.size.z) + " m" + dot + "T60 " + juce::String(t60, 2) + " s" +
+        const juce::String room = juce::String(setup.room_name) + ", " + number(setup.room.size.x) + times +
+                                  number(setup.room.size.y) + times + number(setup.room.size.z) + " m" + dot + "T60 " + juce::String(t60, 2) + " s" +
                                   dot + (setup.head == ListenerHead::kemar ? "KEMAR" : "KU100");
         g.drawText(room, area, juce::Justification::centredLeft);
         const juce::String spent = "audio " + juce::String(static_cast<int>(std::lround(100.0f * shown_load_))) +
-                                   " %" + dot + juce::String(setup.sample_rate / 1000.0, 1) + " kHz" + dot +
+                                   " %" + dot + juce::String(shown_xruns_) + " xruns" + dot +
+                                   juce::String(setup.sample_rate / 1000.0, 1) + " kHz" + dot +
                                    juce::String(setup.block) + " samples" + dot + juce::String(setup.threads) +
                                    " threads";
         g.drawText(spent, area, juce::Justification::centredRight);

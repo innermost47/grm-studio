@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
+#include <memory>
 #include <random>
 #include <thread>
 #include <utility>
@@ -38,6 +39,7 @@
 #include "models/hrir_set.hpp"
 #include "models/listener_head.hpp"
 #include "models/pose.hpp"
+#include "models/source_placement.hpp"
 #include "scene/listener/head_files.hpp"
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/cost_network.hpp"
@@ -264,6 +266,11 @@ void print_solver(const HrirSet& head, const ShoeboxRoom& room, const AirConditi
             [&] { heard = designer.source(SOURCE, omni, radiated, LISTENER, paths).paths.size(); }, 1, 5, 1.0);
         std::printf("| a source, %zu paths | %.2f | %.2f |\n", heard, ms(source.median), ms(source.p99));
     }
+    // the energy of every image of a source, to share the scene's budget (scene/path_allocation.hpp)
+    const std::vector<SourcePlacement> one{{SOURCE, std::make_shared<const Omnidirectional>()}};
+    const CostStats ranked = CostMeter::measure([&] { designer.allocate(one, LISTENER, 64); }, 1, 5, 1.0);
+    std::printf("| a source's images ranked by energy (%zu images) | %.2f | %.2f |\n",
+                designer.images(SOURCE, LISTENER).size(), ms(ranked.median), ms(ranked.p99));
 }
 } // namespace
 

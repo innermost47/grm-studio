@@ -4,8 +4,9 @@
 // The scene solver (scene/scene_solver.hpp) designs only what a request changes, and what it keeps is what designing
 // it again gives: through a run of requests (the first, the listener moved, a source added with another directivity,
 // a source moved, the path budget changed, the room changed), every design equals the scene designer's own
-// (scene/scene_designer.hpp), field for field. On the solver worker, the newest request is the one shown. A source
+// (scene/scene_designer.hpp), field for field; the scene's budget is shared by its sources. On the solver worker, the newest request is the one shown. A source
 // without a directivity, a scene without a path budget, are refused.
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -48,9 +49,12 @@ SceneDesign designed(const SceneDesigner& designer, const SceneRequest& request)
 {
     SceneDesign design;
     design.room = designer.room();
-    for (const SourcePlacement& placement : request.sources)
-        design.sources.push_back(
-            designer.source(placement.pose, *placement.directivity, request.listener, request.path_budget));
+    const std::vector<std::size_t> counts = designer.allocate(request.sources, request.listener, request.path_budget);
+    for (std::size_t s = 0; s < request.sources.size(); ++s)
+    {
+        const SourcePlacement& placement = request.sources[s];
+        design.sources.push_back(designer.source(placement.pose, *placement.directivity, request.listener, counts[s]));
+    }
     return design;
 }
 
@@ -114,8 +118,12 @@ int main()
                   "a source moved: it alone designed again, as the designer gives them");
 
     request.path_budget = 64;
-    report.expect(next(solver, request, last) == designed(in_studio, request),
+    const SceneDesign shared = next(solver, request, last);
+    report.expect(shared == designed(in_studio, request),
                   "the path budget changed: the sources designed again, as the designer gives them");
+    report.expect(shared.sources[0].paths.size() + shared.sources[1].paths.size() == 64 &&
+                      shared.sources[0].paths.size() > 1 && shared.sources[1].paths.size() > 1,
+                  "the scene's budget is shared by its sources");
 
     request.room = live;
     const SceneDesigner in_live(kemar, live, air, RATE);

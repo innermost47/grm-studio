@@ -66,10 +66,45 @@ public:
     PathResponse design(const ImageSource& image, const Pose& source, const Directivity& directivity,
                         const Pose& listener, const PathFilter& obstacles) const
     {
-        const SphericalPosition where = spherical::position_of(Frame(listener).to_local(image.position));
-        const double distance = where.distance;
+        const SphericalPosition where = arrival(image, listener);
         const std::size_t measured = grid_.nearest(spherical::direction_of(where));
+        const std::vector<double> weight = weights(image, source, directivity, listener, obstacles, where.distance);
+        PathResponse path;
+        path.delay = where.distance / SoundSpeed::of(air_) * head_.sample_rate;
+        weigh(head_.left_of(measured), head_.right_of(measured), weight, path);
+        return path;
+    }
 
+    // what a white sound keeps along the same path, before the head: the mean of the squared weights over the
+    // frequencies. How much of a source a path carries, to rank the paths of a scene (scene/path_allocation.hpp)
+    double energy(const ImageSource& image, const Pose& source, const Directivity& directivity, const Pose& listener,
+                  const PathFilter& obstacles) const
+    {
+        const std::vector<double> weight =
+            weights(image, source, directivity, listener, obstacles, arrival(image, listener).distance);
+        double sum = 0.0;
+        for (const double w : weight)
+            sum += w * w;
+        return sum / static_cast<double>(weight.size());
+    }
+
+    const HrirGrid& grid() const { return grid_; }
+
+    // the frequencies the weights are worked out at (Hz): from 0 to half the sample rate, the transform's bins
+    std::span<const double> frequencies() const { return frequencies_; }
+
+private:
+    // where `image` stands around the listener's head
+    static SphericalPosition arrival(const ImageSource& image, const Pose& listener)
+    {
+        return spherical::position_of(Frame(listener).to_local(image.position));
+    }
+
+    // what reaches the listener of each frequency's pressure: spreading over `distance`, the source's radiation toward
+    // the path's departure, the obstacles, the air
+    std::vector<double> weights(const ImageSource& image, const Pose& source, const Directivity& directivity,
+                                const Pose& listener, const PathFilter& obstacles, double distance) const
+    {
         Vector3 departure{listener.position.x - image.position.x, listener.position.y - image.position.y,
                           listener.position.z - image.position.z};
         if (image.mirrored[0])
@@ -81,24 +116,13 @@ public:
         const Vector3 radiated =
             spherical::direction_of(spherical::position_of(Frame(source).turned_to_local(departure)));
         const double spreading = scene::SOURCE_REFERENCE_DISTANCE / std::max(distance, scene::MIN_PATH_DISTANCE);
-
         std::vector<double> weight(frequencies_.size());
         for (std::size_t k = 0; k < weight.size(); ++k)
             weight[k] = spreading * directivity.gain(frequencies_[k], radiated) * obstacles.gain(k) *
                         std::exp(-air_nepers_[k] * distance);
-
-        PathResponse path;
-        path.delay = distance / SoundSpeed::of(air_) * head_.sample_rate;
-        weigh(head_.left_of(measured), head_.right_of(measured), weight, path);
-        return path;
+        return weight;
     }
 
-    const HrirGrid& grid() const { return grid_; }
-
-    // the frequencies the weights are worked out at (Hz): from 0 to half the sample rate, the transform's bins
-    std::span<const double> frequencies() const { return frequencies_; }
-
-private:
     // both ears' responses with their spectra multiplied by `weight`, in one transform: the left ear as the real part,
     // the right as the imaginary. The weight is real and the same at -f and f, so each part stays its own ear's
     void weigh(std::span<const float> left, std::span<const float> right, const std::vector<double>& weight,

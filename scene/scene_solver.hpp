@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The scene for the solver worker (kit/solver_worker.hpp): a request (models/scene_request.hpp) designs the room and
-// its sources as the listener hears them (scene/scene_designer.hpp). Only what a request changes is designed again: the
-// room (its network, its calibration, the head's ear filters: the long part) only when the room, the air, the head or
-// the sample rate change; a source only when it or the listener moved, or the path budget changed; what a source sends
-// into the tail (its power over the sphere) once per directivity. Anything kept is what designing it again would give,
-// bit for bit.
+// its sources as the listener hears them (scene/scene_designer.hpp). The scene's path budget goes to the most
+// energetic reflections, whichever source they come from (scene/path_allocation.hpp). Only what a request changes is
+// designed again: the room (its network, its calibration, the head's ear filters: the long part) only when the room,
+// the air, the head or the sample rate change; a source only when it or the listener moved, or its share of the paths
+// changed; what a source sends into the tail (its power over the sphere) once per directivity. Anything kept is what
+// designing it again would give, bit for bit.
 #pragma once
 
 #include <algorithm>
@@ -46,21 +47,23 @@ public:
         if (designer_ == nullptr || !same_room(request, designed_))
             design_room(request);
 
+        const std::vector<std::size_t> counts =
+            designer_->allocate(request.sources, request.listener, request.path_budget);
         const bool kept = last != nullptr && same_room(request, last->settings) &&
-                          request.listener == last->settings.listener &&
-                          request.path_budget == last->settings.path_budget;
+                          request.listener == last->settings.listener;
         SceneDesign design;
         design.room = designer_->room();
         design.sources.reserve(request.sources.size());
         for (std::size_t s = 0; s < request.sources.size(); ++s)
         {
             const SourcePlacement& placement = request.sources[s];
-            if (kept && s < last->settings.sources.size() && last->settings.sources[s] == placement)
+            if (kept && s < last->settings.sources.size() && last->settings.sources[s] == placement &&
+                last->model.sources[s].paths.size() == counts[s])
                 design.sources.push_back(last->model.sources[s]);
             else
                 design.sources.push_back(designer_->source(placement.pose, *placement.directivity,
                                                            radiated(placement.directivity), request.listener,
-                                                           request.path_budget));
+                                                           counts[s]));
         }
         forget_radiations_but(request.sources);
         return design;

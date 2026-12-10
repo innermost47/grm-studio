@@ -213,3 +213,16 @@ hidden_node on the 10 larger scenes: a node is missing (mean residual -10.9 sigm
   what the medians' sigmas (0.1 %) allow. Something is shared as scenes grow (the loop over paths, the source's history
   read by more paths while still in cache); with eight sources (512 paths, past the core's cache) the sign turns
   (+0.9 %). Worth a node only if 2 % ever matters: the budget keeps a margin from the p99 (lot 3), which is wider.
+
+## Lot 3a: the scene's budget, to the most energetic reflections (10/12/2026)
+
+The path budget is the whole scene's (`SceneRequest::path_budget`), no longer each source's: the most energetic
+reflections first, whichever source they come from (Anthony, 10/12/2026). `scene/path_allocation.hpp`: each source keeps
+its direct sound; then, one path at a time, the source whose next image carries the most energy takes one more. The
+energy of a path is what a white sound keeps along it before the head: the mean of its squared weights over the
+frequencies (spreading, the source's radiation toward it, the walls, the air; `PathDesigner::energy`, the weights its
+design uses). A source's paths stay its nearest images, so the tail still takes over where its first image left out
+arrives. Ranking a source's 225 images costs the solver 1.2 ms (designing 64 paths, 3 ms).
+
+The ranking weighs the paths, not what the sources play: a loud instrument and a quiet one at the same place are
+ranked alike. Their levels change with every note; the scene is designed when sources move.

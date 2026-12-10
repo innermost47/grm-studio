@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "models/air_conditions.hpp"
@@ -21,6 +23,7 @@
 #include "models/pose.hpp"
 #include "models/room_design.hpp"
 #include "models/shoebox_room.hpp"
+#include "models/source_placement.hpp"
 #include "models/source_design.hpp"
 #include "models/tail_levels.hpp"
 #include "models/vector3.hpp"
@@ -35,6 +38,7 @@
 #include "scene/room/tail_network_design.hpp"
 #include "scene/room/tail_send_design.hpp"
 #include "scene/room/tail_shape_design.hpp"
+#include "scene/path_allocation.hpp"
 #include "scene/room/wall_reflection.hpp"
 #include "scene/sources/directivity.hpp"
 #include "scene/sources/radiated_power.hpp"
@@ -89,6 +93,47 @@ public:
         return TailSendDesign::radiated(RadiatedPower(directivity));
     }
 
+    // the images of `source` heard by `listener` up to the mixing time, nearest first (the direct sound first)
+    std::vector<ImageSource> images(const Pose& source, const Pose& listener) const
+    {
+        const double direct = distance(source.position, listener.position);
+        return ImageSources::within(room_, source.position, listener.position,
+                                    direct + acoustics_.sound_speed() * mixing_time_);
+    }
+
+    // what each of `images` of `source`, radiating as `directivity` does, carries to `listener`
+    // (scene/listener/path_designer.hpp)
+    std::vector<double> energies(const std::vector<ImageSource>& images, const Pose& source,
+                                 const Directivity& directivity, const Pose& listener) const
+    {
+        std::vector<double> energy;
+        energy.reserve(images.size());
+        for (const ImageSource& image : images)
+            energy.push_back(paths_.energy(image, source, directivity, listener, WallReflection(walls_, image)));
+        return energy;
+    }
+
+    // how many paths each of `sources` is heard along by `listener`, `budget` paths for the whole scene: the most
+    // energetic reflections first, whichever source they come from, each source keeping its direct sound
+    // (scene/path_allocation.hpp); afford(counts, s) says whether source s may take one more
+    template <class Afford>
+    std::vector<std::size_t> allocate(std::span<const SourcePlacement> sources, const Pose& listener,
+                                      std::size_t budget, Afford&& afford) const
+    {
+        std::vector<std::vector<double>> energy;
+        energy.reserve(sources.size());
+        for (const SourcePlacement& placement : sources)
+            energy.push_back(
+                energies(images(placement.pose, listener), placement.pose, *placement.directivity, listener));
+        return PathAllocation::allocate(energy, budget, std::forward<Afford>(afford));
+    }
+
+    std::vector<std::size_t> allocate(std::span<const SourcePlacement> sources, const Pose& listener,
+                                      std::size_t budget) const
+    {
+        return allocate(sources, listener, budget, [](const std::vector<std::size_t>&, std::size_t) { return true; });
+    }
+
     // `source`, radiating as `directivity` does (`radiated` its power over the sphere), heard by `listener` along
     // `budget` paths at most: the nearest images up to the mixing time. When more arrive before it, the tail takes over
     // where the first one left out would have been heard (scene/room/tail_send_design.hpp)
@@ -99,8 +144,7 @@ public:
             throw std::invalid_argument("a source is heard along one path at least");
         const double direct = distance(source.position, listener.position);
         const double c = acoustics_.sound_speed();
-        const std::vector<ImageSource> images =
-            ImageSources::within(room_, source.position, listener.position, direct + c * mixing_time_);
+        const std::vector<ImageSource> images = this->images(source, listener);
         SourceDesign design;
         const std::size_t kept = std::min(budget, images.size());
         design.paths.reserve(kept);

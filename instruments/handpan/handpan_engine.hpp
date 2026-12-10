@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 
+#include "constants/finger.hpp"
 #include "constants/handpan/sound.hpp"
 #include "constants/midi.hpp"
 #include "instruments/handpan/field_shapes.hpp"
@@ -57,26 +58,40 @@ public:
                             &struck.click_residual, struck.click_tail, struck.left_gain, struck.right_gain, field);
     }
 
-    // what a finger does to the field tuned to `note`: strikes it (at a MIDI velocity), lays itself at `point` and
-    // damps it until lifted, or lifts what lay there
-    void play(int note, int midi_velocity, TouchKind kind, TouchPoint point)
+    // a finger lays itself at `point` of the field tuned to `note`, pressing `force` (N), and damps it until lifted;
+    // laid again, it has slid there (one finger on a field)
+    void lay(int note, TouchPoint point, double force = finger::REST_FORCE)
     {
-        if (kind == TouchKind::strike)
-        {
-            strike(note, midi_velocity, point);
-            return;
-        }
         if (sound_ == nullptr)
             return;
         const int field = sound_->field_of(note);
         if (field < 0)
             return;
-        ModalBank<FIELD_MODE_COUNT>& bank = banks_[static_cast<std::size_t>(field)];
-        if (kind == TouchKind::rest)
-            bank.damp(RestingFinger::keep_per_sample(sound_->fields[static_cast<std::size_t>(field)].rest_decay,
-                                                     FieldShapes::at(point), sound_->sample_rate));
-        else
-            bank.release();
+        banks_[static_cast<std::size_t>(field)].damp(RestingFinger::keep_per_sample(
+            sound_->fields[static_cast<std::size_t>(field)].rest_decay, FieldShapes::at(point), sound_->sample_rate,
+            force));
+    }
+
+    // the finger on the field tuned to `note` lifts
+    void lift(int note)
+    {
+        if (sound_ == nullptr)
+            return;
+        const int field = sound_->field_of(note);
+        if (field >= 0)
+            banks_[static_cast<std::size_t>(field)].release();
+    }
+
+    // what a finger does to the field tuned to `note`: strikes it (at a MIDI velocity), lays itself at `point` (the
+    // lightest finger) and damps it until lifted, or lifts what lay there; the expression is the player's
+    void play(int note, int midi_velocity, TouchKind kind, TouchPoint point)
+    {
+        if (kind == TouchKind::strike)
+            strike(note, midi_velocity, point);
+        else if (kind == TouchKind::rest)
+            lay(note, point);
+        else if (kind == TouchKind::lift)
+            lift(note);
     }
 
     // grms::OfflineEngine: a timed touch

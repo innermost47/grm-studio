@@ -2,8 +2,10 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A gesture of a player on an instrument, for the audio thread (session/audio_graph.hpp): which instrument, at which
-// sample of the next block, what is done (a strike, a finger laid, lifted), where on the body touched, which note
-// (the body tuned to it), how hard, and by which hand. Played live (a key, a click, MIDI) or by a part.
+// sample of the next block, what is done (a strike, a finger laid, lifted, the expression changed), where on the body
+// touched, which note (the body tuned to it), how hard, and by which hand. Played live (a key, a click, MIDI) or by a
+// part. The player's expression, a keyboard's two wheels, is each instrument's own technique (the hand pan: its
+// harmonics and its muted notes, instruments/handpan/handpan_player.hpp).
 #pragma once
 
 #include <cstddef>
@@ -23,6 +25,9 @@ struct Gesture
     TouchKind kind = TouchKind::strike;
     TouchPoint point{};
     HandChoice hand = HandChoice::automatic;
+    double bend = 0.0;  // -1..1, 0 at rest: a pitch wheel
+    double press = 0.0; // 0..1, 0 at rest: a modulation wheel
+    bool held = false;  // a lift follows (a key held down): until then the expression reaches the note
 
     bool operator==(const Gesture&) const = default;
 };

@@ -9,6 +9,8 @@
 #include <utility>
 
 #include "app/audio/audio_thread_priority.hpp"
+#include "constants/midi.hpp"
+#include "kit/keyboard_wheels.hpp"
 #include "models/gesture.hpp"
 
 namespace grms::ui
@@ -215,11 +217,33 @@ void StudioAudio::audioDeviceStopped() {}
 
 void StudioAudio::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message)
 {
-    // a key struck strikes; a key let go does nothing: a strike does not last while a key is held
-    if (!message.isNoteOn())
-        return;
+    // a key struck strikes, held until let go, with the wheels where they are; a wheel turned moves the fingers held
     const juce::SpinLock::ScopedLockType reading(midi_lock_);
+    Gesture gesture{};
+    if (message.isNoteOn() || message.isNoteOff())
+    {
+        gesture.note = message.getNoteNumber();
+        gesture.velocity = message.getVelocity();
+    }
+    if (message.isNoteOn())
+        gesture.held = true;
+    else if (message.isNoteOff())
+        gesture.kind = TouchKind::lift;
+    else if (message.isPitchWheel())
+    {
+        bend_ = KeyboardWheels::bend(message.getPitchWheelValue());
+        gesture.kind = TouchKind::move;
+    }
+    else if (message.isControllerOfType(midi::MODULATION_WHEEL))
+    {
+        press_ = KeyboardWheels::press(message.getControllerValue());
+        gesture.kind = TouchKind::move;
+    }
+    else
+        return;
+    gesture.bend = bend_;
+    gesture.press = press_;
     if (session_ != nullptr)
-        session_->play({0, 0, message.getNoteNumber(), message.getVelocity()}, MIDI_PRODUCER);
+        session_->play(gesture, MIDI_PRODUCER);
 }
 } // namespace grms::ui

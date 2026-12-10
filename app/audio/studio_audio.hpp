@@ -93,6 +93,7 @@ private:
     // under midi_lock_ (never lock_: the audio thread would lose a block)
     std::unique_ptr<StudioSession> session_;
     juce::SpinLock lock_, midi_lock_;
+    double bend_ = 0.0, press_ = 0.0; // the keyboard's wheels, under midi_lock_
 
     std::thread opener_;
     std::mutex opened_lock_;

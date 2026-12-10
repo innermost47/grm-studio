@@ -138,9 +138,7 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
             done = until;
             if (e >= block.size())
                 continue;
-            if (const std::optional<Gesture> played = player.play(block[e], sound, hands, clock + done))
-                engine.play(played->note, played->velocity, played->kind, played->point);
-            else
+            if (!player.play(block[e], sound, hands, clock + done, engine))
                 ++refused;
         }
         clock += BLOCK;

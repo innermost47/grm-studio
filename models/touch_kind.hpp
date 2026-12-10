@@ -5,11 +5,13 @@
 namespace grms
 {
 // what a finger (a hand, a pick...) does to the body it touches: strikes it, lays itself on it and damps it until
-// lifted, or lifts what lay there
+// lifted, or lifts what lay there; or the player's expression changes (a keyboard's wheels) and the fingers held on
+// the instrument follow it
 enum class TouchKind
 {
     strike,
     rest,
-    lift
+    lift,
+    move
 };
 } // namespace grms

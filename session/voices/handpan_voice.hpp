@@ -5,9 +5,10 @@
 // played from each field and from its Gu (instruments/handpan/handpan_engine.hpp), placed on its shell
 // (instruments/handpan/shell_layout.hpp), each point omnidirectional (the multipoles of the modes are in their levels).
 // Each gesture goes through the player's two hands (instruments/handpan/handpan_player.hpp), at its sample: the
-// voice counts the samples it renders.
+// voice counts the samples it renders, and stops at the sample a finger waits for (a muted note's, a harmonic's).
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -78,9 +79,7 @@ public:
     {
         if (playing_ == nullptr || player_ == nullptr)
             return;
-        if (const std::optional<Gesture> played = hands_.play(gesture, playing_->sound(), *player_, clock_))
-            engine_.play(played->note, played->velocity, played->kind, played->point);
-        else
+        if (!hands_.play(gesture, playing_->sound(), *player_, clock_, engine_))
             refused_.fetch_add(1, std::memory_order_relaxed);
     }
 
@@ -88,8 +87,27 @@ public:
 
     void render(float* const* points, int count) override
     {
-        engine_.render_points(points, count);
-        clock_ += count;
+        std::array<float*, static_cast<std::size_t>(handpan::MAX_FIELDS) + 1> at{};
+        const auto channels = static_cast<std::size_t>(engine_.channel_count());
+        for (int done = 0; done < count;)
+        {
+            std::optional<std::int64_t> due = hands_.next_due();
+            if (due && *due <= clock_)
+            {
+                if (playing_ != nullptr && player_ != nullptr)
+                {
+                    hands_.run_due(playing_->sound(), *player_, clock_, engine_);
+                    continue;
+                }
+                due.reset();
+            }
+            const int until = due && *due < clock_ + (count - done) ? done + static_cast<int>(*due - clock_) : count;
+            for (std::size_t p = 0; p < channels; ++p)
+                at[p] = points[p] + done;
+            engine_.render_points(at.data(), until - done);
+            clock_ += until - done;
+            done = until;
+        }
     }
 
     void silence() override { engine_.silence(); }

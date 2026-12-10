@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A player's two hands on the audio thread, one striking finger each: when each last touched the instrument, whether
-// it can touch it again (a finger needs 1 / tap rate between two strikes, constants/finger.hpp), which touched last.
+// it can touch it again (a finger needs 1 / tap rate between two strikes, constants/finger.hpp; a finger held on the
+// instrument strikes nothing until it lifts), which touched last.
 // Times are samples of the instrument's own clock. Nothing allocated.
 #pragma once
 
@@ -34,12 +35,23 @@ public:
         return choice == HandChoice::left ? Hand::left : Hand::right;
     }
 
-    // whether `hand` can touch at sample `now`, `recovery` samples at least after its last touch
+    // whether `hand` can touch at sample `now`: holding nothing, `recovery` samples at least after its last touch
     bool ready(Hand hand, std::int64_t now, std::int64_t recovery) const
     {
-        const std::int64_t last = touched_[index(hand)];
-        return last == NEVER || now - last >= recovery;
+        return !holding(hand) && now >= ready_at(hand, recovery);
     }
+
+    // the first sample `hand` has recovered at (whatever it holds)
+    std::int64_t ready_at(Hand hand, std::int64_t recovery) const
+    {
+        const std::int64_t last = touched_[index(hand)];
+        return last == NEVER ? NEVER : last + recovery;
+    }
+
+    // `hand`'s finger stays on the instrument until released
+    void hold(Hand hand) { held_[index(hand)] = true; }
+    void release(Hand hand) { held_[index(hand)] = false; }
+    bool holding(Hand hand) const { return held_[index(hand)]; }
 
     // `hand` touches at sample `now`
     void touch(Hand hand, std::int64_t now)
@@ -57,6 +69,7 @@ private:
     static std::size_t index(Hand hand) { return hand == Hand::left ? 0 : 1; }
 
     std::array<std::int64_t, 2> touched_{NEVER, NEVER};
+    std::array<bool, 2> held_{};
     std::optional<Hand> last_;
 };
 } // namespace grms

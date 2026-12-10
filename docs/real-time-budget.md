@@ -124,3 +124,28 @@ bench:
 A path now runs at about 2.9 products a cycle, a third of what four-float registers allow. What is left of a path's
 time is also its delay line (a cubic read a sample) and its fades. The tail is now mostly its network (16 lines,
 filters in double), no longer its ear filters.
+
+## Lot 2b: eight floats where the processor allows, and no FFT for the paths (10/12/2026)
+
+Where the processor has AVX (asked once, `kit/cpu_features.hpp`), the same sums run eight floats at a time
+(`kit/float8.hpp`, `kit/dot_products.hpp`): the two halves of a register are two of the four-float sums, so the bits
+are the same as with four (`tests/test_dot_products.cpp` checks it at every length). Separate multiplies and adds,
+never fused, for the same reason.
+
+| Part, 48 kHz, block of 128 | Lot 1 | Lot 2a | Lot 2b |
+|---|---|---|---|
+| one binaural path | 36 us | 6.1 us | 3.5 us |
+| one source, 64 paths | 87 % | 14.6 % | 8.4 % |
+| one source, 225 paths (every image) | 308 % | 52 % | 30 % |
+| one source, 64 paths, 96 kHz | 377 % | 45 % | 27 % |
+
+**Where a path's 3.5 us go** (measured alone): the two ears' convolution about 2.1 us, the delay line read along its
+gliding delay 0.7 us, the rest the path's bookkeeping and the cache.
+
+**Why not an FFT.** A partitioned convolution by FFT would turn each path's convolution into one transform a block and
+a few products of spectra. But the studio is played live: nothing may add latency, whatever block the sound card asks
+for. That forces a direct head (its first 64 taps, say) before any FFT partition, and the head costs a quarter of
+today's convolution on its own. With responses of 256 taps (SADIE II at 44.1 and 48 kHz), the FFT would only replace
+the remaining 0.8 to 1.5 us of a 3.5 us path, for a second convolution engine, crossfades moved to the input side and
+a real-time FFT to write: not worth it. It becomes worth it with longer responses: at 96 kHz (512 taps), or if a path
+ever carries more than a head (a directivity or a near field of its own); the decision is to be measured again then.

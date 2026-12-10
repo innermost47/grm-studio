@@ -7,7 +7,7 @@
 // newest wait): replacing a fade halfway would jump from the mix heard to another. Responses can also fade in from
 // silence, or fade out to it. Up to MaxTaps taps, held in place: nothing is allocated.
 //
-// The products are summed sixteen at a time in independent registers (kit/float4.hpp), in one order on every machine:
+// The products are summed sixteen at a time in independent sums (kit/dot_products.hpp), in one order on every machine:
 // a sum in sequence waits for each add before the next, sixteen in flight do not (ticket 10, docs/real-time-budget.md).
 // Responses are padded with zeros to a whole number of sixteen taps.
 #pragma once
@@ -17,15 +17,15 @@
 #include <cstddef>
 #include <span>
 
-#include "kit/float4.hpp"
+#include "kit/dot_products.hpp"
 
 namespace grms
 {
 template <std::size_t MaxTaps, std::size_t Outputs> class FirConvolver
 {
 public:
-    // the taps summed at once: four registers of four floats
-    static constexpr std::size_t STEP = 16;
+    // the taps summed at once (kit/dot_products.hpp)
+    static constexpr std::size_t STEP = DotProducts::STEP;
     static_assert(MaxTaps % STEP == 0 && MaxTaps > 0, "a convolver holds whole steps of taps");
     static_assert(Outputs > 0);
 
@@ -177,24 +177,10 @@ private:
 
     Samples dot(const Kernels& kernels, const float* window) const
     {
-        std::array<std::array<Float4, 4>, Outputs> sums; // zeros
-        for (std::size_t k = 0; k < taps_; k += STEP)
-        {
-            const Float4 w0 = Float4::load(window + k), w1 = Float4::load(window + k + 4);
-            const Float4 w2 = Float4::load(window + k + 8), w3 = Float4::load(window + k + 12);
-            for (std::size_t o = 0; o < Outputs; ++o)
-            {
-                const float* kernel = kernels[o].data() + k;
-                sums[o][0] = sums[o][0] + Float4::load(kernel) * w0;
-                sums[o][1] = sums[o][1] + Float4::load(kernel + 4) * w1;
-                sums[o][2] = sums[o][2] + Float4::load(kernel + 8) * w2;
-                sums[o][3] = sums[o][3] + Float4::load(kernel + 12) * w3;
-            }
-        }
-        Samples y;
+        DotProducts::Kernels<Outputs> pointers;
         for (std::size_t o = 0; o < Outputs; ++o)
-            y[o] = ((sums[o][0] + sums[o][1]) + (sums[o][2] + sums[o][3])).sum();
-        return y;
+            pointers[o] = kernels[o].data();
+        return DotProducts::best(pointers, window, taps_);
     }
 
     std::array<Kernels, 3> kernels_{};           // playing, fading out, waiting

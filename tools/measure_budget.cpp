@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// What the audio thread and the solver spend on this machine, part by part (ticket 10), printed as Markdown tables
+// for docs/real-time-budget.md. Not a test: timings depend on the machine and on what else it runs. Build it in
+// Release. Each part is warmed up, then timed block after block (kit/cost_meter.hpp), on one core:
+//
+//   - the room's tail alone (a scene without sources);
+//   - one source heard along N paths, its tail subtracted, from one path to every image up to the mixing time;
+//   - the hand pan (D Kurd, its nine fields ringing);
+//   - the solver: a room designed, a source designed along N paths.
+//
+// In the 8 m test studio (tests/support/test_rooms.hpp), heard through the KEMAR, the source 1.5 m from the listener.
+#include <array>
+#include <cstddef>
+#include <cstdio>
+#include <deque>
+#include <exception>
+#include <random>
+#include <thread>
+#include <vector>
+
+#include "constants/handpan/scales.hpp"
+#include "instruments/handpan/handpan_engine.hpp"
+#include "instruments/handpan/handpan_instrument.hpp"
+#include "kit/cost_meter.hpp"
+#include "models/air_conditions.hpp"
+#include "models/cost_stats.hpp"
+#include "models/handpan/settings.hpp"
+#include "models/hrir_set.hpp"
+#include "models/listener_head.hpp"
+#include "models/pose.hpp"
+#include "scene/listener/head_files.hpp"
+#include "scene/listener/sofa_reader.hpp"
+#include "scene/room_scene.hpp"
+#include "scene/scene_designer.hpp"
+#include "scene/sources/omnidirectional.hpp"
+#include "support/test_rooms.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr std::array<double, 3> RATES{44100.0, 48000.0, 96000.0};
+constexpr std::array<int, 3> BLOCKS{64, 128, 256};
+constexpr int REFERENCE_BLOCK = 128;       // the block the rates are compared at
+constexpr double REFERENCE_RATE = 48000.0; // the rate the blocks and the budgets are compared at
+constexpr std::array<std::size_t, 7> PATHS{1, 8, 32, 64, 128, 256, SceneDesigner::EVERY_IMAGE};
+
+constexpr double WARMUP_SECONDS = 0.3; // of sound before timing: every path faded in, the tail filled
+constexpr std::size_t MIN_RUNS = 200;
+constexpr double TIMED_SECONDS = 0.4; // per case
+
+const Pose SOURCE{{3.0, 3.0, 0.8}};
+const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0};
+
+double ms(double seconds) { return seconds * 1e3; }
+
+double us(double seconds) { return seconds * 1e6; }
+
+// the share of the block's real time a cost takes (%)
+double share(double seconds, int block, double rate) { return 100.0 * seconds * rate / block; }
+
+std::vector<float> noise(std::size_t count)
+{
+    std::mt19937 generator(47);
+    std::uniform_real_distribution<float> uniform(-0.5f, 0.5f);
+    std::vector<float> samples(count);
+    for (float& x : samples)
+        x = uniform(generator);
+    return samples;
+}
+
+// a scene of `sources` sources (0: the tail alone) along `paths` paths each, rendered block after block
+CostStats scene_cost(const SceneDesigner& designer, std::size_t sources, std::size_t paths, int block)
+{
+    const double rate = designer.sample_rate();
+    const std::size_t capacity = std::min(paths, designer.max_paths());
+    RoomScene scene;
+    scene.prepare(rate, designer.air(), sources, capacity, designer.max_delay(), block);
+    scene.set(designer.room());
+    if (sources > 0)
+    {
+        const SourceDesign design = designer.source(SOURCE, Omnidirectional(), LISTENER, paths);
+        for (std::size_t s = 0; s < sources; ++s)
+            scene.set(s, design);
+    }
+    const std::vector<float> input = noise(static_cast<std::size_t>(block));
+    const std::vector<const float*> inputs(sources, input.data());
+    std::vector<float> left(static_cast<std::size_t>(block)), right(left.size());
+    const auto work = [&] { scene.render(inputs, left.data(), right.data(), block); };
+    const auto warmup = static_cast<std::size_t>(WARMUP_SECONDS * rate / block) + 1;
+    return CostMeter::measure(work, warmup, MIN_RUNS, TIMED_SECONDS);
+}
+
+CostStats hand_pan_cost(double rate, int block)
+{
+    handpan::Settings settings;
+    settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    const handpan::HandpanModel model = handpan::HandpanInstrument::solve(settings, rate);
+    handpan::HandpanEngine engine(1);
+    engine.set_model(&model.sound());
+    for (const int note : handpan::D_KURD)
+        engine.strike(note, 100);
+    std::vector<float> out(static_cast<std::size_t>(block));
+    const auto work = [&] {
+        std::fill(out.begin(), out.end(), 0.0f);
+        engine.render(out.data(), block);
+    };
+    return CostMeter::measure(work, 1, MIN_RUNS, TIMED_SECONDS);
+}
+
+void print_rates(const std::deque<SceneDesigner>& designers)
+{
+    std::printf("\n### The audio thread, by sample rate (block of %d samples)\n\n", REFERENCE_BLOCK);
+    std::printf("| Part | Rate | Median (us) | p99 (us) | Share of the block (median / p99) |\n");
+    std::printf("|---|---|---|---|---|\n");
+    for (const SceneDesigner& designer : designers)
+    {
+        const double rate = designer.sample_rate();
+        const CostStats tail = scene_cost(designer, 0, 1, REFERENCE_BLOCK);
+        std::printf("| room tail | %.1f kHz | %.1f | %.1f | %.2f %% / %.2f %% |\n", rate / 1e3, us(tail.median),
+                    us(tail.p99), share(tail.median, REFERENCE_BLOCK, rate), share(tail.p99, REFERENCE_BLOCK, rate));
+        const CostStats pan = hand_pan_cost(rate, REFERENCE_BLOCK);
+        std::printf("| hand pan (9 fields ringing) | %.1f kHz | %.1f | %.1f | %.2f %% / %.2f %% |\n", rate / 1e3,
+                    us(pan.median), us(pan.p99), share(pan.median, REFERENCE_BLOCK, rate),
+                    share(pan.p99, REFERENCE_BLOCK, rate));
+        for (const std::size_t paths : PATHS)
+        {
+            const CostStats source = scene_cost(designer, 1, paths, REFERENCE_BLOCK);
+            const SourceDesign design = designer.source(SOURCE, Omnidirectional(), LISTENER, paths);
+            const double median = source.median - tail.median, p99 = source.p99 - tail.median;
+            std::printf("| one source, %zu paths%s | %.1f kHz | %.1f | %.1f | %.2f %% / %.2f %% |\n",
+                        design.paths.size(), paths == SceneDesigner::EVERY_IMAGE ? " (every image)" : "",
+                        rate / 1e3, us(median), us(p99), share(median, REFERENCE_BLOCK, rate),
+                        share(p99, REFERENCE_BLOCK, rate));
+        }
+    }
+}
+
+void print_blocks(const SceneDesigner& designer)
+{
+    const double rate = designer.sample_rate();
+    std::printf("\n### The audio thread, by block (%.1f kHz)\n\n", rate / 1e3);
+    std::printf("| Part | Block | Median (us) | Share of the block (median / p99) |\n");
+    std::printf("|---|---|---|---|\n");
+    for (const int block : BLOCKS)
+    {
+        const CostStats tail = scene_cost(designer, 0, 1, block);
+        const CostStats source = scene_cost(designer, 1, 64, block);
+        const CostStats pan = hand_pan_cost(rate, block);
+        std::printf("| room tail | %d | %.1f | %.2f %% / %.2f %% |\n", block, us(tail.median),
+                    share(tail.median, block, rate), share(tail.p99, block, rate));
+        std::printf("| one source, 64 paths | %d | %.1f | %.2f %% / %.2f %% |\n", block,
+                    us(source.median - tail.median), share(source.median - tail.median, block, rate),
+                    share(source.p99 - tail.median, block, rate));
+        std::printf("| hand pan | %d | %.1f | %.2f %% / %.2f %% |\n", block, us(pan.median),
+                    share(pan.median, block, rate), share(pan.p99, block, rate));
+    }
+}
+
+void print_solver(const HrirSet& head, const ShoeboxRoom& room, const AirConditions& air)
+{
+    std::printf("\n### The solver thread (%.1f kHz)\n\n", REFERENCE_RATE / 1e3);
+    std::printf("| Design | Median (ms) | p99 (ms) |\n|---|---|---|\n");
+    const CostStats designed = CostMeter::measure([&] { const SceneDesigner d(head, room, air, REFERENCE_RATE); }, 1,
+                                                  5, 2.0);
+    std::printf("| the room (tail network, shape, ears) | %.1f | %.1f |\n", ms(designed.median), ms(designed.p99));
+    const SceneDesigner designer(head, room, air, REFERENCE_RATE);
+    const Omnidirectional omni;
+    const TailSendDesign::Gains radiated = designer.radiated(omni);
+    for (const std::size_t paths : PATHS)
+    {
+        std::size_t heard = 0;
+        const CostStats source = CostMeter::measure(
+            [&] { heard = designer.source(SOURCE, omni, radiated, LISTENER, paths).paths.size(); }, 1, 5, 1.0);
+        std::printf("| a source, %zu paths | %.2f | %.2f |\n", heard, ms(source.median), ms(source.p99));
+    }
+}
+} // namespace
+
+int main()
+{
+    try
+    {
+        const AirConditions air;
+        const ShoeboxRoom room = test::finished(test::TEST_ROOM_SIZES[1], test::Finish::studio);
+        std::printf("## Measured on this machine (%u hardware threads), one core, Release\n",
+                    std::thread::hardware_concurrency());
+        std::printf("\nThe 8 m test studio, the KEMAR of SADIE II, the source 1.5 m from the listener.\n");
+
+        std::vector<HrirSet> heads;
+        for (const double rate : RATES)
+            heads.push_back(SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, rate)));
+        std::deque<SceneDesigner> designers; // built in place: a designer holds its head
+        for (std::size_t i = 0; i < RATES.size(); ++i)
+            designers.emplace_back(heads[i], room, air, RATES[i]);
+        std::printf("\nThe bound on this room's images up to the mixing time, wherever source and listener stand: "
+                    "%zu paths.\n",
+                    designers[1].max_paths());
+
+        print_rates(designers);
+        print_blocks(designers[1]);
+        print_solver(heads[1], room, air);
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf(stderr, "measure_budget: %s\n", e.what());
+        return 1;
+    }
+}

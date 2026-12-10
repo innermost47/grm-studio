@@ -11,6 +11,7 @@ grms_add_build_solver(solve_test_network SOURCE solve_test_network.cpp HEADER so
 grms_add_test(test_wav wav_files)
 grms_add_test(test_offline_renderer offline_renderer)
 grms_add_test(test_level_meter level_meter)
+grms_add_test(test_cost_meter cost_meter)
 grms_add_test(test_spectrum_probe spectrum_probe)
 grms_add_test(test_constants_materials constants_materials)
 grms_add_test(test_constants_handpan constants_handpan)
@@ -57,6 +58,12 @@ add_executable(render_scene ${PROJECT_SOURCE_DIR}/tools/render_scene.cpp)
 target_link_libraries(render_scene PRIVATE grms_handpan grms_scene grms_sadie2 grms_warnings)
 target_include_directories(render_scene PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(render_scene PRIVATE GRMS_RENDERS_DIR="${PROJECT_SOURCE_DIR}/renders")
+
+# what the audio thread and the solver spend on this machine (tools/measure_budget.cpp), not a test: timings depend on
+# the machine; run in Release
+add_executable(measure_budget ${PROJECT_SOURCE_DIR}/tools/measure_budget.cpp)
+target_link_libraries(measure_budget PRIVATE grms_handpan grms_scene grms_sadie2 grms_warnings)
+target_include_directories(measure_budget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # the interface (L6, JUCE): the design system's test, and its page rendered for Anthony's eye (renders/ at the root)
 if(GRMS_BUILD_UI)

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The cost meter's statistics on known durations (median, 99th percentile between ranks, mean), and its runs: every
+// warm-up untimed, at least the runs asked, more while the time budget lasts.
+#include <cstddef>
+#include <vector>
+
+#include "kit/cost_meter.hpp"
+#include "support/test_report.hpp"
+
+using namespace grms;
+
+int main()
+{
+    test::TestReport report("cost_meter");
+
+    // 1 to 101 seconds, shuffled: the median is 51, the 99th percentile the 100th rank (100 = 0.99 * 100 + 1)
+    std::vector<double> seconds;
+    for (std::size_t i = 0; i < 101; ++i)
+        seconds.push_back(static_cast<double>((i * 37) % 101 + 1));
+    const CostStats known = CostMeter::stats(seconds);
+    report.expect(known.runs == 101, "every duration is counted");
+    report.expect_near(known.median, 51.0, 1e-12, "the median of 1..101 is 51");
+    report.expect_near(known.p99, 100.0, 1e-12, "the 99th percentile of 1..101 is 100");
+    report.expect_near(known.mean, 51.0, 1e-12, "the mean of 1..101 is 51");
+
+    // between two ranks: the median of four values is halfway between the middle two
+    std::vector<double> four{4.0, 1.0, 3.0, 2.0};
+    const CostStats even = CostMeter::stats(four);
+    report.expect_near(even.median, 2.5, 1e-12, "an even count's median lies between its middle values");
+    report.expect_near(even.p99, 3.97, 1e-12, "the 99th percentile is read between the two nearest ranks");
+
+    std::vector<double> one{0.25};
+    const CostStats single = CostMeter::stats(one);
+    report.expect(single.median == 0.25 && single.p99 == 0.25 && single.mean == 0.25, "one run is its own statistics");
+    std::vector<double> none;
+    report.expect(CostMeter::stats(none).runs == 0, "no run, no statistics");
+
+    std::size_t calls = 0;
+    const CostStats counted = CostMeter::measure([&calls] { ++calls; }, 5, 20, 0.0);
+    report.expect(counted.runs == 20 && calls == 25, "warm-up runs are not timed, the runs asked are");
+    calls = 0;
+    const CostStats timed = CostMeter::measure([&calls] { ++calls; }, 0, 1, 0.01);
+    report.expect(timed.runs == calls && timed.runs > 1, "runs go on while the time budget lasts");
+    report.expect(timed.median >= 0.0 && timed.p99 >= timed.median, "measured durations are ordered");
+    return report.finish();
+}

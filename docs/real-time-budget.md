@@ -1,0 +1,107 @@
+# The real-time budget
+
+Ticket 10: what the audio thread and the solver spend, part by part, so that the studio knows how many modelled
+instruments it can play together in one room, and where the time goes. The numbers below are this machine's; the
+studio will measure the machine it runs on (ticket 10, lot 3) rather than trust them.
+
+## How it is measured
+
+`tools/measure_budget.cpp` (a target of the tests, built in Release, not run by ctest: timings depend on the machine
+and on what else it runs). Each part is warmed up (0.3 s of sound: every path faded in, the tail filled), then timed
+block after block on the steady clock (`kit/cost_meter.hpp`) for at least 200 blocks and 0.4 s, on one core. The
+median is what a part typically costs; the 99th percentile is what a real-time deadline must allow. A source's cost is
+the scene with the source minus the scene without it (the room's tail alone).
+
+The scene: the 8 m test studio (`tests/support/test_rooms.hpp`), heard through the KEMAR of SADIE II (256 taps at 44.1
+and 48 kHz, 512 at 96 kHz), the source 1.5 m from the listener. The hand pan: D Kurd, its nine fields struck and
+ringing.
+
+## This machine (10/12/2026)
+
+AMD Ryzen 7 8845HS (8 cores, 16 threads, 3.8 GHz), 16 GB, Windows 11, MSVC 19.44, Release (`/O2`, strict floating
+point). One core is used.
+
+#### The audio thread, by sample rate (block of 128 samples)
+
+| Part | Rate | Median (us) | p99 (us) | Share of the block (median / p99) |
+|---|---|---|---|---|
+| room tail | 44.1 kHz | 232.3 | 306.1 | 8.00 % / 10.54 % |
+| hand pan (9 fields ringing) | 44.1 kHz | 21.4 | 34.9 | 0.74 % / 1.20 % |
+| one source, 1 paths | 44.1 kHz | 23.8 | 96.0 | 0.82 % / 3.31 % |
+| one source, 8 paths | 44.1 kHz | 280.4 | 351.7 | 9.66 % / 12.12 % |
+| one source, 32 paths | 44.1 kHz | 1156.0 | 1262.4 | 39.83 % / 43.50 % |
+| one source, 64 paths | 44.1 kHz | 2309.1 | 2437.0 | 79.55 % / 83.96 % |
+| one source, 128 paths | 44.1 kHz | 4633.2 | 4929.6 | 159.63 % / 169.84 % |
+| one source, 225 paths | 44.1 kHz | 8171.7 | 8610.6 | 281.54 % / 296.66 % |
+| one source, 225 paths (every image) | 44.1 kHz | 8172.1 | 8581.2 | 281.55 % / 295.65 % |
+| room tail | 48.0 kHz | 215.2 | 228.6 | 8.07 % / 8.57 % |
+| hand pan (9 fields ringing) | 48.0 kHz | 21.3 | 24.8 | 0.80 % / 0.93 % |
+| one source, 1 paths | 48.0 kHz | 40.0 | 50.4 | 1.50 % / 1.89 % |
+| one source, 8 paths | 48.0 kHz | 292.2 | 305.3 | 10.96 % / 11.45 % |
+| one source, 32 paths | 48.0 kHz | 1157.9 | 1235.3 | 43.42 % / 46.32 % |
+| one source, 64 paths | 48.0 kHz | 2315.5 | 2446.1 | 86.83 % / 91.73 % |
+| one source, 128 paths | 48.0 kHz | 4640.4 | 4910.0 | 174.02 % / 184.13 % |
+| one source, 225 paths | 48.0 kHz | 8211.1 | 8740.7 | 307.92 % / 327.78 % |
+| one source, 225 paths (every image) | 48.0 kHz | 8200.4 | 8720.6 | 307.52 % / 327.02 % |
+| room tail | 96.0 kHz | 304.1 | 378.3 | 22.81 % / 28.37 % |
+| hand pan (9 fields ringing) | 96.0 kHz | 21.1 | 24.4 | 1.58 % / 1.83 % |
+| one source, 1 paths | 96.0 kHz | 82.0 | 161.0 | 6.15 % / 12.08 % |
+| one source, 8 paths | 96.0 kHz | 634.2 | 655.1 | 47.56 % / 49.14 % |
+| one source, 32 paths | 96.0 kHz | 2511.0 | 2624.0 | 188.33 % / 196.80 % |
+| one source, 64 paths | 96.0 kHz | 5028.3 | 5280.4 | 377.12 % / 396.03 % |
+| one source, 128 paths | 96.0 kHz | 10076.0 | 10538.8 | 755.70 % / 790.41 % |
+| one source, 225 paths | 96.0 kHz | 17757.4 | 18324.4 | 1331.80 % / 1374.33 % |
+| one source, 225 paths (every image) | 96.0 kHz | 17712.7 | 18459.2 | 1328.45 % / 1384.44 % |
+
+#### The audio thread, by block (48.0 kHz)
+
+| Part | Block | Median (us) | Share of the block (median / p99) |
+|---|---|---|---|
+| room tail | 64 | 106.1 | 7.96 % / 8.32 % |
+| one source, 64 paths | 64 | 1154.3 | 86.57 % / 91.74 % |
+| hand pan | 64 | 10.4 | 0.78 % / 0.97 % |
+| room tail | 128 | 212.3 | 7.96 % / 8.28 % |
+| one source, 64 paths | 128 | 2302.7 | 86.35 % / 91.28 % |
+| hand pan | 128 | 20.7 | 0.78 % / 0.93 % |
+| room tail | 256 | 425.8 | 7.98 % / 10.33 % |
+| one source, 64 paths | 256 | 4608.6 | 86.41 % / 90.74 % |
+| hand pan | 256 | 41.3 | 0.77 % / 0.86 % |
+
+#### The solver thread (48.0 kHz)
+
+| Design | Median (ms) | p99 (ms) |
+|---|---|---|
+| the room (tail network, shape, ears) | 466.1 | 466.9 |
+| a source, 1 paths | 1.04 | 1.08 |
+| a source, 8 paths | 1.32 | 1.37 |
+| a source, 32 paths | 2.14 | 2.91 |
+| a source, 64 paths | 2.97 | 3.09 |
+| a source, 128 paths | 5.55 | 5.96 |
+| a source, 225 paths | 8.49 | 8.80 |
+| a source, 225 paths | 8.44 | 8.97 |
+
+## What the numbers say
+
+- **The paths cost everything.** One binaural path costs about 36 us per block of 128 samples at 48 kHz, 1.4 % of a
+  core: nearly twice the whole hand pan (0.8 %, nine fields, their couplings and the cavity). A source heard along
+  64 paths takes 87 % of a core; along every image up to the mixing time (225 in this room), three cores. The
+  physics of the instruments is cheap; hearing them in the room is not, yet.
+- **Linear in the paths, independent of the block.** 36 us a path, whatever the number of paths (no cache cliff up
+  to 225); the same share of the block at 64, 128 or 256 samples, as a convolution sample by sample must be.
+- **96 kHz costs four times as much per second** for the paths: twice the samples, and the head's responses are
+  twice as long (512 taps).
+- **The tail** takes 8 % of a core at 48 kHz, 23 % at 96 kHz: its four ear filters are convolutions too.
+- **Why a path is so slow**: each output sample is an inner product of 256 taps per ear, summed in order. Under
+  strict floating point the compiler may not reorder that sum, so it is not vectorised: about 1.8 billion
+  multiply-adds a second, a small part of what one core can do.
+- **The solver**: a room designed in 466 ms (its tail is calibrated by measuring it), once per change of room; a
+  source in 1 to 8.5 ms depending on its paths, each time it or the listener moves.
+
+## The levers (lot 2)
+
+1. **The convolution itself**: the inner product vectorised (the sum split over independent accumulators), or the
+   paths convolved in the frequency domain with a partition the size of the audio block (no latency added: the
+   whole block is known when it is rendered), every path's spectrum summed before one inverse transform per ear.
+2. **The budget of paths**, shared across the whole scene: the most energetic reflections first, whichever source
+   they come from (Anthony, 10/12/2026), the rest given to the tail.
+3. **The cores**: the sources rendered in parallel.

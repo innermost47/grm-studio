@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 
 #include "models/modal_mode.hpp"
@@ -23,6 +24,14 @@ public:
 
     // an exciter gives mode `mode` this velocity (m/s), added to what it already has
     void kick(std::size_t mode, double velocity) { re_[mode] += velocity; }
+
+    // mode `mode`'s complex velocity, and a change of it (a drive in phase with the oscillator: the air of the room)
+    std::complex<double> state(std::size_t mode) const { return {re_[mode], im_[mode]}; }
+    void add(std::size_t mode, std::complex<double> change)
+    {
+        re_[mode] += change.real();
+        im_[mode] += change.imag();
+    }
 
     // advances one sample: the volume acceleration (m3/s2) of all the modes, what the listener hears
     double step(const std::array<ModalMode, Modes>& modes)

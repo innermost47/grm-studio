@@ -8,6 +8,7 @@
 #pragma once
 
 #include <array>
+#include <complex>
 #include <cstddef>
 
 #include "constants/finger.hpp"
@@ -154,6 +155,16 @@ public:
     }
 
     EngineOutput output() const { return output_; }
+
+    // a mode's complex velocity, and a change of it (the room's air driving it, session/sympathy/air_sympathy.hpp)
+    std::complex<double> state(int field, int mode) const
+    {
+        return banks_[static_cast<std::size_t>(field)].state(static_cast<std::size_t>(mode));
+    }
+    void add(int field, int mode, std::complex<double> change)
+    {
+        banks_[static_cast<std::size_t>(field)].add(static_cast<std::size_t>(mode), change);
+    }
 
     // a mode's amplitude (m/s), for views and tests
     double amplitude(int field, int mode) const

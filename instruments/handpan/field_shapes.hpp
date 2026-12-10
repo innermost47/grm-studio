@@ -58,19 +58,25 @@ public:
     // mass over the plate's mass, the shape 1 at its antinode)
     static double mass_share(std::size_t mode)
     {
-        double sum = 0.0, area = 0.0;
-        for (int i = 0; i < MASS_SHARE_RINGS; ++i)
-        {
-            const double r = (i + 0.5) / MASS_SHARE_RINGS;
-            for (int j = 0; j < MASS_SHARE_SECTORS; ++j)
-            {
-                const double theta = 2.0 * std::numbers::pi * (j + 0.5) / MASS_SHARE_SECTORS;
-                const double s = of_mode(mode, {r * std::cos(theta), r * std::sin(theta)});
-                sum += s * s * r;
-                area += r;
-            }
-        }
-        return sum / area;
+        return mean_over_field(mode, [](double shape) { return shape * shape; });
+    }
+
+    // the share of the field's area a mode moves air with: the mean of its shape's magnitude over the field (a piston
+    // of the whole field moves 1; the clamped fundamental a third)
+    static double volume_share(std::size_t mode)
+    {
+        return mean_over_field(mode, [](double shape) { return std::fabs(shape); });
+    }
+
+    static const Shapes& volume_shares()
+    {
+        static const Shapes shares = [] {
+            Shapes s{};
+            for (std::size_t m = 0; m < s.size(); ++m)
+                s[m] = volume_share(m);
+            return s;
+        }();
+        return shares;
     }
 
     // every mode's share, computed once
@@ -88,5 +94,24 @@ public:
     // where the octave's antinode lies on the long axis ('O'), the compound fifth's on the short one ('P')
     static TouchPoint octave_antinode() { return {ONE_DIAMETER_RADIUS, 0.0}; }
     static TouchPoint fifth_antinode() { return {0.0, ONE_DIAMETER_RADIUS}; }
+
+private:
+    // the mean of `of(shape)` over the field, in rings and sectors (constants/handpan/touch.hpp)
+    template <class Of>
+    static double mean_over_field(std::size_t mode, const Of& of)
+    {
+        double sum = 0.0, area = 0.0;
+        for (int i = 0; i < MASS_SHARE_RINGS; ++i)
+        {
+            const double r = (i + 0.5) / MASS_SHARE_RINGS;
+            for (int j = 0; j < MASS_SHARE_SECTORS; ++j)
+            {
+                const double theta = 2.0 * std::numbers::pi * (j + 0.5) / MASS_SHARE_SECTORS;
+                sum += of(of_mode(mode, {r * std::cos(theta), r * std::sin(theta)})) * r;
+                area += r;
+            }
+        }
+        return sum / area;
+    }
 };
 } // namespace grms::handpan

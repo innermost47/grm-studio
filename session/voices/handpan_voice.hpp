@@ -7,12 +7,15 @@
 // Its player (session/players/handpan_performer.hpp) strikes it, lays and lifts fingers on it through its engine.
 #pragma once
 
+#include <complex>
+#include <cstddef>
 #include <memory>
 #include <vector>
 
 #include "constants/handpan/sound.hpp"
 #include "instruments/handpan/handpan_engine.hpp"
 #include "instruments/handpan/handpan_model.hpp"
+#include "instruments/handpan/field_shapes.hpp"
 #include "instruments/handpan/handpan_solver.hpp"
 #include "instruments/handpan/shell_layout.hpp"
 #include "kit/solver_worker.hpp"
@@ -20,6 +23,7 @@
 #include "models/handpan/solve_request.hpp"
 #include "models/handpan/sound_model.hpp"
 #include "models/pose.hpp"
+#include "models/resonance.hpp"
 #include "models/source_placement.hpp"
 #include "scene/sources/omnidirectional.hpp"
 #include "session/instrument_voice.hpp"
@@ -64,6 +68,39 @@ public:
         return engine_.channel_count();
     }
 
+    // each mode of each field, at the field's point: index field * FIELD_MODE_COUNT + mode. The air a mode moves is
+    // its shape's (FieldShapes::volume_share), not a piston's: a piston of the whole field would radiate the ding's
+    // energy faster than the ding decays at all
+    std::vector<Resonance> resonances() const override
+    {
+        std::vector<Resonance> modes;
+        if (const std::shared_ptr<const handpan::HandpanModel> solved = worker_.shown_model())
+        {
+            const handpan::SoundModel& sound = solved->sound();
+            for (int f = 0; f < sound.field_count; ++f)
+            {
+                const handpan::FieldSound& field = sound.fields[static_cast<std::size_t>(f)];
+                for (std::size_t m = 0; m < handpan::FIELD_MODE_COUNT; ++m)
+                    modes.push_back({static_cast<std::size_t>(f), index_of(f, m), field.modes[m].angular_frequency,
+                                     field.modes[m].decay_rate,
+                                     field.modes[m].radiating_area * handpan::FieldShapes::volume_shares()[m],
+                                     field.modal_mass[m]});
+            }
+        }
+        return modes;
+    }
+
+    std::complex<double> resonance(std::size_t index) const override
+    {
+        return in_model(index) ? engine_.state(field_of(index), mode_of(index)) : std::complex<double>{};
+    }
+
+    void excite(std::size_t index, std::complex<double> change) override
+    {
+        if (in_model(index))
+            engine_.add(field_of(index), mode_of(index), change);
+    }
+
     // audio thread: the model it plays (null before the first), and its engine, for its player
     const handpan::SoundModel* sound() const { return playing_ != nullptr ? &playing_->sound() : nullptr; }
     handpan::HandpanEngine& engine() { return engine_; }
@@ -73,6 +110,14 @@ public:
     void silence() override { engine_.silence(); }
 
 private:
+    static std::size_t index_of(int field, std::size_t mode)
+    {
+        return static_cast<std::size_t>(field) * handpan::FIELD_MODE_COUNT + mode;
+    }
+    static int field_of(std::size_t index) { return static_cast<int>(index / handpan::FIELD_MODE_COUNT); }
+    static int mode_of(std::size_t index) { return static_cast<int>(index % handpan::FIELD_MODE_COUNT); }
+    bool in_model(std::size_t index) const { return playing_ != nullptr && field_of(index) < playing_->sound().field_count; }
+
     handpan::HandpanSolver solver_;
     SolverWorker<handpan::SolveRequest, handpan::HandpanModel> worker_{solver_};
     handpan::HandpanEngine engine_{handpan::EngineOutput::points};

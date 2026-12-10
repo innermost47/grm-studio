@@ -3,11 +3,15 @@
 //
 // An instrument as the audio graph plays it (session/audio_graph.hpp): one output per point it radiates from, the
 // newest model its solver posted, taken at the start of a block; its player (session/instrument_player.hpp) plays it. On the audio thread it never
-// allocates, locks or solves; on the message thread it tells where its points are, in its own axes.
+// allocates, locks or solves; on the message thread it tells where its points are, in its own axes, and the modes the
+// room's air may couple to another instrument's (session/sympathy/air_sympathy.hpp; none by default).
 #pragma once
 
+#include <complex>
+#include <cstddef>
 #include <vector>
 
+#include "models/resonance.hpp"
 #include "models/source_placement.hpp"
 
 namespace grms
@@ -29,6 +33,13 @@ public:
 
     // audio thread: `count` samples, each point written into its output (as many as update() said)
     virtual void render(float* const* points, int count) = 0;
+
+    // message thread: its modes as the room's air meets them, in its newest model (none before it)
+    virtual std::vector<Resonance> resonances() const { return {}; }
+
+    // audio thread: a mode's complex velocity, by the index resonances() gave it, and a change of it
+    virtual std::complex<double> resonance(std::size_t) const { return {}; }
+    virtual void excite(std::size_t, std::complex<double>) {}
 
     // audio thread: every sound stopped
     virtual void silence() = 0;

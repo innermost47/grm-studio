@@ -5,13 +5,15 @@
 // a hand pan in D Kurd in front of the listener. The machine is measured at that rate and block; the scene is the hand
 // pan's ten points, within half of each block; a note sent is heard; the listener moved, the scene is designed again
 // and the hand pan still heard; a head not measured at the rate asked is refused. Two hand pans (D Kurd, D Celtic)
-// played by one player (ticket 27): twenty points; a keyboard note only the second has is played on it, one only the
-// first has on the first; a hand pan no player of the session plays is refused.
+// played by one player (ticket 27): twenty points; a keyboard note only the second has is played on it (the first
+// singing with it through the air, far below), one only the first has on the first; a hand pan no player of the
+// session plays is refused.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "constants/handpan/scales.hpp"
@@ -125,7 +127,10 @@ int main()
                   "two hand pans: twenty points");
     const int c5 = 72, b_flat3 = 58; // only D Celtic has C5, only D Kurd B flat 3
     const std::vector<float> second = radiated(both, keyboard(c5), 2);
-    report.expect(second[1] > 0.0f && second[0] == 0.0f, "a keyboard note only the second has: played on it");
+    // the first only sings with it, through the air: at least 20 dB below
+    report.expect(second[1] > 0.0f && second[0] < 0.1f * second[1],
+                  "a keyboard note only the second has: played on it, the first singing " +
+                      std::to_string(20.0 * std::log10(second[0] / second[1])) + " dB below");
     const std::vector<float> first_only = radiated(both, keyboard(b_flat3), 2);
     report.expect(first_only[0] > 0.0f && first_only[1] < second[1], "one only the first has: played on the first");
     report.expect(both.refused(0) == 0, "nothing refused: the notes far apart in time");

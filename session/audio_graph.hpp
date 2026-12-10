@@ -8,7 +8,9 @@
 // the thread that hears it); the gestures sent since (kit/event_queue.hpp, one queue per thread sending them) are
 // played at their sample of the block, each by the player of its instrument (session/instrument_player.hpp), or by
 // the player it names when it is for any of their instruments; rendering also stops at the sample a player's finger
-// waits for. The graph counts the samples it plays: the players' time. The loudest each instrument radiated since it was last asked is kept for the
+// waits for. The graph counts the samples it plays: the players' time. After each stretch rendered, the modes the
+// room's air couples between instruments exchange (session/sympathy/air_sympathy.hpp), the newest design taken at the
+// start of a block. The loudest each instrument radiated since it was last asked is kept for the
 // interface (the sum of its points: its pressure at 1 m).
 // Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread.
 #pragma once
@@ -19,6 +21,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -26,15 +29,18 @@
 
 #include "constants/session.hpp"
 #include "kit/event_queue.hpp"
+#include "kit/mailbox.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/solver_worker.hpp"
 #include "models/gesture.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
+#include "models/sympathy_design.hpp"
 #include "scene/room_scene.hpp"
 #include "scene/scene_designer.hpp"
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
+#include "session/sympathy/air_sympathy.hpp"
 
 namespace grms
 {
@@ -63,6 +69,7 @@ public:
                     played_by_[played[i]] = {p, i};
         }
         clock_ = 0;
+        sample_rate_ = designer.sample_rate();
         scene_worker_ = &scene;
         block_ = std::max(1, max_block);
         std::size_t points = 0;
@@ -87,6 +94,9 @@ public:
     // a gesture for the next block, from one thread per `producer` (below session::GESTURE_PRODUCERS: the message thread
     // 0, a MIDI input 1), never the audio one; false when too many wait (it is dropped)
     bool play(const Gesture& event, std::size_t producer = 0) { return events_.at(producer).push(event); }
+
+    // message thread: the modes the room's air couples between the instruments, from the next block on
+    void set_sympathy(const SympathyDesign& design) { sympathy_box_.post(std::make_unique<SympathyDesign>(design)); }
 
     // any thread but the audio one: the loudest an instrument radiated since it was last asked (full scale at 1 m)
     float radiated(std::size_t voice) { return voice < radiated_.size() ? radiated_[voice].exchange(0.0f) : 0.0f; }
@@ -126,6 +136,7 @@ private:
         }
         for (InstrumentPlayer* player : players_)
             player->update();
+        sympathy_ = sympathy_box_.take();
         const std::size_t pending = take_events(count);
         std::size_t next = 0;
         for (int done = 0; done < count;)
@@ -147,6 +158,8 @@ private:
                 }
             }
             render_voices(done, until - done);
+            if (sympathy_ != nullptr && until > done)
+                AirSympathy::exchange(*sympathy_, voices_, (until - done) / sample_rate_);
             done = until;
         }
         clock_ += count;
@@ -260,6 +273,9 @@ private:
     std::vector<InstrumentPlayer*> players_;
     std::vector<std::optional<PlayedBy>> played_by_;
     std::int64_t clock_ = 0; // samples played
+    double sample_rate_ = 1.0;
+    Mailbox<SympathyDesign> sympathy_box_;
+    const SympathyDesign* sympathy_ = nullptr;
     std::vector<int> playing_;  // each voice's points this block
     SceneWorker* scene_worker_ = nullptr;
     const SceneDesign* design_ = nullptr;

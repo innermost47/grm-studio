@@ -35,6 +35,7 @@
 #include "modules/exciters/finger/finger_kicks.hpp"
 #include "modules/exciters/finger/finger_tables.hpp"
 #include "modules/exciters/finger/resting_finger.hpp"
+#include "modules/propagation/air_density.hpp"
 #include "modules/radiation/multipole_radiation.hpp"
 #include "modules/resonators/helmholtz_network.hpp"
 #include "modules/resonators/modal_mode_design.hpp"
@@ -71,8 +72,7 @@ public:
         sound.couplings = find_couplings<static_cast<std::size_t>(MAX_COUPLINGS)>(
             mode_frequencies(model.fields_), calibration.coupling_rate, SYMPATHY_MIN_EXCHANGE, sample_rate);
         sound.cavity = {model.cavity_.frequency.value, model.cavity_.quality_factor.value};
-        const double air_density =
-            air::STANDARD_PRESSURE * air::MOLAR_MASS / (air::MOLAR_GAS_CONSTANT * settings.temperature);
+        const double air_density = AirDensity::of(air::STANDARD_PRESSURE, settings.temperature);
         sound.pressure_gain = air_density / (4.0 * std::numbers::pi * LISTENING_DISTANCE) / FULL_SCALE_PRESSURE;
         sound.contact = contact_sound(air_density, sample_rate);
         sound.contact.click_gain *= calibration.participation.click.value;
@@ -153,6 +153,7 @@ private:
             mode.radiating_area =
                 sound.area * radiation::multipole_factor(measured.multipole_order,
                                                          mode.angular_frequency / speed_of_sound, radius);
+            sound.modal_mass[m] = mass * FieldShapes::mass_shares()[m];
             sound.rest_decay[m] = RestingFinger::antinode_decay(mode.angular_frequency, mass,
                                                                 FieldShapes::mass_shares()[m], pulp_hardening);
             sound.kicks[m] = FingerKicks::of_mode(participation.of_mode(m), measured.frequency.value, mass);

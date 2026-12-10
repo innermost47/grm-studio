@@ -6,8 +6,8 @@
 // read, the room designed, the machine measured (scene/cost_probe.hpp), each hand pan solved, then the scene designed
 // within the share of each block left to it. Each player of the setup plays the hand pans that name them
 // (session/players/handpan_performer.hpp), knowing where each field stands. Moving the listener or an instrument asks
-// the scene solver again (and tells the players where the fields went); the audio thread takes the new scene at its
-// next block. The audio thread is stopped before the session is destroyed.
+// the scene solver again, tells the players where the fields went and designs again the sympathy of the instruments
+// through the room's air (session/sympathy/air_sympathy.hpp); the audio thread takes them at its next block. The audio thread is stopped before the session is destroyed.
 #pragma once
 
 #include <cstddef>
@@ -23,12 +23,15 @@
 
 #include "constants/handpan/sound.hpp"
 #include "kit/realtime_workers.hpp"
+#include "modules/propagation/air_density.hpp"
+#include "modules/propagation/sound_speed.hpp"
 #include "models/handpan/solve_request.hpp"
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/machine_costs.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
+#include "models/resonance.hpp"
 #include "models/touch_target.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
@@ -46,6 +49,7 @@
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
 #include "session/players/handpan_performer.hpp"
+#include "session/sympathy/air_sympathy.hpp"
 #include "session/players/handpan_targets.hpp"
 #include "session/voices/handpan_voice.hpp"
 
@@ -99,6 +103,7 @@ public:
             tell_reach(p);
         graph_.prepare(designer_, std::move(voices), std::move(players), scene_worker_, setup_.path_budget,
                        setup_.block, &workers_);
+        design_sympathy();
         request_scene();
     }
 
@@ -134,6 +139,7 @@ public:
     {
         setup_.hand_pans.at(instrument).pose = pose;
         tell_reach(setup_.hand_pans[instrument].player);
+        design_sympathy();
         request_scene();
     }
 
@@ -183,6 +189,17 @@ private:
                                                 : std::vector<TouchTarget>{});
             }
         performers_.at(player)->set_reach(reach);
+    }
+
+    // the modes the room's air couples between the instruments as they stand now, told to the audio thread
+    void design_sympathy()
+    {
+        std::vector<std::vector<Resonance>> modes;
+        for (const std::unique_ptr<HandpanVoice>& voice : hand_pans_)
+            modes.push_back(voice->resonances());
+        const std::vector<InstrumentPlacement> placed = instruments();
+        graph_.set_sympathy(
+            AirSympathy::design(placed, modes, AirDensity::of(setup_.air), SoundSpeed::of(setup_.air)));
     }
 
     // the scene as it stands now, asked of the scene solver

@@ -2,10 +2,15 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/style/studio_look_and_feel.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
+#include "app/style/icon_library.hpp"
 #include "app/style/typefaces.hpp"
 #include "constants/ui/colours.hpp"
+#include "constants/ui/sizes.hpp"
+#include "constants/ui/typography.hpp"
 
 namespace grms::ui
 {
@@ -64,4 +69,163 @@ juce::Typeface::Ptr StudioLookAndFeel::getTypefaceForFont(const juce::Font& font
 {
     return Typefaces::get().face_for(font);
 }
+
+void StudioLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
+                                         float start_angle, float end_angle, juce::Slider& slider)
+{
+    const float alpha = slider.isEnabled() ? 1.0f : opacity::DISABLED;
+    const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
+    const float diameter = std::min(bounds.getWidth(), bounds.getHeight()) - dimensions::KNOB_TRACK;
+    const auto ring = bounds.withSizeKeepingCentre(diameter, diameter);
+    const auto centre = ring.getCentre();
+    const float radius = diameter / 2.0f;
+    const float angle = start_angle + position * (end_angle - start_angle);
+    const juce::PathStrokeType stroke(dimensions::KNOB_TRACK, juce::PathStrokeType::curved,
+                                      juce::PathStrokeType::rounded);
+
+    juce::Path track;
+    track.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, start_angle, end_angle, true);
+    g.setColour(juce::Colour(colours::LINE).withMultipliedAlpha(alpha));
+    g.strokePath(track, stroke);
+
+    juce::Path value;
+    value.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, start_angle, angle, true);
+    g.setColour(juce::Colour(colours::ACCENT).withMultipliedAlpha(alpha));
+    g.strokePath(value, stroke);
+
+    const auto body = ring.reduced(dimensions::KNOB_TRACK + static_cast<float>(spacing::XS));
+    g.setColour(juce::Colour(colours::RAISED));
+    g.fillEllipse(body);
+    g.setColour(juce::Colour(colours::LINE));
+    g.drawEllipse(body.reduced(borders::HAIRLINE / 2.0f), borders::HAIRLINE);
+
+    const float inner = body.getWidth() / 2.0f;
+    const auto at = [&](float share) {
+        return centre.getPointOnCircumference(inner * share, angle);
+    };
+    g.setColour(juce::Colour(colours::TEXT).withMultipliedAlpha(alpha));
+    g.drawLine(juce::Line<float>(at(0.3f), at(0.85f)), borders::RING * 1.5f);
+}
+
+void StudioLookAndFeel::draw_surface(juce::Graphics& g, juce::Rectangle<float> area, bool highlighted, bool down,
+                                     juce::Colour outline, float alpha)
+{
+    g.setColour(juce::Colour(colours::RAISED).withMultipliedAlpha(alpha));
+    g.fillRoundedRectangle(area, borders::CORNER);
+    if (highlighted || down)
+    {
+        g.setColour(juce::Colour(colours::TEXT).withAlpha(alpha * (down ? opacity::PRESSED : opacity::HOVER)));
+        g.fillRoundedRectangle(area, borders::CORNER);
+    }
+    g.setColour(outline.withMultipliedAlpha(alpha));
+    g.drawRoundedRectangle(area.reduced(borders::HAIRLINE / 2.0f), borders::CORNER, borders::HAIRLINE);
+}
+
+void StudioLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour&,
+                                             bool highlighted, bool down)
+{
+    const juce::Colour outline(button.getToggleState() ? colours::ACCENT : colours::LINE);
+    draw_surface(g, button.getLocalBounds().toFloat(), highlighted && button.isEnabled(), down, outline,
+                 button.isEnabled() ? 1.0f : opacity::DISABLED);
+}
+
+juce::Font StudioLookAndFeel::getTextButtonFont(juce::TextButton&, int)
+{
+    return Typefaces::get().heading(typography::SMALL);
+}
+
+void StudioLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)
+{
+    const juce::Colour colour(button.getToggleState() ? colours::ACCENT : colours::TEXT);
+    g.setColour(colour.withMultipliedAlpha(button.isEnabled() ? 1.0f : opacity::DISABLED));
+    g.setFont(getTextButtonFont(button, button.getHeight()));
+    g.drawText(button.getButtonText().toUpperCase(), button.getLocalBounds().reduced(spacing::MD, 0),
+               juce::Justification::centred, false);
+}
+
+void StudioLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool)
+{
+    const bool on = button.getToggleState();
+    const float alpha = button.isEnabled() ? 1.0f : opacity::DISABLED;
+    const auto bounds = button.getLocalBounds();
+    const auto pill = bounds.withWidth(dimensions::SWITCH_WIDTH)
+                          .withSizeKeepingCentre(dimensions::SWITCH_WIDTH, dimensions::SWITCH_HEIGHT)
+                          .withX(bounds.getX())
+                          .toFloat();
+    const float round = pill.getHeight() / 2.0f;
+
+    g.setColour(juce::Colour(on ? colours::ACCENT : colours::RAISED).withMultipliedAlpha(on ? 0.25f * alpha : alpha));
+    g.fillRoundedRectangle(pill, round);
+    if (highlighted)
+    {
+        g.setColour(juce::Colour(colours::TEXT).withAlpha(opacity::HOVER));
+        g.fillRoundedRectangle(pill, round);
+    }
+    g.setColour(juce::Colour(on ? colours::ACCENT : colours::LINE).withMultipliedAlpha(alpha));
+    g.drawRoundedRectangle(pill.reduced(borders::HAIRLINE / 2.0f), round, borders::HAIRLINE);
+
+    const float dot = pill.getHeight() - 2.0f * static_cast<float>(spacing::XS) - borders::HAIRLINE;
+    const float dot_x = on ? pill.getRight() - round - dot / 2.0f : pill.getX() + round - dot / 2.0f;
+    g.setColour(juce::Colour(on ? colours::ACCENT : colours::TEXT_DIM).withMultipliedAlpha(alpha));
+    g.fillEllipse(dot_x, pill.getCentreY() - dot / 2.0f, dot, dot);
+
+    g.setColour(juce::Colour(colours::TEXT).withMultipliedAlpha(alpha));
+    g.setFont(Typefaces::get().body(typography::BODY));
+    g.drawText(button.getButtonText(), bounds.withTrimmedLeft(dimensions::SWITCH_WIDTH + spacing::MD),
+               juce::Justification::centredLeft, true);
+}
+
+void StudioLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool down, int, int, int, int,
+                                     juce::ComboBox& box)
+{
+    const auto area = juce::Rectangle<int>(width, height).toFloat();
+    draw_surface(g, area, box.isMouseOver(true), down,
+                 juce::Colour(box.hasKeyboardFocus(true) ? colours::ACCENT : colours::LINE),
+                 box.isEnabled() ? 1.0f : opacity::DISABLED);
+    const float icon = static_cast<float>(height) - 2.0f * static_cast<float>(dimensions::ICON_PADDING) - 2.0f;
+    IconLibrary::get().draw(g, Icon::caret_down,
+                            juce::Rectangle<float>(area.getRight() - static_cast<float>(spacing::MD) - icon,
+                                                   area.getCentreY() - icon / 2.0f, icon, icon),
+                            juce::Colour(colours::TEXT_DIM));
+}
+
+juce::Font StudioLookAndFeel::getComboBoxFont(juce::ComboBox&) { return Typefaces::get().body(typography::BODY); }
+
+void StudioLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
+{
+    label.setBounds(box.getLocalBounds().withTrimmedRight(box.getHeight()).reduced(spacing::XS, 0));
+    label.setFont(getComboBoxFont(box));
+}
+
+void StudioLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
+{
+    const auto area = juce::Rectangle<int>(width, height).toFloat();
+    g.fillAll(juce::Colour(colours::PANEL));
+    g.setColour(juce::Colour(colours::LINE));
+    g.drawRect(area, borders::HAIRLINE);
+}
+
+void StudioLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool separator,
+                                          bool active, bool highlighted, bool ticked, bool, const juce::String& text,
+                                          const juce::String&, const juce::Drawable*, const juce::Colour*)
+{
+    if (separator)
+    {
+        g.setColour(juce::Colour(colours::LINE));
+        g.fillRect(area.withSizeKeepingCentre(area.getWidth() - 2 * spacing::MD, 1));
+        return;
+    }
+    if (highlighted && active)
+    {
+        g.setColour(juce::Colour(colours::RAISED));
+        g.fillRect(area);
+    }
+    const bool accent = ticked || (highlighted && active);
+    const float alpha = active ? 1.0f : opacity::DISABLED;
+    g.setColour(juce::Colour(accent ? colours::ACCENT : colours::TEXT).withMultipliedAlpha(alpha));
+    g.setFont(getPopupMenuFont());
+    g.drawText(text, area.reduced(spacing::LG, 0), juce::Justification::centredLeft, true);
+}
+
+juce::Font StudioLookAndFeel::getPopupMenuFont() { return Typefaces::get().body(typography::BODY); }
 } // namespace grms::ui

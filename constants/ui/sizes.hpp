@@ -21,3 +21,21 @@ inline constexpr float HAIRLINE = 1.0f; // panel and field outlines
 inline constexpr float RING = 1.5f;     // knob tracks and pointers
 inline constexpr float CORNER = 4.0f;   // every rounded rectangle
 } // namespace grms::ui::borders
+
+namespace grms::ui::dimensions
+{
+inline constexpr float KNOB_TRACK = 3.0f; // the arc of a knob, its value drawn over its track
+inline constexpr int KNOB = 44;           // a knob's diameter
+inline constexpr int CAPTION = 16;        // the line under a knob
+inline constexpr int BUTTON_HEIGHT = 26;  // buttons, fields, lists
+inline constexpr int ICON_BUTTON = 26;    // a square icon button
+inline constexpr int ICON_PADDING = 6;    // between an icon button's edge and its glyph
+inline constexpr int SWITCH_WIDTH = 28;
+inline constexpr int SWITCH_HEIGHT = 16;
+inline constexpr int PANEL_TITLE = 28; // a panel's title bar
+inline constexpr int MODAL_WIDTH = 620;
+inline constexpr int MODAL_SIDE = 170; // a modal's column of the GRM's equations
+inline constexpr int MODAL_PADDING = 24;
+inline constexpr int METER_CHANNEL = 6; // the width of one channel of a level meter
+inline constexpr int METER_LAMP = 4;    // a level meter's clip lamp
+} // namespace grms::ui::dimensions

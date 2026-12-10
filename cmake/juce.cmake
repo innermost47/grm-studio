@@ -6,7 +6,7 @@
 #
 #   grms_juce        the JUCE modules, compiled once in a static library, without the studio's strict warnings;
 #                    their headers are SYSTEM for whoever links it
-#   grms_ui_assets   the typefaces (and, later, icons and images) embedded in the binary
+#   grms_ui_assets   the typefaces, icons and images embedded in the binary
 #   grms_ui          the studio's interface: constants/ui, app/ (strict warnings)
 include(FetchContent)
 
@@ -35,11 +35,30 @@ juce_add_binary_data(grms_ui_assets
         ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-regular.ttf
         ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-bold.ttf
         ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-italic.ttf
-        ${PROJECT_SOURCE_DIR}/assets/fonts/michroma-regular.ttf)
+        ${PROJECT_SOURCE_DIR}/assets/fonts/michroma-regular.ttf
+        ${PROJECT_SOURCE_DIR}/assets/icons/caret-down.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/floppy-disk.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/folder-open.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/gear.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/metronome.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/play.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/record.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/repeat.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/stop.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/x.svg
+        ${PROJECT_SOURCE_DIR}/assets/images/grm-equations.svg)
 
 add_library(grms_ui STATIC
+    ${PROJECT_SOURCE_DIR}/app/style/assets.cpp
+    ${PROJECT_SOURCE_DIR}/app/style/icon_library.cpp
+    ${PROJECT_SOURCE_DIR}/app/style/studio_look_and_feel.cpp
     ${PROJECT_SOURCE_DIR}/app/style/typefaces.cpp
-    ${PROJECT_SOURCE_DIR}/app/style/studio_look_and_feel.cpp)
+    ${PROJECT_SOURCE_DIR}/app/widgets/equations_panel.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/icon_button.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/knob.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/modal.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/panel.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/peak_meter.cpp)
 target_link_libraries(grms_ui
     PUBLIC  grms_kit grms_juce
     PRIVATE grms_ui_assets grms_warnings)

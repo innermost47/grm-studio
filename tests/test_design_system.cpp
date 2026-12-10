@@ -2,17 +2,24 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The design system holds: the contrast ratio as WCAG 2.1 defines it, every role readable against the surfaces it is
-// drawn on (text 4.5, controls and graphics 3), the typefaces loaded from the binary, and the design system's page
-// drawn with the palette's own colours.
+// drawn on (text 4.5, controls and graphics 3), the typefaces, icons and equations loaded from the binary, the level
+// meter's fall (20 dB in 1.7 s) and its hold, and both pages drawn: the foundations with the palette's own colours,
+// the components at every scale.
 #include <cstdint>
 #include <string>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/style/contrast.hpp"
+#include "app/style/icon_library.hpp"
 #include "app/style/typefaces.hpp"
+#include "app/widgets/equations_panel.hpp"
+#include "app/widgets/meter_ballistics.hpp"
 #include "constants/ui/colours.hpp"
+#include "constants/ui/icons.hpp"
+#include "constants/ui/meter.hpp"
 #include "support/test_report.hpp"
+#include "tools/components_sheet.hpp"
 #include "tools/design_system_sheet.hpp"
 
 using namespace grms;
@@ -74,6 +81,41 @@ int main()
         const int y = tools::DesignSystemSheet::PALETTE_TOP + tools::DesignSystemSheet::SWATCH_HEIGHT / 2;
         report.expect(page.getPixelAt(x, y).getARGB() == named.colour,
                       std::string("swatch ") + named.name + " drawn in its colour");
+    }
+
+    for (std::size_t i = 0; i < ui::icons::COUNT; ++i)
+        report.expect(ui::IconLibrary::get().has(static_cast<ui::Icon>(i)),
+                      std::string("icon ") + ui::icons::FILES[i] + " loaded");
+    report.expect(ui::EquationsPanel().loaded(), "the GRM's equations loaded");
+
+    // a full-scale sample, then silence read every 100 ms: the bar falls 20 dB in 1.7 s, the mark holds 1.5 s first
+    ui::MeterBallistics channel;
+    channel.feed(1.0f, 0.0);
+    report.expect(channel.clipped() && channel.level_db() == 0.0f, "full scale lights the lamp and the bar");
+    float hold_at_hold_time = 0.0f, hold_after = 0.0f;
+    for (int frame = 1; frame <= 17; ++frame)
+    {
+        channel.feed(0.0f, frame * 0.1);
+        if (frame == 15)
+            hold_at_hold_time = channel.hold_db();
+        if (frame == 16)
+            hold_after = channel.hold_db();
+    }
+    report.expect_near(channel.level_db(), -20.0, 1e-4, "the bar falls 20 dB in 1.7 s");
+    report.expect(hold_at_hold_time == 0.0f, "the mark holds for 1.5 s");
+    report.expect(hold_after < 0.0f, "then it falls");
+    channel.reset_clip();
+    report.expect(!channel.clipped(), "a click puts the lamp out");
+    report.expect(ui::MeterBallistics::position(ui::meter::FLOOR_DB) == 0.0f &&
+                      ui::MeterBallistics::position(0.0f) == 1.0f,
+                  "the scale runs from the floor to full scale");
+
+    tools::ComponentsSheet components;
+    for (const float scale : {1.0f, 1.5f, 2.0f})
+    {
+        const juce::Image drawn = components.createComponentSnapshot(components.getLocalBounds(), true, scale);
+        report.expect(drawn.getWidth() == juce::roundToInt(tools::ComponentsSheet::WIDTH * scale),
+                      "the components drawn at scale " + std::to_string(scale));
     }
     return report.finish();
 }

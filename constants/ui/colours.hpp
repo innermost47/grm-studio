@@ -21,6 +21,13 @@ inline constexpr std::uint32_t TEXT_DIM = palette::STEEL_GREY; // captions, seco
 inline constexpr std::uint32_t ACCENT = palette::STRAW;        // values, what is on, what is selected
 inline constexpr std::uint32_t SIGNAL = palette::BLUE;         // what plays: the playhead, a sounding note
 
+// a level meter's zones (constants/ui/meter.hpp): under the alignment level, up to the permitted maximum, above it,
+// and its clip lamp
+inline constexpr std::uint32_t METER_LOW = palette::BLUE_PALE;
+inline constexpr std::uint32_t METER_NOMINAL = palette::STRAW_LIGHT;
+inline constexpr std::uint32_t METER_HOT = palette::STRAW;
+inline constexpr std::uint32_t METER_CLIP = palette::BRONZE;
+
 // a series of things told apart by colour (notes of a roll, curves of a plot), in the order heat brings them
 inline constexpr std::array<std::uint32_t, 6> TEMPER{palette::STRAW_LIGHT, palette::STRAW, palette::BRONZE,
                                                      palette::PURPLE,      palette::BLUE,  palette::BLUE_PALE};

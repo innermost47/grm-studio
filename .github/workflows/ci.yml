@@ -1,10 +1,10 @@
-# Every push to dev or main, and every pull request, builds the studio and runs its tests on Windows, Linux and
+# Every push to main, and every pull request, builds the studio and runs its tests on Windows, Linux and
 # macOS, so that nothing specific to one system creeps in.
 name: CI
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

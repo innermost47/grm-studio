@@ -10,6 +10,7 @@
 
 #include "app/room/head_dial.hpp"
 #include "app/room/room_camera.hpp"
+#include "constants/angles.hpp"
 #include "constants/ui/room_view.hpp"
 #include "models/pose.hpp"
 #include "support/test_report.hpp"
@@ -75,5 +76,27 @@ int main()
                   "a floor round the eyes: drawn where it is seen, cut at the eyes, nothing above the horizon");
     report.expect(inside.polygon({{2.0, 2.0, 0.0}, {3.0, 2.0, 0.0}, {3.0, 3.0, 0.0}}).isEmpty(),
                   "a polygon all behind the eyes: nothing drawn");
+
+    // eyes raised and looking down on a place from outside: what is straight ahead drawn at the centre, the floor
+    // read back where it is drawn, nearer things lower on the screen
+    const Pose above{{-6.0, 3.0, 6.0}, 0.0, -35.0};
+    const RoomCamera looking_down(above, bounds, 50.0, 0.5);
+    const double down = 35.0 * angles::RADIANS_PER_DEGREE;
+    const Vector3 straight{-6.0 + 5.0 * std::cos(down), 3.0, 6.0 - 5.0 * std::sin(down)};
+    const auto centred = looking_down.project(straight);
+    bool floor_round_trip = true;
+    for (const Vector3 p : {Vector3{1.0, 1.0, 0.0}, Vector3{6.0, 5.0, 0.0}, Vector3{3.0, 3.0, 0.0}})
+    {
+        const auto drawn = looking_down.project(p);
+        const auto back = drawn ? looking_down.on_plane(*drawn, 0.0) : std::nullopt;
+        floor_round_trip =
+            floor_round_trip && back && std::fabs(back->x - p.x) < 1e-3 && std::fabs(back->y - p.y) < 1e-3;
+    }
+    const auto near_floor = looking_down.project({0.0, 3.0, 0.0});
+    const auto far_floor = looking_down.project({8.0, 3.0, 0.0});
+    report.expect(centred && std::fabs(centred->x - bounds.getCentreX()) < 1e-3f &&
+                      std::fabs(centred->y - bounds.getCentreY()) < 1e-3f && floor_round_trip && near_floor &&
+                      far_floor && near_floor->y > far_floor->y,
+                  "eyes looking down from outside: straight ahead at the centre, the floor read back, nearer lower");
     return report.finish();
 }

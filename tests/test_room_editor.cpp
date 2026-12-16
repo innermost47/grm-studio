@@ -9,6 +9,7 @@
 
 #include "constants/body.hpp"
 #include "constants/handpan/scales.hpp"
+#include "constants/places.hpp"
 #include "constants/room_tail.hpp"
 #include "constants/rooms.hpp"
 #include "models/composition.hpp"
@@ -85,5 +86,20 @@ int main()
     report.expect(finished.room.faces == RoomFinishes::finished({8.0, 6.0, 2.8}, RoomFinish::dead).faces &&
                       finished.room.size == before.room.size && finished.room.furnished_share == 0.3,
                   "a finish: every face, the size and the furniture kept");
+
+    Composition booth = corner_player();
+    RoomEditor::start_from(booth, places::PRESETS[2]);
+    const Pose& in_booth = booth.players[0].place;
+    report.expect(booth.room_name == "Vocal booth" && booth.room.size == places::PRESETS[2].size &&
+                      booth.room.faces == RoomFinishes::finished(places::PRESETS[2].size, RoomFinish::dead).faces &&
+                      in_booth.position.x <= places::PRESETS[2].size.x - margin &&
+                      in_booth.position.y <= places::PRESETS[2].size.y - margin && RoomEditor::preset_of(booth) == 2U,
+                  "a place offered: its name, size and finish, the player inside, the place told back");
+    RoomEditor::set_face(booth, RoomFace::floor, SurfaceMaterialId::marble_floor);
+    report.expect(!RoomEditor::preset_of(booth), "a face changed: no longer the place offered");
+    bool offered = true;
+    for (const PlacePreset& place : places::PRESETS)
+        offered = offered && RoomEditor::held(place.size) == place.size;
+    report.expect(offered, "every place offered within the sizes a shoebox can take");
     return report.finish();
 }

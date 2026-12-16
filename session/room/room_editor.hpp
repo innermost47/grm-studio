@@ -4,16 +4,21 @@
 // What building the room does to what is composed (ticket 36): its size, held between the smallest room a shoebox can
 // be made and the largest the studio holds (constants/rooms.hpp, constants/room_tail.hpp), each player kept inside
 // with their stand, half body::PLAYERS_APART from the walls (as session/players/stand_editor.hpp places them); a
-// face's material; a finish for every face (scene/room/room_finishes.hpp).
+// face's material; a finish for every face (scene/room/room_finishes.hpp); a place offered to start from
+// (constants/places.hpp).
 #pragma once
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
+#include <string>
 
 #include "constants/body.hpp"
+#include "constants/places.hpp"
 #include "constants/room_tail.hpp"
 #include "constants/rooms.hpp"
 #include "models/composition.hpp"
+#include "models/place_preset.hpp"
 #include "models/pose.hpp"
 #include "models/room_face.hpp"
 #include "models/room_finish.hpp"
@@ -67,6 +72,27 @@ public:
     static void finish(Composition& c, RoomFinish finish)
     {
         c.room.faces = RoomFinishes::finished(c.room.size, finish).faces;
+    }
+
+    // the room made as `place` is: its name, size (the players kept inside) and finish
+    static void start_from(Composition& c, const PlacePreset& place)
+    {
+        c.room_name = std::string(place.name);
+        resize(c, place.size);
+        finish(c, place.finish);
+    }
+
+    // the place offered `c`'s room is, if it is one of them as offered (its name, size and finish)
+    static std::optional<std::size_t> preset_of(const Composition& c)
+    {
+        for (std::size_t p = 0; p < places::PRESETS.size(); ++p)
+        {
+            const PlacePreset& place = places::PRESETS[p];
+            if (c.room_name == place.name && c.room.size == place.size &&
+                c.room.faces == RoomFinishes::finished(place.size, place.finish).faces)
+                return p;
+        }
+        return std::nullopt;
     }
 };
 } // namespace grms

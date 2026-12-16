@@ -10,6 +10,7 @@
 #include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
+#include "constants/ui/room_creator.hpp"
 #include "constants/ui/room_view.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/stand.hpp"
@@ -44,6 +45,7 @@ StudioView::StudioView(StudioAudio& audio)
     stand_split_.on_drag = [this](int dy) { set_players_height(dragged_from_ + dy); };
     addChildComponent(roll_panel_);
     top_bar_.on_settings = [this] { open_settings(); };
+    top_bar_.on_room = [this] { build_room(); };
     room_.on_moved = [this] {
         panel_.refresh();
         stand_.refresh();
@@ -150,6 +152,8 @@ void StudioView::refresh()
 
 void StudioView::advance(double seconds)
 {
+    if (room_built_)
+        close_room();
     top_bar_.advance(seconds);
     room_.advance(seconds);
     roll_panel_.roll().advance(seconds);
@@ -186,6 +190,8 @@ void StudioView::resized()
         asked_->setBounds(getLocalBounds());
     if (choosing_ != nullptr)
         choosing_->setBounds(getLocalBounds());
+    if (building_ != nullptr)
+        building_->setBounds(getLocalBounds());
 }
 
 bool StudioView::undo()
@@ -373,6 +379,32 @@ void StudioView::choose_loaded()
     };
     addAndMakeVisible(*choosing_);
     choosing_->setBounds(getLocalBounds());
+}
+
+void StudioView::build_room()
+{
+    if (building_ != nullptr)
+        return;
+    creator_ = std::make_unique<RoomCreator>(audio_);
+    creator_->on_changed = [this] {
+        refresh();
+        top_bar_.repaint();
+    };
+    // closed at the next vertical blank, once the click that asks it has returned (its button is inside what goes)
+    const auto close = [this] { room_built_ = true; };
+    creator_->on_done = close;
+    building_ = std::make_unique<Modal>("Build the room", *creator_, room_creator::CONTENT_HEIGHT, room_creator::WIDTH);
+    building_->on_close = close;
+    addAndMakeVisible(*building_);
+    building_->setBounds(getLocalBounds());
+}
+
+void StudioView::close_room()
+{
+    room_built_ = false;
+    building_.reset();
+    creator_.reset();
+    grabKeyboardFocus();
 }
 
 void StudioView::close_chooser()

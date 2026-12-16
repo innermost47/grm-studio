@@ -54,5 +54,6 @@ private:
     std::unique_ptr<ProjectDocument> document_;
     std::unique_ptr<StudioMenu> menu_;
     std::unique_ptr<juce::FileChooser> chooser_;
+    bool first_room_ = false; // the studio began with a project of its own: its room to build once it plays
 };
 } // namespace grms::ui

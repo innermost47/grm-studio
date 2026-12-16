@@ -227,6 +227,7 @@ public:
         Composition composition{setup_.project.conductor, {}};
         composition.players = setup_.project.players;
         composition.room = setup_.project.room;
+        composition.room_name = setup_.project.room_name;
         for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
         {
             composition.parts.push_back(pan.parts);
@@ -532,7 +533,8 @@ public:
     }
 
     // the room built (session/room/room_editor.hpp), each change a step of the history, heard once the scene solver has
-    // designed it again: its size (held; the players and the listener kept inside), a face's material, a finish
+    // designed it again: its size (held; the players and the listener kept inside), a face's material, a finish, its
+    // name, or all of them from a place offered (constants/places.hpp)
     void resize_room(const Vector3& size)
     {
         edit_stand([&](Composition& c) { RoomEditor::resize(c, size); });
@@ -544,6 +546,14 @@ public:
     void finish_room(RoomFinish finish)
     {
         edit_stand([&](Composition& c) { RoomEditor::finish(c, finish); });
+    }
+    void rename_room(const std::string& name)
+    {
+        edit_stand([&](Composition& c) { c.room_name = name; });
+    }
+    void start_from(const PlacePreset& place)
+    {
+        edit_stand([&](Composition& c) { RoomEditor::start_from(c, place); });
     }
 
     void move_listener(const Pose& listener)
@@ -637,6 +647,7 @@ private:
     // what is composed set, played from the next block on
     void compose(const Composition& composition)
     {
+        setup_.project.room_name = composition.room_name;
         const bool rebuilt = !(composition.room == setup_.project.room);
         if (rebuilt) // the room first: the players stand in it, the scene is designed in it
         {

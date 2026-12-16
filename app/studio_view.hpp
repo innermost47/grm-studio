@@ -25,6 +25,7 @@
 #include "app/widgets/conductor_panel.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/load_chooser.hpp"
+#include "app/widgets/room_creator.hpp"
 #include "app/widgets/modal.hpp"
 #include "app/widgets/room_view.hpp"
 #include "app/widgets/split_handle.hpp"
@@ -88,6 +89,12 @@ public:
     // the instruments the machine plays chosen in a modal (app/widgets/load_chooser.hpp); the chooser open, or null
     void choose_loaded();
     LoadChooser* load_chooser() { return chooser_.get(); }
+    // step one of a project: the room built in a large modal (app/widgets/room_creator.hpp), before anything is
+    // composed; the creator open, or null
+    void build_room();
+    void close_room();
+    RoomCreator* room_creator() { return creator_.get(); }
+    TopBar& top_bar() { return top_bar_; }
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -125,5 +132,8 @@ private:
     int asked_count_ = 0; // which question an answer queued is for
     std::unique_ptr<LoadChooser> chooser_;
     std::unique_ptr<Modal> choosing_;
+    std::unique_ptr<RoomCreator> creator_;
+    std::unique_ptr<Modal> building_;
+    bool room_built_ = false; // the room creator closed at the next advance()
 };
 } // namespace grms::ui

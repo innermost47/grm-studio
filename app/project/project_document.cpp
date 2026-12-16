@@ -41,23 +41,24 @@ bool ProjectDocument::modified() const
     return !opening_ && session != nullptr && session->setup().project != saved_;
 }
 
-void ProjectDocument::session_opened()
+bool ProjectDocument::session_opened()
 {
     if (!opening_)
-        return;
+        return false;
     auto [file, project] = std::move(*opening_);
     opening_.reset();
     const StudioSession* session = audio_.session();
     if (session == nullptr || session->setup().project != project)
     {
         report("The project could not open", audio_.status());
-        return;
+        return false;
     }
     file_ = file;
     saved_ = std::move(project);
     if (file_ != juce::File())
         remember(file_);
     changed();
+    return file_ == juce::File();
 }
 
 void ProjectDocument::create()

@@ -75,6 +75,8 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/peak_meter.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/instrument_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/place_view.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/room_creator.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/section_card.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/player_card.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/removal_question.cpp

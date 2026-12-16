@@ -35,8 +35,9 @@ public:
     // `blank`: the project a new one starts as, and the one the studio opens with (untitled)
     ProjectDocument(StudioAudio& audio, StudioPreferences& preferences, StudioProject blank, Ask ask, Choose choose);
 
-    // what StudioAudio::on_session calls: the project opening kept when its session plays it, else refused
-    void session_opened();
+    // what StudioAudio::on_session calls: the project opening kept when its session plays it, else refused; whether
+    // a new project has just begun (New: its room to build first)
+    bool session_opened();
 
     void create();                     // New
     void open();                       // Open...

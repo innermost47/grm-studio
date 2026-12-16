@@ -69,6 +69,15 @@ public:
         return 24.0 * std::numbers::ln10 * volume() / (sound_speed() * absorption_area(frequency));
     }
 
+    // the one number a room's reverberation time is told by: the mean of the mid octave bands [ISO3382] (s)
+    double told_reverb_time() const
+    {
+        double sum = 0.0;
+        for (const double band : rooms::MID_BANDS)
+            sum += reverb_time(band);
+        return sum / static_cast<double>(rooms::MID_BANDS.size());
+    }
+
     // the reverberant energy for a source of unit power ratio (radiating alike everywhere, as on its axis), against
     // the direct sound's at the reference distance: 1 / r_c^2
     double reverberant_energy(double frequency) const

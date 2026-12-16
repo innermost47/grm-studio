@@ -11,14 +11,16 @@
 
 #include "app/widgets/equations_panel.hpp"
 #include "app/widgets/icon_button.hpp"
+#include "constants/ui/sizes.hpp"
 
 namespace grms::ui
 {
 class Modal : public juce::Component
 {
 public:
-    // `content` must outlive the modal
-    Modal(const juce::String& title, juce::Component& content, int content_height);
+    // `content` must outlive the modal; the dialog `width` wide (held within the window)
+    Modal(const juce::String& title, juce::Component& content, int content_height,
+          int width = dimensions::MODAL_WIDTH);
 
     std::function<void()> on_close;
 
@@ -31,7 +33,7 @@ public:
 private:
     juce::String title_;
     juce::Component& content_;
-    int content_height_;
+    int content_height_, width_;
     EquationsPanel equations_;
     IconButton close_;
 };

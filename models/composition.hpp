@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "models/conductor.hpp"
@@ -23,6 +24,7 @@ struct Composition
     std::vector<Player> players{};
     std::vector<handpan::PlacedHandPan> hand_pans{}; // without their parts
     ShoeboxRoom room{};
+    std::string room_name{};
 
     bool operator==(const Composition&) const = default;
 };

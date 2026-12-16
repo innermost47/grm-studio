@@ -11,7 +11,8 @@
 // second player beside them at a D Celtic minor. Then the same project opened on a machine that plays two of its three
 // hand pans: the dialog that chooses which (renders/studio_load.png). Between them, back at the listener's eyes, the
 // guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan
-// raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png).
+// raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png). Then the room built, step one
+// of a project, as it is (renders/studio_room.png) and started from the live room offered (studio_room_live.png).
 #include <array>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "app/studio_view.hpp"
 #include "app/roll/hand_pan_roll_panel.hpp"
 #include "app/widgets/room_view.hpp"
+#include "constants/places.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/conductor.hpp"
@@ -46,6 +48,8 @@ constexpr int PLAYED_SHOT_BLOCKS = 117; // two steps of the groove at 96 BPM apa
 const juce::Point<float> GUIDE_MOVE{-90.0f, -25.0f}; // px the pointer goes, moving the stand
 const juce::Point<float> GUIDE_TURN{-120.0f, 0.0f};  // turning it (30 degrees)
 const juce::Point<float> GUIDE_RAISE{0.0f, -40.0f};  // raising the hand pan
+constexpr std::size_t LIVE_ROOM = 3; // the live room, among the places offered
+static_assert(grms::places::PRESETS[LIVE_ROOM].name == "Live room");
 constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
@@ -192,6 +196,19 @@ int main()
             !guide(shift, GUIDE_TURN, "studio_guide_turn.png") ||
             !guide(grms::test::COMMAND, GUIDE_RAISE, "studio_guide_raise.png"))
             return 1;
+
+        // the room built, step one of a project: as it is, then started from the live room offered
+        view.build_room();
+        grms::ui::RoomCreator* creator = view.room_creator();
+        if (creator == nullptr || !capture(view, "studio_room.png"))
+            return 1;
+        const juce::Point<float> live = creator->place_point(LIVE_ROOM);
+        creator->mouseUp(grms::test::mouse(*creator, live, live, grms::test::LEFT, false));
+        play(DIVE_BLOCKS);
+        if (!capture(view, "studio_room_live.png"))
+            return 1;
+        view.undo();
+        view.close_room();
 
         // the same project on a machine that plays two of its three hand pans: the share of the block left to the
         // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)

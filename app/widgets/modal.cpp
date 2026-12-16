@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/widgets/modal.hpp"
 
+#include <algorithm>
+
 #include "app/style/typefaces.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/sizes.hpp"
@@ -14,8 +16,8 @@ namespace
 constexpr int TITLE_HEIGHT = 32; // the title's line, its close button on the right
 } // namespace
 
-Modal::Modal(const juce::String& title, juce::Component& content, int content_height)
-    : title_(title), content_(content), content_height_(content_height), close_("Close", Icon::close)
+Modal::Modal(const juce::String& title, juce::Component& content, int content_height, int width)
+    : title_(title), content_(content), content_height_(content_height), width_(width), close_("Close", Icon::close)
 {
     addAndMakeVisible(equations_);
     addAndMakeVisible(content_);
@@ -29,7 +31,8 @@ Modal::Modal(const juce::String& title, juce::Component& content, int content_he
 juce::Rectangle<int> Modal::dialog() const
 {
     const int height = 2 * dimensions::MODAL_PADDING + TITLE_HEIGHT + spacing::LG + content_height_;
-    return getLocalBounds().withSizeKeepingCentre(dimensions::MODAL_WIDTH, height);
+    const juce::Rectangle<int> room = getLocalBounds().reduced(spacing::XXL);
+    return getLocalBounds().withSizeKeepingCentre(std::min(width_, room.getWidth()), std::min(height, room.getHeight()));
 }
 
 void Modal::paint(juce::Graphics& g)

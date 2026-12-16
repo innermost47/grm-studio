@@ -18,7 +18,9 @@
 // places the playhead, and the card playing rings the letter of its repeat; a card folded narrows, no step undone.
 // Over each instrument in the room, what it plays (its card and part while the piece plays, its scale stopped); the
 // instrument picked the same everywhere, picked on a card's row or in the room. Beside the roll, its navigator: a box
-// shows the other's notes under the part or hides them, a card is composed, another instrument too (and picked).
+// shows the other's notes under the part or hides them, a card is composed, another instrument too (and picked). The
+// room built from the top bar: a place offered, a measure, a face's material, a face clicked in the view, each undone;
+// composing in it closes the creator.
 #include <array>
 #include <cmath>
 #include <vector>
@@ -30,6 +32,7 @@
 #include "app/studio_view.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/style/studio_look_and_feel.hpp"
+#include "constants/places.hpp"
 #include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/sizes.hpp"
@@ -41,7 +44,10 @@
 #include "models/handpan/hand_pan_part.hpp"
 #include "models/listening.hpp"
 #include "models/repeat_span.hpp"
+#include "models/place_preset.hpp"
+#include "models/room_face.hpp"
 #include "models/section.hpp"
+#include "models/shoebox_room.hpp"
 #include "session/conductor/song_compiler.hpp"
 #include "support/mouse_events.hpp"
 #include "support/simulated_studio.hpp"
@@ -372,6 +378,49 @@ int main()
                       "the roll's header: the part stepped in place and played by the card, renamed by its pencil, "
                       "its bars stepped");
         panel.leave();
+
+        // the room built (step one of a project): opened from the top bar, a place offered, a measure, a face
+        const juce::Point<float> room_text = view.top_bar().room_area().getCentre();
+        view.top_bar().mouseUp(test::mouse(view.top_bar(), room_text, room_text, test::LEFT, false));
+        ui::RoomCreator* creator = view.room_creator();
+        report.expect(creator != nullptr && creator->isVisible() && creator->getParentComponent() != nullptr,
+                      "the room's text in the top bar: the room built");
+        if (creator != nullptr)
+        {
+            const ShoeboxRoom before = session.setup().project.room;
+            const PlacePreset& booth = places::PRESETS[2];
+            const juce::Point<float> offered = creator->place_point(2);
+            creator->mouseUp(test::mouse(*creator, offered, offered, test::LEFT, false));
+            const StudioProject& built = session.setup().project;
+            const bool started = built.room.size == booth.size && built.room_name == booth.name &&
+                                 built.listener.position.x <= booth.size.x;
+            creator->measure(0).on_step(1);
+            const double longer = session.setup().project.room.size.x;
+            const auto floor = static_cast<std::size_t>(RoomFace::floor);
+            const SurfaceMaterialId floored = session.setup().project.room.faces[floor];
+            creator->face(RoomFace::floor).on_step(1);
+            const bool faced =
+                session.setup().project.room.faces[floor] != floored && creator->picked() == RoomFace::floor;
+            // a face clicked in the view: the one its row changes
+            ui::PlaceView& place = creator->view();
+            std::optional<RoomFace> seen;
+            juce::Point<float> on;
+            for (int y = 0; y < place.getHeight() && !seen; y += 8)
+                for (int x = 0; x < place.getWidth() && !seen; x += 8)
+                    if ((seen = place.face_at(on = {static_cast<float>(x), static_cast<float>(y)})))
+                        break;
+            if (seen)
+                place.mouseUp(test::mouse(place, on, on, test::LEFT, false));
+            const bool clicked = seen && creator->picked() == seen;
+            const bool undone = session.undo() && session.undo() && session.undo() &&
+                                session.setup().project.room == before;
+            report.expect(started && longer > booth.size.x && faced && clicked && undone,
+                          "the room built: a place offered taken whole, a measure stepped, a face's material stepped "
+                          "and picked, a face clicked in the view picked; each a step undone");
+            creator->done().onClick();
+            view.advance(now);
+            report.expect(view.room_creator() == nullptr, "composing in this room: the creator closed");
+        }
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return report.finish();

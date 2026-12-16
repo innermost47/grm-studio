@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <thread>
+#include <utility>
 
 #include "constants/handpan/scales.hpp"
 #include "constants/project.hpp"
@@ -67,8 +68,14 @@ void StudioApplication::initialise(const juce::String& command_line)
             choose(save, near, std::move(chosen));
         });
     audio_->on_session = [this] {
-        document_->session_opened();
+        const bool begun = document_->session_opened();
         window_->view().session_opened();
+        // a project begun (New, or the studio's first one when none is left to reopen): its room built first
+        // (Anthony, 16/12/2026); a project opened from a file has its own
+        if (begun || std::exchange(first_room_, false))
+            window_->view().build_room();
+        else if (document_->file() != juce::File())
+            window_->view().close_room();
     };
     commands_.registerAllCommandsForTarget(this);
     window_->addKeyListener(commands_.getKeyMappings());
@@ -84,6 +91,8 @@ void StudioApplication::initialise(const juce::String& command_line)
         project = document_->recent().getFile(0);
     if (project.existsAsFile())
         document_->open(project);
+    else
+        first_room_ = true;
 }
 
 void StudioApplication::shutdown()

@@ -10,17 +10,26 @@
 namespace grms::ui
 {
 RoomCamera::RoomCamera(const Pose& listener, juce::Rectangle<float> bounds)
-    : eyes_(listener.position), cos_yaw_(std::cos(listener.yaw * angles::RADIANS_PER_DEGREE)),
-      sin_yaw_(std::sin(listener.yaw * angles::RADIANS_PER_DEGREE)),
-      focal_(bounds.getWidth() / 2.0 / std::tan(room_view::FIELD_OF_VIEW / 2.0 * angles::RADIANS_PER_DEGREE)),
-      centre_(bounds.getCentreX(), bounds.getY() + static_cast<float>(room_view::HORIZON) * bounds.getHeight())
+    : RoomCamera({listener.position, listener.yaw}, bounds, room_view::FIELD_OF_VIEW, room_view::HORIZON)
+{
+}
+
+RoomCamera::RoomCamera(const Pose& eyes, juce::Rectangle<float> bounds, double field_of_view, double horizon)
+    : eyes_(eyes.position), cos_yaw_(std::cos(eyes.yaw * angles::RADIANS_PER_DEGREE)),
+      sin_yaw_(std::sin(eyes.yaw * angles::RADIANS_PER_DEGREE)),
+      cos_pitch_(std::cos(eyes.pitch * angles::RADIANS_PER_DEGREE)),
+      sin_pitch_(std::sin(eyes.pitch * angles::RADIANS_PER_DEGREE)),
+      focal_(bounds.getWidth() / 2.0 / std::tan(field_of_view / 2.0 * angles::RADIANS_PER_DEGREE)),
+      centre_(bounds.getCentreX(), bounds.getY() + static_cast<float>(horizon) * bounds.getHeight())
 {
 }
 
 Vector3 RoomCamera::local(const Vector3& point) const
 {
-    const double dx = point.x - eyes_.x, dy = point.y - eyes_.y;
-    return {cos_yaw_ * dx + sin_yaw_ * dy, -sin_yaw_ * dx + cos_yaw_ * dy, point.z - eyes_.z};
+    // turned by the yaw, then by the pitch (level: exactly the yaw's)
+    const double dx = point.x - eyes_.x, dy = point.y - eyes_.y, dz = point.z - eyes_.z;
+    const double ahead = cos_yaw_ * dx + sin_yaw_ * dy;
+    return {cos_pitch_ * ahead + sin_pitch_ * dz, -sin_yaw_ * dx + cos_yaw_ * dy, cos_pitch_ * dz - sin_pitch_ * ahead};
 }
 
 juce::Point<float> RoomCamera::screen(const Vector3& l) const
@@ -75,13 +84,14 @@ juce::Path RoomCamera::polygon(const std::vector<Vector3>& corners) const
 
 std::optional<Vector3> RoomCamera::on_plane(juce::Point<float> point, double height) const
 {
-    // the ray through the screen point, in the eyes' axes: (1, left, up)
+    // the ray through the screen point, in the eyes' axes: (1, left, up); turned back by the pitch
     const double left = (centre_.x - point.x) / focal_, up = (centre_.y - point.y) / focal_;
+    const double forward = cos_pitch_ - sin_pitch_ * up, climb = sin_pitch_ + cos_pitch_ * up;
     const double rise = height - eyes_.z;
-    if (up == 0.0 || rise / up < room_view::NEAR)
+    if (climb == 0.0 || rise / climb < room_view::NEAR)
         return std::nullopt; // the plane is not ahead along this ray
-    const double ahead = rise / up;
-    const double lx = ahead, ly = left * ahead;
+    const double along = rise / climb;
+    const double lx = forward * along, ly = left * along;
     return Vector3{eyes_.x + cos_yaw_ * lx - sin_yaw_ * ly, eyes_.y + sin_yaw_ * lx + cos_yaw_ * ly, height};
 }
 

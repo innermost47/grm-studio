@@ -229,6 +229,7 @@ public:
         composition.players = setup_.project.players;
         composition.room = setup_.project.room;
         composition.room_name = setup_.project.room_name;
+        composition.origin = origin_;
         for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
         {
             composition.parts.push_back(pan.parts);
@@ -543,13 +544,7 @@ public:
     }
     void move_room_face(RoomFace face, double by)
     {
-        const Vector3 shift = edit_stand([&](Composition& c) { return RoomEditor::move_face(c, face, by); });
-        if (!(shift == Vector3{}))
-        {
-            Pose listener = setup_.project.listener;
-            listener.position = VectorMath::add(listener.position, shift);
-            move_listener(RoomEditor::inside(listener, setup_.project.room.size));
-        }
+        edit_stand([&](Composition& c) { RoomEditor::move_face(c, face, by); });
     }
     void set_room_face(RoomFace face, SurfaceMaterialId material)
     {
@@ -663,9 +658,13 @@ private:
         const bool rebuilt = !(composition.room == setup_.project.room);
         if (rebuilt) // the room first: the players stand in it, the scene is designed in it
         {
+            // the listener where they stood in the place: moved as the axes' origin moved under them, kept inside
+            Pose listener = setup_.project.listener;
+            listener.position = VectorMath::add(listener.position, VectorMath::subtract(origin_, composition.origin));
             setup_.project.room = composition.room;
-            setup_.project.listener = RoomEditor::inside(setup_.project.listener, composition.room.size);
+            setup_.project.listener = RoomEditor::inside(listener, composition.room.size);
         }
+        origin_ = composition.origin;
         if (!composition.players.empty())
         {
             const Composition now = this->composition();
@@ -996,5 +995,6 @@ private:
     AudioGraph graph_;
     Listening listening_;
     CompositionHistory history_;
+    Vector3 origin_{}; // where the room's axes start in the place (models/composition.hpp)
 };
 } // namespace grms

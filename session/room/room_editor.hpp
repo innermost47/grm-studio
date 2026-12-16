@@ -70,13 +70,13 @@ public:
     static bool at_origin(RoomFace face) { return static_cast<std::size_t>(face) % 2 == 0; }
 
     // `face` moved out by `by` m (in: negative), the room held between the smallest and the largest; what is inside
-    // stays where it stands in the place, so a face at the axes' origin moves everything else along its axis by what
-    // it grew (each player with their stand, then kept inside). The floor stays: what stands on it would float. Returns
-    // how far the axes' origin moved under what is inside (what the listener, not composed, is moved by)
-    static Vector3 move_face(Composition& c, RoomFace face, double by)
+    // stays where it stands in the place, so a face at the axes' origin moves the origin (c.origin) and everything
+    // inside along its axis by what it grew (each player with their stand, then kept inside). The floor stays: what
+    // stands on it would float
+    static void move_face(Composition& c, RoomFace face, double by)
     {
         if (face == RoomFace::floor)
-            return {};
+            return;
         const std::size_t axis = axis_of(face);
         Vector3 size = c.room.size;
         VectorMath::component(size, axis) += by;
@@ -92,9 +92,9 @@ public:
                 moved.position = VectorMath::add(moved.position, shift);
                 StandEditor::move_player(c, p, moved);
             }
+            c.origin = VectorMath::subtract(c.origin, shift);
         }
         resize(c, size);
-        return shift;
     }
 
     static void set_face(Composition& c, RoomFace face, SurfaceMaterialId material)

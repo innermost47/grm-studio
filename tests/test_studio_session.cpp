@@ -27,6 +27,7 @@
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/hand.hpp"
 #include "models/listening.hpp"
+#include "models/room_face.hpp"
 #include "models/gesture.hpp"
 #include "models/played_touch.hpp"
 #include "models/pose.hpp"
@@ -247,6 +248,29 @@ int main()
                       listener.position.x <= rooms::SMALLEST_ROOM.x && listener.position.y <= rooms::SMALLEST_ROOM.y &&
                       !session.scene_error() && heard(session, handpan::D_KURD[2]) > 0.0f,
                   "the room built: the largest heard, undone, the smallest with the listener inside");
+
+    // the back wall pulled two metres out: the players and the listener carried along x (they stay where they stood
+    // in the place; this session's player, at the axes' origin, is also kept off the right wall), and back exactly as
+    // it is undone, carried again as it is done again
+    session.undo();
+    const Vector3 heard_from = session.setup().project.listener.position;
+    const Vector3 played_at = session.setup().project.players[0].place.position;
+    session.move_room_face(RoomFace::back, 2.0);
+    const auto along = [&](const Vector3& now, const Vector3& was, double x) {
+        return std::fabs(now.x - was.x - x) < 1e-9 && now.y == was.y && now.z == was.z;
+    };
+    const bool carried = along(session.setup().project.listener.position, heard_from, 2.0) &&
+                         std::fabs(session.setup().project.players[0].place.position.x - played_at.x - 2.0) < 1e-9;
+    session.undo();
+    const bool brought_back = session.setup().project.listener.position == heard_from &&
+                              session.setup().project.players[0].place.position == played_at;
+    session.redo();
+    const bool carried_again = along(session.setup().project.listener.position, heard_from, 2.0);
+    session.undo();
+    session.wait_idle();
+    report.expect(carried && brought_back && carried_again && !session.scene_error(),
+                  "the back wall pulled out: the players and the listener carried along, brought back as it is "
+                  "undone, carried again as it is done again");
 
     bool refused = false;
     try

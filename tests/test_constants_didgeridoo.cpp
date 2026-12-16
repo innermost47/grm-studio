@@ -63,8 +63,9 @@ void check_models(test::TestReport& report)
 {
     // [F06] Table I against what [T06] measured
     report.expect(LENGTH.low() <= 1.3 && 1.3 <= LENGTH.high(), "Table I's length is a measured one");
-    report.expect_near(MODEL_TRACT_RESONANCES[0], HIGH_TONGUE_PEAKS[0], 0.01,
-                       "Table I's first tract resonance is the measured 1.5 kHz");
+    report.expect(QUALITY_BAND_LOW <= MODEL_TRACT_MINIMA[0] && MODEL_TRACT_MINIMA[1] <= 3000.0,
+                  "Table I's tract minima lie where formants are measured, 1-3 kHz [T06]");
+    report.expect(TRACT_PEAKS.holds(HIGH_TONGUE_FIRST_PEAK.value), "the first high-tongue peak is a measured height");
     report.expect(TRACT_PEAKS.holds(MODEL_TRACT_IMPEDANCE), "Table I's tract impedance is a measured peak height");
     report.expect(MOUTH_PRESSURES.holds(MODEL_MOUTH_PRESSURE), "Table I's blowing pressure was measured");
     report.expect(MODEL_STEADY_AREA < PEAK_OPEN_AREAS.low, "the steady lip area lies below the measured peaks");

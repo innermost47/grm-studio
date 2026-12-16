@@ -75,9 +75,9 @@ criteria against the measured impedances).
     **300 ω Pa s m⁻³**, i.e. **2 to 6 MPa s m⁻³** between 1 and 3 kHz [F06]; trachea about **20 mm** in diameter,
     `ρc/S` about **1 MPa s m⁻³** [F06];
   - high tongue: a narrow passage of about **10 mm** effective diameter from the tongue's root to the lips [F06];
-  - the simplified tract of [F06] Fig. 2(d) and Table I: **two series LRC branches** (resonances at **1.5** and
-    **2.5 kHz**, **Q = 10**, `(L/C)^½` = **4 MPa s m⁻³**) in parallel with an **LR branch** (glottis, area **20
-    mm²**, effective length **5 mm**, and the lungs).
+  - the simplified tract of [F06] Fig. 2(d) and Table I: **two series LRC branches** (their series resonances, the
+    tract's impedance **minima**, at **1.5** and **2.5 kHz**, **Q = 10**, `(L/C)^½` = **4 MPa s m⁻³**) in parallel
+    with an **LR branch** (glottis, area **20 mm²**, effective length **5 mm**, and the lungs).
 
 ### The lips
 
@@ -182,7 +182,7 @@ value" = a value [F06] uses in its model without a range: a starting point, neve
 | Tract resonances, high tongue | 1.5, 2.1, 2.8 kHz | measured peaks | [T06] |
 | Tract peak heights | 2-10 MPa s m⁻³ | measured | [T06] |
 | Tract, low tongue | ~1 MPa s m⁻³ | measured | [T06] |
-| Tract model (Table I) | 1.5, 2.5 kHz; Q 10; 4 MPa s m⁻³ | model values | [F06] |
+| Tract model (Table I) | minima 1.5, 2.5 kHz; Q 10; 4 MPa s m⁻³ | model values | [F06] |
 | Mouth pressure | 1.4 kPa | 0.8-2 kPa (±43 %) | [T06]; 1 kPa in [F06] Table I |
 | Flow | 0.2 L/s | 0.1-0.3 L/s (±50 %) | [T06] |
 | Inhalation | 0.2 s | typical | [T06] |

@@ -34,7 +34,7 @@ public:
 
     // a face clicked, or its handle grabbed
     std::function<void(RoomFace)> on_face;
-    // the room changed by a handle
+    // the room changed by a handle, or the listener moved
     std::function<void()> on_room;
 
     // the place read again from the session (its room, its instruments, the listener)

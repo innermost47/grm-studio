@@ -334,6 +334,8 @@ void PlaceView::mouseUp(const juce::MouseEvent& e)
     if (moving_listener_)
     {
         moving_listener_ = false;
+        if (on_room) // what shows the listener elsewhere drawn again
+            on_room();
         repaint();
         return;
     }

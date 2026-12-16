@@ -36,7 +36,6 @@ void RoomView::refresh()
         repaint();
         return;
     }
-    listener_ = session->setup().project.listener;
     for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
     {
         poses_.push_back(session->setup().project.hand_pans[i].pose);
@@ -50,23 +49,30 @@ void RoomView::refresh()
 
 RoomCamera RoomView::camera() const { return {eyes(), getLocalBounds().toFloat()}; }
 
+Pose RoomView::listener() const
+{
+    const StudioSession* session = audio_.session();
+    return session != nullptr ? session->setup().project.listener : session::FIRST_LISTENER;
+}
+
 Pose RoomView::eyes() const
 {
+    const Pose listener = this->listener();
     if (depth_ <= 0.0 || dived_ >= poses_.size())
-        return listener_;
+        return listener;
     const Pose& pan = poses_[dived_];
     const double yaw = pan.yaw * angles::RADIANS_PER_DEGREE;
     Pose player;
     player.position = {pan.position.x - room_view::DIVE_DISTANCE * std::cos(yaw),
-                       pan.position.y - room_view::DIVE_DISTANCE * std::sin(yaw), listener_.position.z};
+                       pan.position.y - room_view::DIVE_DISTANCE * std::sin(yaw), listener.position.z};
     player.yaw = pan.yaw;
     const double t = depth_ * depth_ * (3.0 - 2.0 * depth_); // eased in and out
-    const double turn = std::remainder(player.yaw - listener_.yaw, 360.0); // the shorter way round
+    const double turn = std::remainder(player.yaw - listener.yaw, 360.0); // the shorter way round
     Pose seen;
-    seen.position = {listener_.position.x + t * (player.position.x - listener_.position.x),
-                     listener_.position.y + t * (player.position.y - listener_.position.y),
-                     listener_.position.z + t * (player.position.z - listener_.position.z)};
-    seen.yaw = listener_.yaw + t * turn;
+    seen.position = {listener.position.x + t * (player.position.x - listener.position.x),
+                     listener.position.y + t * (player.position.y - listener.position.y),
+                     listener.position.z + t * (player.position.z - listener.position.z)};
+    seen.yaw = listener.yaw + t * turn;
     return seen;
 }
 
@@ -93,8 +99,7 @@ void RoomView::mouseDoubleClick(const juce::MouseEvent& event)
 {
     if (on_dial(event.position))
     {
-        listener_ = session::FIRST_LISTENER; // back to where the studio starts them
-        listener_moved();
+        move_listener(session::FIRST_LISTENER); // back to where the studio starts them
         return;
     }
     const RoomCamera view = camera();
@@ -307,14 +312,15 @@ void RoomView::aim(juce::Point<float> pointer)
     const juce::Point<float> from = pointer - dial().getCentre();
     if (from.getDistanceFromOrigin() < room_view::HEAD_DOT)
         return; // on the head itself: no direction
-    listener_.yaw = HeadDial::yaw_toward(from);
-    listener_moved();
+    Pose turned = listener();
+    turned.yaw = HeadDial::yaw_toward(from);
+    move_listener(turned);
 }
 
-void RoomView::listener_moved()
+void RoomView::move_listener(const Pose& listener)
 {
     if (StudioSession* session = audio_.session())
-        session->move_listener(listener_);
+        session->move_listener(listener);
     if (on_moved)
         on_moved();
     repaint();
@@ -328,7 +334,8 @@ void RoomView::paint_head(juce::Graphics& g) const
     g.drawEllipse(dial, borders::HAIRLINE);
     // the head seen from above, the room's x axis up: the wedge points where it faces
     const juce::Point<float> centre = dial.getCentre();
-    const float facing = HeadDial::facing(listener_.yaw);
+    const double facing_yaw = listener().yaw;
+    const float facing = HeadDial::facing(facing_yaw);
     juce::Path wedge;
     wedge.addPieSegment(dial.reduced(spacing::SM), facing - room_view::HEAD_WEDGE, facing + room_view::HEAD_WEDGE,
                         0.0f);
@@ -338,7 +345,7 @@ void RoomView::paint_head(juce::Graphics& g) const
     g.fillEllipse(juce::Rectangle<float>(room_view::HEAD_DOT, room_view::HEAD_DOT).withCentre(centre));
     g.setColour(juce::Colour(colours::TEXT_DIM));
     g.setFont(Typefaces::get().body(typography::CAPTION));
-    const int yaw = static_cast<int>(std::lround(std::remainder(listener_.yaw, 360.0)));
+    const int yaw = static_cast<int>(std::lround(std::remainder(facing_yaw, 360.0)));
     g.drawText(juce::String::fromUTF8("you  \xc2\xb7  yaw ") + juce::String(yaw) + juce::String::fromUTF8("\xc2\xb0"),
                juce::Rectangle<float>(dial.getX() - size, dial.getBottom() + spacing::SM, 3.0f * size,
                                       typography::CAPTION + spacing::SM),
@@ -358,7 +365,7 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
 {
     drag_ = Drag::none;
     pressed_.reset();
-    yaw_at_press_ = listener_.yaw;
+    yaw_at_press_ = listener().yaw;
     if (on_dial(event.position))
     {
         drag_ = Drag::aiming; // at once, no drag to wait for
@@ -418,8 +425,9 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
     }
     if (drag_ == Drag::turning)
     {
-        listener_.yaw = yaw_at_press_ - event.getDistanceFromDragStartX() * room_view::TURN_DEGREES_PER_PIXEL;
-        listener_moved();
+        Pose turned = listener();
+        turned.yaw = yaw_at_press_ - event.getDistanceFromDragStartX() * room_view::TURN_DEGREES_PER_PIXEL;
+        move_listener(turned);
         return;
     }
     if (drag_ == Drag::raising || drag_ == Drag::lifting) // as high as the pointer went, at the instrument's depth

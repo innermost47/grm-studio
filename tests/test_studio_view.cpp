@@ -474,12 +474,27 @@ int main()
                               std::fabs(walked.y - heard_at.position.y + 1.0) < 1e-6 && walked.z == heard_at.position.z,
                           "the listener's head dragged a metre on and a metre right across the floor");
 
-            // composing in it keeps the room as one step
-            const PlacePreset& hall = places::PRESETS[4];
-            const juce::Point<float> offered_hall = creator->place_point(4);
-            creator->mouseUp(test::mouse(*creator, offered_hall, offered_hall, test::LEFT, false));
+            // composing in it at once: the listener stays where they were put, even as the head is turned in the room
+            // afterwards (the room's view reads their place from the session, not from what it drew before)
             creator->done().onClick();
             view.settle(); // the next frame
+            ui::RoomView& room_seen = view.room();
+            const juce::Point<float> sideways =
+                room_seen.dial().getCentre().translated(room_seen.dial().getWidth() / 2.0f, 0.0f);
+            room_seen.mouseDown(test::mouse(room_seen, sideways, sideways, test::LEFT, false));
+            room_seen.mouseUp(test::mouse(room_seen, sideways, sideways, test::LEFT, false));
+            report.expect(view.room_creator() == nullptr && session.setup().project.listener.position == walked,
+                          "composing in the room at once, the head turned afterwards: the listener stays where they "
+                          "were put");
+
+            // composing in it keeps the room as one step
+            view.build_room();
+            const PlacePreset& hall = places::PRESETS[4];
+            ui::RoomCreator& built_again = *view.room_creator();
+            const juce::Point<float> offered_hall = built_again.place_point(4);
+            built_again.mouseUp(test::mouse(built_again, offered_hall, offered_hall, test::LEFT, false));
+            built_again.done().onClick();
+            view.settle();
             const bool composed = view.room_creator() == nullptr && session.setup().project.room.size == hall.size;
             const bool one_step = view.undo() && session.setup().project.room == before;
 

@@ -105,12 +105,13 @@ private:
     bool handles_stand() const { return drag_ != Drag::none && drag_ != Drag::turning && drag_ != Drag::aiming; }
     // the head turned to face `pointer`, seen from above in the dial
     void aim(juce::Point<float> pointer);
-    // the listener moved: the scene follows, the panels are told
-    void listener_moved();
+    // where the listener is: the session's, read each time (whoever moved them: the room creator too)
+    Pose listener() const;
+    // the listener moved there: the scene follows, the panels are told
+    void move_listener(const Pose& listener);
     void paint_hint(juce::Graphics& g, const juce::String& text) const;
 
     StudioAudio& audio_;
-    Pose listener_;                    // as drawn: it turns at once, the scene follows
     std::vector<Pose> poses_;          // each instrument's, by hand pan of the project (drawn or not)
     std::vector<HandPanFigure> figures_; // the instruments played (each says which it is)
     std::vector<float> glow_db_;       // each instrument's level as lit, falling back after a strike

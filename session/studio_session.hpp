@@ -140,6 +140,14 @@ public:
     // the gestures `player` could not play since it was last asked (two hands have their limits)
     std::uint64_t refused(std::size_t player) { return player < performers_.size() ? performers_[player]->refused() : 0; }
 
+    std::size_t player_count() const { return performers_.size(); }
+
+    // one thread but the audio one: the oldest touch `player`'s hands played (or that they refused) not yet read
+    std::optional<PlayedTouch> played(std::size_t player)
+    {
+        return player < performers_.size() ? performers_[player]->played() : std::nullopt;
+    }
+
     // who `player` is, from the next block on
     void set_player(std::size_t player, const PlayerHands& hands)
     {

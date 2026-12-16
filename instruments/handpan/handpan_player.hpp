@@ -24,7 +24,8 @@
 // The expression reaches a note while its key is held (Gesture::held): the fingers follow the wheels to the sample.
 //
 // The hand pans are reached through `Pans` (session/players/handpan_performer.hpp, or a test's): count(), sound(pan)
-// (null before its first model), strike(pan, note, velocity, point), lay(pan, note, point, force), lift(pan, note).
+// (null before its first model), strike(pan, note, velocity, point, hand), lay(pan, note, point, force, hand),
+// lift(pan, note).
 #pragma once
 
 #include <algorithm>
@@ -318,7 +319,7 @@ private:
         }
         else if (gesture.press > 0.0)
             lay(p, f, chosen.hand, point, gesture.press, at);
-        at.pans.strike(p, gesture.note, hand_velocity(gesture.velocity, chosen.hand, at.player), point);
+        at.pans.strike(p, gesture.note, hand_velocity(gesture.velocity, chosen.hand, at.player), point, chosen.hand);
     }
 
     // the finger of a held field where the expression wants it: none, a harmonic's (the hand that did not strike), a
@@ -338,7 +339,7 @@ private:
         const TouchPoint point = harmonic ? harmonic_finger(bend_) : s.struck;
         if (s.finger)
         {
-            at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press_));
+            at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press_), *s.finger);
             return;
         }
         const Hand hand = harmonic ? TwoHands::other(s.struck_by) : s.struck_by;
@@ -366,7 +367,7 @@ private:
         hands_.hold(hand);
         s.finger = hand;
         s.due.reset();
-        at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press));
+        at.pans.lay(pan, note_of(at, pan, field), point, RestingFinger::force(press), hand);
     }
 
     // the finger on the field lifts (if one lies there, or waits for its hand)

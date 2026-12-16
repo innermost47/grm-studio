@@ -33,6 +33,9 @@ public:
     // pixels per metre at a room point's depth (to size what is drawn there)
     float scale_at(const Vector3& point) const;
 
+    // where the eyes are, in the room
+    const Vector3& eyes() const { return eyes_; }
+
 private:
     // a room point in the eyes' axes: x ahead, y to the left, z up
     Vector3 local(const Vector3& point) const;

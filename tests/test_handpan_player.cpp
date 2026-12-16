@@ -65,6 +65,7 @@ struct Touch
     int velocity;
     TouchPoint point;
     double force;
+    std::optional<Hand> hand; // the hand that struck, or whose finger lies
 };
 
 // the hand pans as the player reaches them, what it asks of them recorded
@@ -77,15 +78,15 @@ struct RecordingEngine
 
     std::size_t count() const { return models.size(); }
     const handpan::SoundModel* sound(std::size_t pan) const { return pan < models.size() ? models[pan] : nullptr; }
-    void strike(std::size_t pan, int note, int velocity, TouchPoint point)
+    void strike(std::size_t pan, int note, int velocity, TouchPoint point, Hand hand)
     {
-        touches.push_back({pan, TouchKind::strike, note, velocity, point, 0.0});
+        touches.push_back({pan, TouchKind::strike, note, velocity, point, 0.0, hand});
     }
-    void lay(std::size_t pan, int note, TouchPoint point, double force)
+    void lay(std::size_t pan, int note, TouchPoint point, double force, Hand hand)
     {
-        touches.push_back({pan, TouchKind::rest, note, 0, point, force});
+        touches.push_back({pan, TouchKind::rest, note, 0, point, force, hand});
     }
-    void lift(std::size_t pan, int note) { touches.push_back({pan, TouchKind::lift, note, 0, {}, 0.0}); }
+    void lift(std::size_t pan, int note) { touches.push_back({pan, TouchKind::lift, note, 0, {}, 0.0, {}}); }
 
     // the velocity of the last strike (0 if none), forgetting what was recorded
     int struck()

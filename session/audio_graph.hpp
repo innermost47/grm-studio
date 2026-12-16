@@ -76,6 +76,7 @@ public:
                     played_by_[played[i]] = {p, i};
         }
         clock_ = 0;
+        samples_played_.store(0, std::memory_order_relaxed);
         sample_rate_ = designer.sample_rate();
         scene_worker_ = &scene;
         block_ = std::max(1, max_block);
@@ -121,6 +122,9 @@ public:
 
     // the song's clock: played, paused, stopped and its tempo set from any thread
     Transport& transport() { return transport_; }
+
+    // any thread: the samples played so far (the clock touches are told on: models/played_touch.hpp)
+    std::int64_t samples_played() const { return samples_played_.load(std::memory_order_relaxed); }
 
     // any thread but the audio one: the loudest an instrument radiated since it was last asked (full scale at 1 m)
     float radiated(std::size_t voice) { return voice < radiated_.size() ? radiated_[voice].exchange(0.0f) : 0.0f; }
@@ -188,6 +192,7 @@ private:
             done = until;
         }
         clock_ += count;
+        samples_played_.store(clock_, std::memory_order_relaxed);
         keep_radiated(count);
         scene_.render(std::span<const float* const>(heard_.data(), heard), left, right, count);
     }
@@ -325,6 +330,7 @@ private:
     std::vector<InstrumentPlayer*> players_;
     std::vector<std::optional<PlayedBy>> played_by_;
     std::int64_t clock_ = 0; // samples played
+    std::atomic<std::int64_t> samples_played_{0}; // clock_, for the other threads
     double sample_rate_ = 1.0;
     Mailbox<SympathyDesign> sympathy_box_;
     Transport transport_;

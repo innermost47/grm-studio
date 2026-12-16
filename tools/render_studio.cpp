@@ -6,8 +6,10 @@
 // a fill) and four cards (an intro and a verse on the groove, the fill twice, an outro played twice, its second time
 // a variant: the fill), the piece played for three seconds, the window drawn as its display would draw it then
 // (renders/studio.png); then the view dived into the hand pan, the verse's groove composed in the roll while the verse
-// loops (renders/studio_roll.png).
+// loops (renders/studio_roll.png); then the room alone from the player's place, two steps apart, the groove's notes on
+// the hand pan as they are played (renders/studio_played_0.png to 3).
 #include <array>
+#include <string>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,6 +17,7 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/widgets/room_view.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/ui/conductor.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
@@ -31,6 +34,8 @@ constexpr int BLOCK = 128;
 constexpr int BLOCKS = 1125;      // three seconds
 constexpr int DIVE_BLOCKS = 375;  // one second: the view dived, the groove playing alone
 constexpr double FRAME = 1.0 / 60.0; // s
+constexpr int PLAYED_SHOTS = 4;         // the room alone, from the player's place, while the groove plays
+constexpr int PLAYED_SHOT_BLOCKS = 117; // two steps of the groove at 96 BPM apart
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
 {
@@ -89,33 +94,46 @@ int main()
         std::vector<float> left(BLOCK), right(BLOCK);
         std::array<float*, 2> outputs{left.data(), right.data()};
         double seconds = 0.0, next_frame = 0.0;
-        for (int b = 0; b < BLOCKS; ++b)
-        {
-            audio.process(outputs.data(), 2, BLOCK);
-            seconds += BLOCK / RATE;
-            if (seconds >= next_frame)
+        // `blocks` played, the view drawn at each frame of its display
+        const auto play = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b)
             {
-                view.advance(seconds);
-                next_frame += FRAME;
+                audio.process(outputs.data(), 2, BLOCK);
+                seconds += BLOCK / RATE;
+                if (seconds >= next_frame)
+                {
+                    view.advance(seconds);
+                    next_frame += FRAME;
+                }
             }
-        }
-        if (!grms::tools::capture_png(view, juce::File(GRMS_RENDERS_DIR).getChildFile("studio.png")))
+        };
+        const auto capture = [](juce::Component& component, const char* name) {
+            return grms::tools::capture_png(component, juce::File(GRMS_RENDERS_DIR).getChildFile(name));
+        };
+        play(BLOCKS);
+        if (!capture(view, "studio.png"))
             return 1;
 
         // dived into the hand pan, composing its groove while it plays alone
         view.compose(0, 1);
-        for (int b = 0; b < DIVE_BLOCKS; ++b)
-        {
-            audio.process(outputs.data(), 2, BLOCK);
-            seconds += BLOCK / RATE;
-            if (seconds >= next_frame)
-            {
-                view.advance(seconds);
-                next_frame += FRAME;
-            }
-        }
-        if (!grms::tools::capture_png(view, juce::File(GRMS_RENDERS_DIR).getChildFile("studio_roll.png")))
+        play(DIVE_BLOCKS);
+        if (!capture(view, "studio_roll.png"))
             return 1;
+
+        // the room alone, from the player's place: the notes of the groove on the hand pan as they are played
+        grms::ui::RoomView* room = nullptr;
+        for (juce::Component* child : view.getChildren())
+            if (auto* found = dynamic_cast<grms::ui::RoomView*>(child))
+                room = found;
+        if (room == nullptr)
+            return 1;
+        for (int shot = 0; shot < PLAYED_SHOTS; ++shot)
+        {
+            play(PLAYED_SHOT_BLOCKS);
+            const std::string name = "studio_played_" + std::to_string(shot) + ".png";
+            if (!capture(*room, name.c_str()))
+                return 1;
+        }
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return 0;

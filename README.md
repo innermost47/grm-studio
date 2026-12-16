@@ -20,6 +20,12 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
   Turn the head, and the view and the sound turn together.
 - **What glows is the physics.** Rings follow the level an instrument really radiates; a link between two
   instruments lights with the energy their sympathy really exchanges.
+- **Every note seen where it is played.** An instrument is drawn to its real measures: the hand pan's fields are
+  ellipses as large as their outlines, measured on a real hand pan, laid on the dome with their dimples. Each note its
+  player plays shows on it as it sounds: a disc where the finger struck, in the colour of the hand that struck it,
+  a ripple spreading from it the farther the harder it struck; a muted note's finger stays on the field, barred, as
+  long as it presses; a harmonic shows the other hand's finger laid where it damps; a note no hand could play shows
+  crossed out. The same for every instrument to come.
 - **Step into an instrument.** Double-click it, or a card's row, and the view glides to the player's place: its roll
   opens on the part that card plays, the card looped with all its instruments (or this one alone), every change heard
   at once. Each hit is drawn in the hand the player strikes it with; a hit no hand can reach in time is drawn crossed
@@ -27,6 +33,8 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
   Deeper, later, its tone fields and their modes.
 
 ![The hand pan roll: the verse's groove, each hit in the hand that plays it, the verse card outlined below](docs/images/studio_roll.png)
+
+![The hand pan from its player's place while the groove plays: a right-hand strike muted, its finger barred on the field, a left-hand strike fading](docs/images/studio_played.png)
 
 - **The conductor.** A piece is written like a rehearsal sheet: sections (intro, verse, chorus...), each a card saying
   which part every instrument plays, with a miniature of each part so you need not know them by heart. No menu to

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "app/room/head_dial.hpp"
 #include "app/style/typefaces.hpp"
@@ -34,9 +35,10 @@ void RoomView::refresh()
         if (const auto model = session->hand_pan(i))
         {
             poses_.push_back(session->setup().project.hand_pans[i].pose);
-            figures_.emplace_back(model->sound(), poses_.back());
+            figures_.emplace_back(model->sound(), poses_.back(), i);
         }
     glow_db_.resize(figures_.size(), room_view::RADIATED_FLOOR_DB);
+    marks_.clear();
     repaint();
 }
 
@@ -101,14 +103,25 @@ void RoomView::advance(double seconds)
     StudioSession* session = audio_.session();
     if (session == nullptr)
         return;
+    take_touches(*session, elapsed);
     for (std::size_t i = 0; i < glow_db_.size(); ++i)
     {
-        const float peak = session->graph().radiated(i);
+        const float peak = session->graph().radiated(figures_[i].instrument());
         const float db = peak > 0.0f ? 20.0f * std::log10(peak) : room_view::RADIATED_FLOOR_DB;
         glow_db_[i] = std::max({db, glow_db_[i] - room_view::GLOW_DECAY_DB_PER_SECOND * elapsed,
                                 room_view::RADIATED_FLOOR_DB});
     }
     repaint();
+}
+
+void RoomView::take_touches(StudioSession& session, double elapsed)
+{
+    marks_.advance(elapsed);
+    const std::int64_t now = session.graph().samples_played();
+    const double rate = session.setup().sample_rate;
+    for (std::size_t p = 0; p < session.player_count(); ++p)
+        while (const std::optional<PlayedTouch> touch = session.played(p))
+            marks_.take(*touch, static_cast<double>(now - touch->sample) / rate);
 }
 
 void RoomView::paint(juce::Graphics& g)
@@ -132,7 +145,7 @@ void RoomView::paint(juce::Graphics& g)
     for (const std::size_t i : order)
     {
         const float glow = std::clamp(1.0f - glow_db_[i] / room_view::RADIATED_FLOOR_DB, 0.0f, 1.0f);
-        figures_[i].paint(g, view, glow);
+        figures_[i].paint(g, view, glow, marks_);
     }
     paint_labels(g, view);
     paint_head(g);

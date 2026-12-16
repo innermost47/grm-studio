@@ -21,8 +21,6 @@ juce::Rectangle<float> circle(RollPoint centre, double radius)
     const auto d = static_cast<float>(2.0 * radius);
     return juce::Rectangle<float>(d, d).withCentre({static_cast<float>(centre.x), static_cast<float>(centre.y)});
 }
-
-juce::Colour hand_colour(Hand hand) { return juce::Colour(hand == Hand::right ? colours::RIGHT_HAND : colours::LEFT_HAND); }
 } // namespace
 
 RollPainter::RollPainter(const handpan::Pattern& pattern, const std::vector<int>& columns,
@@ -127,7 +125,7 @@ void RollPainter::hits(juce::Graphics& g, const RollGeometry& geometry, StepRang
             }
             continue;
         }
-        const juce::Colour colour = hand_colour(*hand);
+        const juce::Colour colour(colours::of_hand(*hand));
         const float light = i < glow_.size() ? glow_[i] : 0.0f;
         if (light > 0.0f) // a halo of the hand's colour, fading with the note
         {

@@ -34,6 +34,14 @@ public:
                static_cast<int>(std::lround(share * (parts::HIT_VELOCITY_MAX - parts::HIT_VELOCITY_MIN)));
     }
 
+    // the circle (0..1) of a hit struck at a MIDI velocity
+    static double hit_size(int velocity)
+    {
+        return std::clamp(static_cast<double>(velocity - parts::HIT_VELOCITY_MIN) /
+                              (parts::HIT_VELOCITY_MAX - parts::HIT_VELOCITY_MIN),
+                          0.0, 1.0);
+    }
+
     // the gestures of `pattern` on `instrument` of the session, a hand pan of these notes (the ding first), by beat (the
     // lifts first on a beat); a hit on a field it does not have, or past the pattern's end, is not played. Looped, a
     // lift past the pattern's end comes round to its start

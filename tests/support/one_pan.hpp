@@ -20,8 +20,8 @@ struct OnePan
 
     std::size_t count() const { return 1; }
     const handpan::SoundModel* sound(std::size_t pan) const { return pan == 0 ? &model : nullptr; }
-    void strike(std::size_t, int note, int velocity, TouchPoint point) { engine.strike(note, velocity, point); }
-    void lay(std::size_t, int note, TouchPoint point, double force) { engine.lay(note, point, force); }
+    void strike(std::size_t, int note, int velocity, TouchPoint point, Hand) { engine.strike(note, velocity, point); }
+    void lay(std::size_t, int note, TouchPoint point, double force, Hand) { engine.lay(note, point, force); }
     void lift(std::size_t, int note) { engine.lift(note); }
 };
 } // namespace grms::test

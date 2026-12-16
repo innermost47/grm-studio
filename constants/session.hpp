@@ -18,6 +18,9 @@ inline constexpr std::size_t GESTURE_PRODUCERS = 2;
 inline constexpr std::size_t GESTURE_CAPACITY = 1024;
 // gestures played in one block at most; the others wait for the next block
 inline constexpr std::size_t GESTURES_PER_BLOCK = 256;
+// what one player's hands did, waiting for the interface (models/played_touch.hpp): a frame's worth and more; past it,
+// the newest are not told (nothing else changes)
+inline constexpr std::size_t PLAYED_TOUCHES = 256;
 // the points one instrument radiates from at most (a hand pan: 17)
 inline constexpr std::size_t MAX_INSTRUMENT_POINTS = 64;
 

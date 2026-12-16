@@ -119,14 +119,16 @@ int main()
     const Pose& gu = poses.back();
     report.expect(std::fabs(gu.position.z + top) < 1e-12 && std::fabs(gu.pitch + 90.0) < 1e-9,
                   "the Gu under the instrument, facing down");
-    const double ring = std::hypot(poses[1].position.x, poses[1].position.y);
-    bool on_shell = ring > std::sqrt(sound.fields[0].area / std::numbers::pi) && ring < rim;
+    // each ring field off the top, as far along the shell as its size calls for (clear of the ding and of each other:
+    // test_field_outlines)
+    bool on_shell = true;
     for (std::size_t f = 1; f < static_cast<std::size_t>(sound.field_count); ++f)
     {
         const Vector3& at = poses[f].position;
         const Vector3 facing = Frame(poses[f]).to_room(Vector3{1.0, 0.0, 0.0});
         const Vector3 out{facing.x - at.x, facing.y - at.y, facing.z - at.z};
-        on_shell = on_shell && std::fabs(std::hypot(at.x, at.y) - ring) < 1e-12 &&
+        const double ring = std::hypot(at.x, at.y);
+        on_shell = on_shell && ring > 0.0 && ring < rim &&
                    std::fabs((at.x * at.x + at.y * at.y) / (rim * rim) + at.z * at.z / (top * top) - 1.0) < 1e-12 &&
                    dot(out, at) > 0.0 && out.z > 0.0;
     }

@@ -26,10 +26,20 @@ inline constexpr int HEAD_DIAL = 96;          // px: the head's dial, bottom rig
                                               // the pointer
 inline constexpr float HEAD_DOT = 8.0f;       // px: the head in its dial
 inline constexpr float HEAD_WEDGE = 0.5f;     // radians each side of where the head faces
-inline constexpr double FIELD_DRAWN = 0.6;    // a field drawn at this share of its plate, so neighbours do not overlap
 inline constexpr float SHELL_TINT = 0.15f;    // the accent over a silent instrument's body
 inline constexpr float SHELL_GLOW = 0.5f;     // and more of it as it sounds
 inline constexpr float LINE_ALPHA = 0.7f;     // the room's edges and floor lines
+inline constexpr float DIMPLE_TINT = 0.35f;   // the accent over a field's dimple
+
+// the notes played, on the instruments (app/room/touch_marks.hpp): a strike shows this long, a disc where the hand
+// struck (as large as the roll draws its hit, app/roll/roll_painter.cpp) fading, and a ripple spreading from it toward
+// the field's edge, the farther the harder it struck; a laid finger shows as the smallest hit, a bar across it (a
+// damper, as the roll's muted hit), ringed wider the harder it presses
+inline constexpr double STRIKE_SECONDS = 0.8;
+inline constexpr float STRIKE_ALPHA = 0.9f;
+inline constexpr float RIPPLE_ALPHA = 0.7f;
+inline constexpr float FINGER_RING_ALPHA = 0.5f;
+inline constexpr double FINGER_RING_REACH = 0.8; // of the finger's radius, pressing as hard as a finger can
 
 // diving into an instrument (ticket 14): the view glides from the listener's eyes to its player's place, this far
 // behind it along its axis, at the listener's height, in this long (eased in and out); its roll fades in over the

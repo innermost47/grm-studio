@@ -25,6 +25,7 @@
 #include "models/hand.hpp"
 #include "models/listening.hpp"
 #include "models/gesture.hpp"
+#include "models/played_touch.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/studio_setup.hpp"
@@ -69,6 +70,20 @@ std::vector<float> radiated(StudioSession& session, const Gesture& gesture, std:
     return loudest;
 }
 
+// what the first player's hands did over BLOCKS blocks, `gesture` sent before the first (none: nothing sent)
+std::vector<PlayedTouch> touches(StudioSession& session, std::optional<Gesture> gesture = std::nullopt)
+{
+    if (gesture)
+        session.play(*gesture);
+    std::vector<float> left(BLOCK), right(BLOCK);
+    for (int b = 0; b < BLOCKS; ++b)
+        session.graph().process(left.data(), right.data(), BLOCK);
+    std::vector<PlayedTouch> told;
+    while (const std::optional<PlayedTouch> touch = session.played(0))
+        told.push_back(*touch);
+    return told;
+}
+
 // a note from the keyboard: for whichever of the first player's hand pans has it
 Gesture keyboard(int note)
 {
@@ -108,6 +123,43 @@ int main()
     session.wait_idle();
     report.expect(session.scene() != first && !session.scene_error(), "the listener moved: the scene designed again");
     report.expect(heard(session, handpan::D_KURD[4]) > 0.0f, "and the hand pan still heard");
+
+    // what the player's hands did, seen to the interface as they played it
+    std::vector<PlayedTouch> seen = touches(session);
+    report.expect(!seen.empty() && seen.back().kind == TouchKind::strike && seen.back().note == handpan::D_KURD[4] &&
+                      seen.back().hand && !seen.back().refused && seen.back().instrument == 0 &&
+                      seen.back().sample < session.graph().samples_played(),
+                  "a strike seen: its instrument, its note, the hand that struck, before the clock");
+    Gesture muted{0, 0, handpan::D_KURD[2], 90, TouchKind::strike, {0.3, -0.2}};
+    muted.press = 0.8;
+    muted.held = true;
+    seen = touches(session, muted);
+    report.expect(seen.size() >= 2 && seen[seen.size() - 2].kind == TouchKind::rest &&
+                      seen.back().kind == TouchKind::strike && seen.back().hand == seen[seen.size() - 2].hand &&
+                      seen.back().point == muted.point && seen[seen.size() - 2].point == muted.point &&
+                      seen[seen.size() - 2].force > 0.0,
+                  "a muted note seen: the strike, and its finger laid where it struck, pressing");
+    seen = touches(session, Gesture{0, 0, handpan::D_KURD[2], 0, TouchKind::lift});
+    report.expect(!seen.empty() && seen.back().kind == TouchKind::lift && seen.back().note == handpan::D_KURD[2],
+                  "its key let go: the finger lifted, seen");
+    Gesture harmonic{0, 0, handpan::D_KURD[3], 90};
+    harmonic.bend = 1.0;
+    harmonic.held = true;
+    seen = touches(session, harmonic);
+    const PlayedTouch laid = seen.size() >= 2 ? seen[seen.size() - 2] : PlayedTouch{};
+    report.expect(seen.size() >= 2 && seen.back().kind == TouchKind::strike && laid.kind == TouchKind::rest &&
+                      seen.back().hand && laid.hand && *seen.back().hand != *laid.hand,
+                  "a harmonic seen: the other hand's finger laid on the field, then the strike");
+    touches(session, Gesture{0, 0, handpan::D_KURD[3], 0, TouchKind::lift});
+    Gesture far{0, 0, handpan::D_KURD[1], 100};
+    far.hand = HandChoice::left;
+    Gesture farther = far;
+    farther.note = handpan::D_KURD[2];
+    session.play(far);
+    seen = touches(session, farther);
+    report.expect(!seen.empty() && seen.back().refused && seen.back().note == handpan::D_KURD[2] &&
+                      seen.back().hand == Hand::left && seen.back().instrument == 0,
+                  "a strike the hand cannot reach in time told refused, with the hand asked");
 
     handpan::HandPanPart one_bar{"verse", {}};
     one_bar.pattern.hits = {{0, 0}};
@@ -150,14 +202,14 @@ int main()
     session.set_parts(0, {fast});
     session.listen({1, Listening::TUTTI});
     const std::vector<std::optional<Hand>> told = session.rehearse(0, 0);
-    const std::uint64_t refused_before = session.refused(0);
+    session.refused(0); // what was refused until now, forgotten
     session.transport().play();
     const int two_loops = static_cast<int>(2.0 * RATE / BLOCK); // a bar of 4 beats at 240 BPM: 1 s
     for (int b = 0; b < two_loops; ++b)
         session.graph().process(left.data(), right.data(), BLOCK);
     session.transport().stop();
     report.expect(told == std::vector<std::optional<Hand>>{Hand::right, std::nullopt} &&
-                      session.refused(0) - refused_before == 2,
+                      session.refused(0) == 2,
                   "the hand of each hit told by rehearsing the part = what the audio thread plays: the refused hit "
                   "refused at each loop");
     session.listen({});

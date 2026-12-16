@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "models/hand.hpp"
 #include "models/handpan/sound_model.hpp"
 #include "models/touch_point.hpp"
 
@@ -23,8 +24,8 @@ public:
 
     std::size_t count() const { return sounds_.size(); }
     const SoundModel* sound(std::size_t pan) const { return pan < sounds_.size() ? sounds_[pan] : nullptr; }
-    void strike(std::size_t, int, int, TouchPoint) {}
-    void lay(std::size_t, int, TouchPoint, double) {}
+    void strike(std::size_t, int, int, TouchPoint, Hand) {}
+    void lay(std::size_t, int, TouchPoint, double, Hand) {}
     void lift(std::size_t, int) {}
 
 private:

@@ -3,7 +3,8 @@
 //
 // A player in the audio graph (session/audio_graph.hpp): the one who plays one instrument or several
 // (session/instrument_voice.hpp), with their limits (a hand pan player: two hands, the time of a finger, the travel of
-// an arm). Gestures reach the instruments through them; one they cannot play is counted. The graph stops at the sample
+// an arm). Gestures reach the instruments through them; one they cannot play is counted. What their hands did, and
+// what they refused, is told to the interface through a queue (models/played_touch.hpp). The graph stops at the sample
 // one of their fingers waits for. On the audio thread it never allocates, locks or solves.
 #pragma once
 
@@ -12,7 +13,10 @@
 #include <optional>
 #include <vector>
 
+#include "constants/session.hpp"
+#include "kit/event_queue.hpp"
 #include "models/gesture.hpp"
+#include "models/played_touch.hpp"
 
 namespace grms
 {
@@ -37,5 +41,15 @@ public:
 
     // any thread but the audio one: the gestures it could not play since it was last asked
     virtual std::uint64_t refused() = 0;
+
+    // one thread but the audio one: the oldest touch its hands played (or it refused) not yet read
+    std::optional<PlayedTouch> played() { return touches_.pop(); }
+
+protected:
+    // audio thread: what a hand did (dropped when the interface reads no more)
+    void tell(const PlayedTouch& touch) { touches_.push(touch); }
+
+private:
+    EventQueue<PlayedTouch, session::PLAYED_TOUCHES> touches_;
 };
 } // namespace grms

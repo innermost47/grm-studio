@@ -1,31 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// A hand pan as the room view draws it (app/widgets/room_view.hpp): its shell's rim, its fields where they radiate
-// from (instruments/handpan/shell_layout.hpp), each as large as its plate, and rings around it lit by the level it
-// radiates. Which field lies under a point of the screen, to strike it.
+// A hand pan as the room view draws it (app/widgets/room_view.hpp): its shell's dome, its fields as they lie on it
+// (instruments/handpan/field_outlines.hpp: ellipses as large as their outlines, their dimples), drawn from the
+// farthest to the nearest, those facing away from the eyes hidden; rings around it lit by the level it radiates. On
+// each field, the notes played on it (app/room/touch_marks.hpp): a strike where its hand struck, how hard, a finger
+// laid. Which field lies under a point of the screen, to strike it.
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <vector>
 
 #include <juce_graphics/juce_graphics.h>
 
 #include "app/room/room_camera.hpp"
+#include "app/room/touch_marks.hpp"
+#include "models/handpan/field_outline.hpp"
 #include "models/handpan/sound_model.hpp"
 #include "models/pose.hpp"
+#include "models/touch_point.hpp"
 #include "models/vector3.hpp"
+#include "scene/geometry/frame.hpp"
 
 namespace grms::ui
 {
 class HandPanFigure
 {
 public:
-    // `sound` standing at `pose`
-    HandPanFigure(const handpan::SoundModel& sound, const Pose& pose);
+    // `sound` standing at `pose`, the graph's voice `instrument`
+    HandPanFigure(const handpan::SoundModel& sound, const Pose& pose, std::size_t instrument);
 
-    // drawn through `camera`, its rings lit by `glow` (0 silent, 1 loud)
-    void paint(juce::Graphics& g, const RoomCamera& camera, float glow) const;
+    // drawn through `camera`, its rings lit by `glow` (0 silent, 1 loud), the notes `marks` shows on it
+    void paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const;
 
     // the note of the field drawn under `point`, the nearest to the eyes first
     std::optional<int> field_under(juce::Point<float> point, const RoomCamera& camera) const;
@@ -36,13 +43,30 @@ public:
     // the top of the instrument in the room, where its label hangs
     Vector3 top() const;
 
+    std::size_t instrument() const { return instrument_; }
+
 private:
     // a level circle of the room as drawn, if it is in front of the eyes
     static juce::Path circle(const RoomCamera& camera, const Vector3& centre, double radius);
+    // an ellipse on a field's shell as drawn: about (along, across) from its centre (m), its half axes along and
+    // across; none when a point of it is behind the eyes
+    juce::Path patch(const RoomCamera& camera, const handpan::FieldOutline& field, double along, double across,
+                     double half_along, double half_across) const;
+    // a point of a field's shell as drawn, (along, across) from its centre (m), if it is in front of the eyes
+    std::optional<juce::Point<float>> shown(const RoomCamera& camera, const handpan::FieldOutline& field, double along,
+                                            double across) const;
+    // a straight line between two touch points of a field as drawn (none behind the eyes)
+    juce::Path segment(const RoomCamera& camera, const handpan::FieldOutline& field, TouchPoint from,
+                       TouchPoint to) const;
+    // the fields the eyes see, the farthest first
+    std::vector<std::size_t> seen(const RoomCamera& camera) const;
+    void paint_field(juce::Graphics& g, const RoomCamera& camera, const handpan::FieldOutline& field) const;
+    void paint_marks(juce::Graphics& g, const RoomCamera& camera, const handpan::FieldOutline& field,
+                     const TouchMarks& marks) const;
 
     Pose pose_;
-    std::vector<Vector3> centres_; // each field's, in the room
-    std::vector<double> radii_;    // each field's plate, m
-    std::vector<int> notes_;
+    Frame frame_;
+    std::size_t instrument_;
+    std::vector<handpan::FieldOutline> fields_; // in the instrument's axes
 };
 } // namespace grms::ui

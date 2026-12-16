@@ -16,14 +16,14 @@ namespace grms
 class OpenEndRadiation
 {
 public:
-    // Pa s/m3, at `omega` (rad/s), for an open end of `diameter` (m)
-    static std::complex<double> of(double omega, double diameter)
+    // Pa s/m3, at `omega` (rad/s; complex where a free mode is sought), for an open end of `diameter` (m)
+    static std::complex<double> of(std::complex<double> omega, double diameter)
     {
         using namespace air_columns;
-        const double low = RADIATION_RESISTANCE * omega * omega;
+        const std::complex<double> low = RADIATION_RESISTANCE * omega * omega;
         const double high = RADIATION_HIGH / (diameter * diameter);
-        const double share = high / (low + high);
-        return {low * share, RADIATION_INERTANCE * omega / diameter * share};
+        const std::complex<double> share = high / (low + high);
+        return (low + std::complex<double>{0.0, RADIATION_INERTANCE / diameter} * omega) * share;
     }
 };
 } // namespace grms

@@ -32,8 +32,9 @@ public:
     {
     }
 
-    // the whole column, entry to open end, at `omega` (rad/s)
-    TwoPort transfer(double omega) const
+    // the whole column, entry to open end, at `omega` (rad/s; complex where a free mode is sought, its imaginary part
+    // the mode's decay rate)
+    TwoPort transfer(Complex omega) const
     {
         TwoPort chain{1.0, 0.0, 0.0, 1.0};
         for (const BoreSegment& segment : profile_.segments)
@@ -51,31 +52,35 @@ public:
     }
 
     // the input impedance at the player's end, the open end radiating (Pa s/m3)
-    Complex input(double omega) const { return input(transfer(omega), radiation(omega)); }
+    Complex input(Complex omega) const { return input(transfer(omega), radiation(omega)); }
 
     // the flow leaving the open end for a unit flow entering: U2 / U1 = Z21 / (Z22 + Z_R) [F06] Eq. (26)
-    Complex radiated_flow(double omega) const
+    Complex radiated_flow(Complex omega) const { return 1.0 / free(omega); }
+
+    // c Z_R + d: zero at the column's free modes, where it rings with nothing driving it (the poles of its input
+    // impedance and of its transfer alike)
+    Complex free(Complex omega) const
     {
         const TwoPort t = transfer(omega);
-        return 1.0 / (t.c * radiation(omega) + t.d);
+        return t.c * radiation(omega) + t.d;
     }
 
     // the input impedance of a column with the open end loaded by `load`
     static Complex input(const TwoPort& t, Complex load) { return (t.a * load + t.b) / (t.c * load + t.d); }
 
     // the radiation impedance at the open end
-    Complex radiation(double omega) const
+    Complex radiation(Complex omega) const
     {
         return OpenEndRadiation::of(omega, profile_.segments.back().exit_diameter);
     }
 
-    // one piece as a transfer matrix (its losses at its mean diameter), from its impedance coefficients: p1 = Z11 U1 - Z12 U2, p2 = Z21 U1 - Z22 U2
-    // [F06] Eqs. (24)-(25)
-    TwoPort of(const BoreSegment& segment, double omega) const
+    // one piece as a transfer matrix (its losses at its mean diameter), from its impedance coefficients:
+    // p1 = Z11 U1 - Z12 U2, p2 = Z21 U1 - Z22 U2 [F06] Eqs. (24)-(25)
+    TwoPort of(const BoreSegment& segment, Complex omega) const
     {
         const double d1 = segment.entry_diameter, d2 = segment.exit_diameter, length = segment.length;
         const double mean = 0.5 * (d1 + d2);
-        const Complex k{omega / c_, -air_columns::WALL_LOSS_SCALE * profile_.wall_loss * std::sqrt(omega) / mean};
+        const Complex k = omega / c_ - J * (air_columns::WALL_LOSS_SCALE * profile_.wall_loss / mean) * std::sqrt(omega);
         const Complex kl = k * length;
         const double scale = 4.0 * rho_c_ / std::numbers::pi;
         Complex z11, z22, z12;

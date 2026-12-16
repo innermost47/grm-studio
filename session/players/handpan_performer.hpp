@@ -3,8 +3,8 @@
 //
 // A hand pan player in the audio graph (session/instrument_player.hpp): their two hands
 // (instruments/handpan/handpan_player.hpp) on the hand pans they play (session/voices/handpan_voice.hpp), each at
-// its sample. Who they are (models/player_hands.hpp) and where each field stands in the room (models/player_reach.hpp)
-// come from the message thread through mailboxes, taken at the start of a block. Each strike, laid finger and lift
+// its sample. Who they are (models/player_hands.hpp), where each field stands in the room (models/player_reach.hpp) and
+// the hands their stand leaves each hand pan (models/stand_limbs.hpp) come from the message thread through mailboxes, taken at the start of a block. Each strike, laid finger and lift
 // is told to the interface as the hands played it, each gesture refused as asked.
 #pragma once
 
@@ -22,6 +22,7 @@
 #include "models/handpan/sound_model.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
+#include "models/stand_limbs.hpp"
 #include "session/instrument_player.hpp"
 #include "session/voices/handpan_voice.hpp"
 
@@ -43,12 +44,18 @@ public:
     // message thread: where each field of each hand pan stands, from the next block on
     void set_reach(const PlayerReach& reach) { reach_box_.post(std::make_unique<PlayerReach>(reach)); }
 
+    // message thread: the hands each hand pan is played with, from the next block on
+    void set_limbs(const StandLimbs& limbs) { limbs_box_.post(std::make_unique<StandLimbs>(limbs)); }
+
     const std::vector<std::size_t>& instruments() const override { return pans_.instruments; }
 
     void update() override
     {
         hands_ = hands_box_.take();
         reach_ = reach_box_.take();
+        if (const StandLimbs* limbs = limbs_box_.take())
+            for (std::size_t p = 0; p < limbs->instruments.size(); ++p)
+                player_.set_limbs(p, limbs->instruments[p]);
     }
 
     void play(const Gesture& gesture, std::optional<std::size_t> instrument, std::int64_t now) override
@@ -68,6 +75,13 @@ public:
                       true});
                 return;
             }
+    }
+
+    void let_go(std::int64_t now) override
+    {
+        pans_.now = now;
+        if (hands_ != nullptr)
+            player_.let_go(pans_, *hands_, now);
     }
 
     std::optional<std::int64_t> next_due() const override { return player_.next_due(); }
@@ -116,6 +130,7 @@ private:
     handpan::HandpanPlayer player_;
     Mailbox<PlayerHands> hands_box_;
     Mailbox<PlayerReach> reach_box_;
+    Mailbox<StandLimbs> limbs_box_;
     const PlayerHands* hands_ = nullptr;
     const PlayerReach* reach_ = nullptr;
     std::atomic<std::uint64_t> refused_{0};

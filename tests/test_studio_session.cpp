@@ -7,7 +7,7 @@
 // and the hand pan still heard; a head not measured at the rate asked is refused. Two hand pans (D Kurd, D Celtic)
 // played by one player (ticket 27): twenty points; a keyboard note only the second has is played on it (the first
 // singing with it through the air, far below), one only the first has on the first; a hand pan no player of the
-// session plays is refused; one of them alone, the other not heard. A section listened to while it is composed: looped
+// session plays is refused; one of them alone, the other not heard; the player's stand gives both hands to each. A section listened to while it is composed: looped
 // from its start, then the clock left at its start in the piece; the hands a rehearsal tells are the audio thread's: a
 // hit told refused is refused at each loop.
 #include <algorithm>
@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "constants/catalogue.hpp"
 #include "constants/handpan/scales.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/hand.hpp"
@@ -28,8 +29,11 @@
 #include "models/played_touch.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
+#include "models/stand_plan.hpp"
 #include "models/studio_setup.hpp"
+#include "modules/players/two_hands.hpp"
 #include "session/studio_session.hpp"
+#include "support/simulated_machine.hpp"
 #include "support/test_report.hpp"
 #include "support/test_rooms.hpp"
 
@@ -107,10 +111,17 @@ int main()
     pan.pose = {{3.0, 3.0, 0.8}};
     setup.project.hand_pans.push_back(pan);
 
+    {
+        const StudioSession measured(GRMS_SADIE2_DIR, setup);
+        report.expect(measured.costs().sample_rate == RATE && measured.costs().block == BLOCK &&
+                          measured.costs().threads == 2 && measured.costs().model.path.value > 0.0,
+                      "the machine measured at the session's rate and block, on its threads");
+    }
+
+    // the sessions that follow on a simulated machine: what they hold does not depend on how busy this one is (a
+    // machine measured while others run may not hear a hand pan)
+    setup.costs = test::simulated_machine(RATE, BLOCK, setup.threads, 1.0);
     StudioSession session(GRMS_SADIE2_DIR, setup);
-    report.expect(session.costs().sample_rate == RATE && session.costs().block == BLOCK &&
-                      session.costs().threads == 2 && session.costs().model.path.value > 0.0,
-                  "the machine measured at the session's rate and block, on its threads");
     session.wait_idle();
     const std::shared_ptr<const SceneDesign> first = session.scene();
     report.expect(first != nullptr && first->sources.size() == handpan::D_KURD.size() + 1 && !session.scene_error(),
@@ -235,8 +246,13 @@ int main()
     two.project.hand_pans.push_back(celtic);
     StudioSession both(GRMS_SADIE2_DIR, two);
     both.wait_idle();
+    report.expect(both.costs() == *two.costs && both.setup().costs == two.costs,
+                  "the machine's costs already known at the session's rate, block and threads: not measured again");
     report.expect(both.scene() != nullptr && both.scene()->sources.size() == 20 && !both.scene_error(),
                   "two hand pans: twenty points");
+    const StandPlan stand = both.stand(0);
+    report.expect(!stand.refused && stand.of(0) == TwoHands::limbs() && stand.of(1) == TwoHands::limbs(),
+                  "one player's stand of two hand pans: both hands for each");
     const int c5 = 72, b_flat3 = 58; // only D Celtic has C5, only D Kurd B flat 3
     const std::vector<float> second = radiated(both, keyboard(c5), 2);
     // the first only sings with it, through the air: at least 20 dB below
@@ -288,5 +304,71 @@ int main()
         unplayed = true;
     }
     report.expect(unplayed, "a hand pan no player of the session plays is refused");
+
+    // the stand changed while the graph plays: one step of the history each way
+    const std::size_t pan_points_kurd = StudioSession::points_of(handpan::D_KURD.size());
+    StudioSession edited(GRMS_SADIE2_DIR, setup);
+    edited.wait_idle();
+    const bool admitted = edited.admit(0, catalogue::HAND_PAN, pan_points_kurd).admitted();
+    const std::optional<std::size_t> added = edited.add_hand_pan(0, {handpan::D_KURD.begin(), handpan::D_KURD.end()});
+    edited.wait_idle();
+    const auto points = [&edited] { return edited.scene() ? edited.scene()->sources.size() : 0u; };
+    const bool twenty = added == std::size_t{1} && edited.instruments().size() == 2 && points() == 20;
+    const bool heard_both = heard(edited, handpan::D_KURD[0]) > 0.0f;
+    report.expect(admitted && twenty && heard_both && edited.can_undo(),
+                  "a hand pan added to the player: twenty points in the scene, the note still heard, a step to undo");
+    edited.undo();
+    edited.wait_idle();
+    const bool back = edited.instruments().size() == 1 && points() == 10 && heard(edited, handpan::D_KURD[0]) > 0.0f;
+    edited.redo();
+    edited.wait_idle();
+    const bool again = edited.instruments().size() == 2 && points() == 20;
+    const std::uint64_t staged = edited.graph().posted();
+    Pose stepped = edited.setup().project.players[0].place;
+    stepped.position.x += 0.5;
+    edited.move_player(0, stepped);
+    const bool walked = edited.graph().posted() == staged && edited.can_undo();
+    edited.undo();
+    report.expect(walked && edited.graph().posted() == staged &&
+                      edited.setup().project.players[0].place.position.x == stepped.position.x - 0.5,
+                  "a player walking with their stand: no one restaged (what their hands hold goes on), a step undone");
+    edited.remove_hand_pan(1);
+    edited.wait_idle();
+    report.expect(back && again && edited.instruments().size() == 1 && points() == 10 &&
+                      heard(edited, handpan::D_KURD[0]) > 0.0f,
+                  "undone, redone, removed: the scene follows the stand, the hand pan left keeps playing");
+
+    // a machine that hears one hand pan of two: the one beyond kept in the project, unplayed; which is played chosen
+    StudioSetup tight = two;
+    tight.threads = 1;
+    tight.scene_share = 0.12;
+    tight.costs = test::simulated_machine(RATE, BLOCK, tight.threads, 1.0);
+    StudioSession small(GRMS_SADIE2_DIR, tight);
+    small.wait_idle();
+    const std::size_t pan_points = StudioSession::points_of(handpan::D_KURD.size());
+    report.expect(small.capacity() >= pan_points && small.capacity() < 2 * pan_points && small.loaded(0) &&
+                      !small.loaded(1) && small.load(pan_points) <= 1.0 && small.load(2 * pan_points) > 1.0 &&
+                      !small.admit(0, catalogue::HAND_PAN, pan_points).admitted(),
+                  "a machine that hears one hand pan: the second kept unplayed, its load above the machine's, no "
+                  "room for a third");
+    small.choose_loaded({false, true});
+    small.wait_idle();
+    const bool swapped = !small.loaded(0) && small.loaded(1) && small.left_out(0) &&
+                         small.scene()->sources.size() == pan_points;
+    small.add_player();
+    small.undo();
+    small.wait_idle();
+    report.expect(swapped && !small.loaded(0) && small.left_out(0) && small.loaded(1),
+                  "the second chosen, the first left out: never loaded again by itself as the stand changes");
+    small.choose_loaded({true, true});
+    report.expect(!small.loaded(0) && !small.left_out(0) && small.loaded(1),
+                  "both chosen on a machine that hears one: the one beyond what it hears unplayed");
+    const std::vector<int> retuned = setup.project.hand_pans[0].settings.notes;
+    small.set_notes(1, retuned);
+    small.wait_idle();
+    const bool tuned = small.loaded(1) && small.setup().project.hand_pans[1].settings.notes == retuned;
+    small.undo();
+    report.expect(tuned && small.loaded(1) && small.setup().project.hand_pans[1].settings != setup.project.hand_pans[0].settings,
+                  "a hand pan's notes changed, solved again and played; undone");
     return report.finish();
 }

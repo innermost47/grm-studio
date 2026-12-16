@@ -10,9 +10,13 @@
 #include "constants/ui/commands.hpp"
 #include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
+#include "constants/ui/preferences.hpp"
 #include "models/section.hpp"
 #include "models/room_finish.hpp"
 #include "scene/room/room_finishes.hpp"
+#include "session/players/stand_installer.hpp"
+#include "session/players/stand_names.hpp"
+#include "constants/catalogue.hpp"
 
 namespace grms::ui
 {
@@ -24,9 +28,15 @@ StudioSetup StudioApplication::first_setup()
     // half the hardware threads (the other half are their twins on the same cores), eight at most
     setup.threads = std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, session::THREADS_MAX);
     setup.project.listener = session::FIRST_LISTENER;
+    Player& player = setup.project.players[0];
+    player.name = StandNames::player(0);
+    player.place = session::FIRST_PLAYER;
     handpan::PlacedHandPan pan;
+    pan.name = StandNames::instrument(catalogue::HAND_PAN, 0);
     pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
-    pan.pose = session::FIRST_HAND_PAN;
+    const Installed installed = StandInstaller::install(player, catalogue::HAND_PAN, 0);
+    pan.pose = installed.pose;
+    pan.settings.on_lap = installed.on_body;
     setup.project.hand_pans.push_back(pan);
     Section first; // one card to start from
     first.name = "A";
@@ -43,8 +53,10 @@ void StudioApplication::initialise(const juce::String& command_line)
     const StudioSetup first = first_setup();
     audio_ = std::make_unique<StudioAudio>(first);
     window_ = std::make_unique<StudioWindow>(*audio_, preferences_->window_state());
-    if (const int height = preferences_->conductor_height(); height > 0)
+    if (const int height = preferences_->height(preferences::CONDUCTOR_HEIGHT); height > 0)
         window_->view().set_conductor_height(height);
+    if (const int height = preferences_->height(preferences::PLAYERS_HEIGHT); height > 0)
+        window_->view().set_players_height(height);
     document_ = std::make_unique<ProjectDocument>(
         *audio_, *preferences_, first.project,
         [this](const juce::String& title, const juce::String& message, const juce::StringArray& answers,
@@ -56,7 +68,7 @@ void StudioApplication::initialise(const juce::String& command_line)
         });
     audio_->on_session = [this] {
         document_->session_opened();
-        window_->view().refresh();
+        window_->view().session_opened();
     };
     commands_.registerAllCommandsForTarget(this);
     window_->addKeyListener(commands_.getKeyMappings());
@@ -79,7 +91,8 @@ void StudioApplication::shutdown()
     if (window_ != nullptr)
     {
         preferences_->set_window_state(window_->getWindowStateAsString());
-        preferences_->set_conductor_height(window_->view().conductor_height());
+        preferences_->set_height(preferences::CONDUCTOR_HEIGHT, window_->view().conductor_height());
+        preferences_->set_height(preferences::PLAYERS_HEIGHT, window_->view().players_height());
     }
     window_.reset();
     menu_.reset();

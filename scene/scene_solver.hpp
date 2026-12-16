@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -56,16 +57,19 @@ public:
         SceneDesign design;
         design.room = designer_->room();
         design.room_revision = room_revision_;
+        design.places = request.places;
+        design.roster = request.roster;
         design.sources.reserve(request.sources.size());
         design.source_revisions.reserve(request.sources.size());
         for (std::size_t s = 0; s < request.sources.size(); ++s)
         {
             const SourcePlacement& placement = request.sources[s];
-            if (kept && s < last->settings.sources.size() && last->settings.sources[s] == placement &&
-                last->model.sources[s].paths.size() == counts[s])
+            const std::optional<std::size_t> before = kept ? earlier(request, last->settings, s) : std::nullopt;
+            if (before && last->settings.sources[*before] == placement &&
+                last->model.sources[*before].paths.size() == counts[s])
             {
-                design.sources.push_back(last->model.sources[s]);
-                design.source_revisions.push_back(last->model.source_revisions[s]);
+                design.sources.push_back(last->model.sources[*before]);
+                design.source_revisions.push_back(last->model.source_revisions[*before]);
             }
             else
             {
@@ -92,6 +96,19 @@ public:
                                  [&](const std::vector<std::size_t>& counts, std::size_t s) {
                                      return time.affords(counts, s);
                                  });
+    }
+
+    // source `s` of `request` in `last`, the request before: the one at the same place (or index, without places)
+    static std::optional<std::size_t> earlier(const SceneRequest& request, const SceneRequest& last, std::size_t s)
+    {
+        if (request.places.empty() != last.places.empty())
+            return std::nullopt;
+        if (request.places.empty())
+            return s < last.sources.size() ? std::optional<std::size_t>(s) : std::nullopt;
+        for (std::size_t b = 0; b < last.places.size() && b < last.sources.size(); ++b)
+            if (last.places[b] == request.places[s])
+                return b;
+        return std::nullopt;
     }
 
     // two requests whose room's design is the same

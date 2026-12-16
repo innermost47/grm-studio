@@ -6,7 +6,8 @@
 // ends (the last pass told); a hand forced on a hit it cannot reach in time refuses it, an automatic hit is given to
 // the other hand; a harmonic told by the hand that strikes it; the arm's travel between two fields refuses a hit the
 // finger alone would play; a hit on a field the hand pan does not have is not played. One player at two hand pans: a
-// hand that has just struck the other refuses a hit it would play alone.
+// hand that has just struck the other refuses a hit it would play alone. A stand that leaves the hand pan the left
+// hand alone (ticket 33): every hit by it, one forced on the right refused.
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -15,11 +16,14 @@
 #include "instruments/handpan/pattern_compiler.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/hand.hpp"
+#include "models/limb.hpp"
+#include "models/limb_set.hpp"
 #include "models/handpan/pattern.hpp"
 #include "models/handpan/rehearsed_pan.hpp"
 #include "models/handpan/sound_model.hpp"
 #include "models/player_hands.hpp"
 #include "models/touch_target.hpp"
+#include "modules/players/two_hands.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -65,9 +69,10 @@ PatternHit hit(int step, int field, HandChoice hand = HandChoice::automatic,
 
 using Told = std::vector<std::optional<Hand>>;
 
-Told rehearse(const handpan::Pattern& pattern, double tempo, const std::vector<TouchTarget>& targets = {})
+Told rehearse(const handpan::Pattern& pattern, double tempo, const std::vector<TouchTarget>& targets = {},
+              LimbSet limbs = TwoHands::limbs())
 {
-    return handpan::PartRehearsal::hands(pattern, three_fields(), PlayerHands{}, targets, tempo);
+    return handpan::PartRehearsal::hands(pattern, three_fields(), PlayerHands{}, targets, limbs, tempo);
 }
 } // namespace
 
@@ -129,5 +134,10 @@ int main()
                       both(bar({hit(0, RIGHT, HandChoice::right)}), second_part) == Told{refused},
                   "two hand pans of one player: a hit the right hand plays alone is refused when it has just struck "
                   "the other hand pan");
+
+    report.expect(rehearse(bar({hit(0, RIGHT), hit(4, DING), hit(8, LEFT, HandChoice::right)}), SLOW, {},
+                           {Limb::left_hand}) == Told{left, left, refused},
+                  "a stand that leaves the hand pan the left hand alone: every hit by it, one forced on the right "
+                  "refused");
     return report.finish();
 }

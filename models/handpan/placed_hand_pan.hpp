@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "models/handpan/hand_pan_part.hpp"
@@ -16,6 +17,7 @@ namespace grms::handpan
 // say which plays when, models/conductor.hpp)
 struct PlacedHandPan
 {
+    std::string name; // as its player and the cards call it
     Settings settings;
     Pose pose;
     std::size_t player = 0;

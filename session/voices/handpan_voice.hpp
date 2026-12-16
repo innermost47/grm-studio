@@ -33,7 +33,8 @@ namespace grms
 class HandpanVoice final : public InstrumentVoice
 {
 public:
-    HandpanVoice() = default;
+    // a hand pan of `fields` fields at most (the notes it is ever asked to solve): the points the graph keeps for it
+    explicit HandpanVoice(std::size_t fields = handpan::MAX_FIELDS) : max_points_(points_of(fields)) {}
     HandpanVoice(const HandpanVoice&) = delete;
     HandpanVoice& operator=(const HandpanVoice&) = delete;
 
@@ -55,7 +56,10 @@ public:
         return placed;
     }
 
-    int max_points() const override { return handpan::MAX_FIELDS + 1; }
+    // the points a hand pan of `fields` fields radiates from: each field, then the Gu
+    static constexpr int points_of(std::size_t fields) { return static_cast<int>(fields) + 1; }
+
+    int max_points() const override { return max_points_; }
 
     int update() override
     {
@@ -118,6 +122,7 @@ private:
     static int mode_of(std::size_t index) { return static_cast<int>(index % handpan::FIELD_MODE_COUNT); }
     bool in_model(std::size_t index) const { return playing_ != nullptr && field_of(index) < playing_->sound().field_count; }
 
+    int max_points_;
     handpan::HandpanSolver solver_;
     SolverWorker<handpan::SolveRequest, handpan::HandpanModel> worker_{solver_};
     handpan::HandpanEngine engine_{handpan::EngineOutput::points};

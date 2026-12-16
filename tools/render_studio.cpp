@@ -7,7 +7,9 @@
 // a variant: the fill), the piece played for three seconds, the window drawn as its display would draw it then
 // (renders/studio.png); then the view dived into the hand pan, the verse's groove composed in the roll while the verse
 // loops (renders/studio_roll.png); then the room alone from the player's place, two steps apart, the groove's notes on
-// the hand pan as they are played (renders/studio_played_0.png to 3).
+// the hand pan as they are played (renders/studio_played_0.png to 3). Its stand: the first player at two hand pans, a
+// second player beside them at a D Celtic minor. Then the same project opened on a machine that plays two of its three
+// hand pans: the dialog that chooses which (renders/studio_load.png).
 #include <array>
 #include <string>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "app/studio_view.hpp"
 #include "app/widgets/room_view.hpp"
 #include "app/style/studio_look_and_feel.hpp"
+#include "constants/handpan/scales.hpp"
 #include "constants/ui/conductor.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/conductor.hpp"
@@ -36,6 +39,7 @@ constexpr int DIVE_BLOCKS = 375;  // one second: the view dived, the groove play
 constexpr double FRAME = 1.0 / 60.0; // s
 constexpr int PLAYED_SHOTS = 4;         // the room alone, from the player's place, while the groove plays
 constexpr int PLAYED_SHOT_BLOCKS = 117; // two steps of the groove at 96 BPM apart
+constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
 {
@@ -88,6 +92,11 @@ int main()
         piece.sections[3].order = {0, 1};
         session.set_conductor(piece);
         session.set_tempo(96.0);
+        const std::vector<int> kurd(grms::handpan::D_KURD.begin(), grms::handpan::D_KURD.end());
+        session.add_hand_pan(0, kurd);
+        const std::size_t second = session.add_player();
+        session.add_hand_pan(second, grms::handpan::SCALES[1].notes());
+        session.wait_idle();
         session.transport().play();
         view.refresh();
 
@@ -134,6 +143,21 @@ int main()
             if (!capture(*room, name.c_str()))
                 return 1;
         }
+
+        // the same project on a machine that plays two of its three hand pans: the share of the block left to the
+        // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)
+        grms::StudioSetup smaller = session.setup();
+        const auto points = static_cast<std::size_t>(
+            PLAYED_PANS * static_cast<double>(grms::StudioSession::points_of(grms::handpan::D_KURD.size())));
+        smaller.scene_share *= session.load(points);
+        grms::ui::StudioAudio small_audio(smaller, false);
+        small_audio.open_now(RATE, BLOCK);
+        small_audio.session()->wait_idle();
+        grms::ui::StudioView small_view(small_audio);
+        small_view.setSize(grms::ui::layout::WINDOW_WIDTH, grms::ui::layout::WINDOW_HEIGHT);
+        small_view.session_opened();
+        if (small_view.load_chooser() == nullptr || !capture(small_view, "studio_load.png"))
+            return 1;
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return 0;

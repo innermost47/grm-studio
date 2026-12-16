@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -32,7 +33,11 @@ struct SceneRequest
     std::size_t path_budget = 0;
     // the audio thread's time the scene may take (scene/time_budget.hpp): its paths stop where a bad block would no
     // longer fit; none, the path budget alone (offline renders)
-    std::optional<SceneTime> time;
+    std::optional<SceneTime> time = std::nullopt;
+    // the scene's source each of `sources` sounds through on the audio thread (session/audio_graph.hpp; none: its
+    // index), and the revision of the graph's roster they are for (models/graph_roster.hpp)
+    std::vector<std::size_t> places{};
+    std::uint64_t roster = 0;
 
     bool operator==(const SceneRequest&) const = default;
 };

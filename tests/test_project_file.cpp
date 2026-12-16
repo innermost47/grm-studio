@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A project saved and opened again (session/project/project_file.hpp; Anthony, 16/12/2026): the same project, to the
-// last bit (room, air, head, listener, players, hand pans with their parts and every kind of hit, cards with their
+// last bit (room, air, head, listener, players with their names, places and postures, named hand pans with their parts and every kind of hit, cards with their
 // variants and order, loop, tempo); a member missing at its default; a file of another kind, of a newer form, or with
 // a part, field, variant or player that does not exist refused, saying where; saved over the last file, nothing left
 // beside it.
@@ -30,7 +30,8 @@ StudioProject a_project()
     p.air = {295.15, 61.5, 100900.0};
     p.head = ListenerHead::ku100;
     p.listener = {{0.1, -0.2, 1.2}, 187.25, -3.0, 0.5};
-    p.players = {PlayerHands{}, PlayerHands{Handedness::left_handed, 0.8, 9.5}};
+    p.players = {Player{"Percussion", PlayerHands{}, {{1.0, 2.0, 0.0}, 30.0}, Posture::standing},
+                 Player{"Player 2", PlayerHands{Handedness::left_handed, 0.8, 9.5}, {}, Posture::seated}};
     handpan::PlacedHandPan kurd;
     kurd.settings.notes = {50, 57, 58, 60, 62, 64, 65, 67, 69};
     kurd.settings.on_lap = true;
@@ -110,6 +111,15 @@ int main()
                       refusal("{\"format\": \"GRM Studio project\", \"version\": 1, \"project\": {}}")
                           .starts_with("room.size: "),
                   "a member missing at its default, but never a room with no size");
+
+    const StudioProject unnamed = ProjectFile::read(
+        "{\"format\": \"GRM Studio project\", \"version\": 1, \"project\": {\"room\": {\"size\": [8, 6, 2.8]},"
+        " \"players\": [{}, {}], \"hand_pans\": [{\"notes\": [50], \"pose\": {}},"
+        " {\"notes\": [50], \"pose\": {}, \"player\": 1}]}}");
+    report.expect(unnamed.players.size() == 2 && unnamed.players[1].name == "Player 2" &&
+                      unnamed.players[1].posture == Posture::seated && unnamed.hand_pans.size() == 2 &&
+                      unnamed.hand_pans[1].name == "Hand pan 2",
+                  "a player or hand pan with no name named after its place, a player with no posture seated");
 
     report.expect(refusal("{\"format\": \"something else\", \"version\": 1, \"project\": {}}") ==
                           "not a GRM Studio project" &&

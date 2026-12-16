@@ -33,9 +33,10 @@ inline constexpr std::size_t PATH_BUDGET_DEFAULT = 2048;
 inline constexpr std::size_t THREADS_MAX = 8;
 
 // ---- the first session: the 8 m studio of GRM Monolith's sizes (8 x 6 x 2.8 m), the listener seated near its
-// front wall facing the back one, a hand pan 1.5 m ahead of them, a little to their left, on its player's lap
+// front wall facing the back one, a seated player 2 m ahead of them, a little to their left, facing them, a hand pan
+// on their lap (session/players/stand_installer.hpp)
 inline constexpr const char* FIRST_ROOM_NAME = "Studio";
 inline constexpr Vector3 FIRST_ROOM_SIZE{8.0, 6.0, 2.8};
 inline constexpr Pose FIRST_LISTENER{{6.0, 3.0, 1.2}, 180.0};
-inline constexpr Pose FIRST_HAND_PAN{{4.5, 3.4, 0.8}, 0.0};
+inline constexpr Pose FIRST_PLAYER{{4.0, 3.4, 0.0}, 0.0};
 } // namespace grms::session

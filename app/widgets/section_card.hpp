@@ -62,6 +62,7 @@ public:
     void show(const Section& section, int shown, std::vector<Row> rows, bool selected, bool focused);
 
     VariantTabs& variants() { return variants_; }
+    IconButton& remove_button() { return remove_; }
     RepeatOrder& order() { return order_; }
     void set_playing(bool playing, double progress);
 

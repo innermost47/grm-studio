@@ -24,7 +24,10 @@ public:
 
     // what is shown: `text`, dimmed when it is a lack (a rest), centred or against a side
     void show(const juce::String& text, bool dim = false);
+    const juce::String& text() const { return text_; }
     void set_justification(juce::Justification justification);
+    // the height of its text (typography.hpp), the caption's until told otherwise
+    void set_text_height(float height);
 
     // the width its text and arrows ask for
     int preferred_width() const;
@@ -41,6 +44,7 @@ private:
     juce::String text_;
     bool dim_ = false, over_ = false;
     juce::Justification justification_ = juce::Justification::centredLeft;
+    float text_height_;
     WheelGestures wheel_;
 };
 } // namespace grms::ui

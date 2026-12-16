@@ -108,17 +108,22 @@ std::vector<std::size_t> HandPanFigure::seen(const RoomCamera& camera) const
     return order;
 }
 
-void HandPanFigure::paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const
+void HandPanFigure::paint_rings(juce::Graphics& g, const RoomCamera& camera, float glow) const
 {
     const juce::Colour accent(colours::ACCENT);
-    const Vector3 base = pose_.position;
     for (int r = room_view::RINGS; r >= 1; --r)
     {
-        const juce::Path ring = circle(camera, base, RIM + r * room_view::RING_SPACING);
+        const juce::Path ring = circle(camera, pose_.position, RIM + r * room_view::RING_SPACING);
         const float fade = 1.0f - static_cast<float>(r - 1) / room_view::RINGS;
         g.setColour(accent.withAlpha(glow * fade));
         g.strokePath(ring, juce::PathStrokeType(borders::RING));
     }
+}
+
+void HandPanFigure::paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const
+{
+    const juce::Colour accent(colours::ACCENT);
+    const Vector3 base = pose_.position;
     // the upper shell: level slices of its half ellipsoid, from the rim up to the ding, so the dome hides what is
     // behind it and the fields lie on it
     const double top = handpan::HANG_HEIGHT / 2.0;

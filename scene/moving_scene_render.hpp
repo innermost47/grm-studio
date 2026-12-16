@@ -53,8 +53,8 @@ public:
         for (const SourcePlacement& point : instrument.points)
             radiated.push_back(designer.radiated(*point.directivity));
         RoomScene scene;
-        scene.prepare(rate, designer.air(), points, std::min(budget, designer.max_paths()), designer.max_delay(),
-                      block);
+        const std::size_t paths = std::min(budget, designer.max_paths());
+        scene.prepare(rate, designer.air(), points, paths, points * paths, designer.max_delay(), block);
         scene.set(designer.room());
 
         AudioBuffer out;

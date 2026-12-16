@@ -10,6 +10,7 @@
 #include "app/style/typefaces.hpp"
 #include "app/widgets/instrument_name.hpp"
 #include "app/widgets/music_text.hpp"
+#include "app/widgets/removal_question.hpp"
 #include "constants/parts.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
@@ -75,10 +76,14 @@ RollHeader::RollHeader(StudioAudio& audio)
     remove_.onClick = [this] {
         const int part = part_;
         const std::size_t instrument = instrument_;
-        set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor& conductor) {
-            PartListEditor::remove(parts, conductor, instrument, part);
-            return parts.empty() ? Section::NO_PART : std::min(part, static_cast<int>(parts.size()) - 1);
-        });
+        RemovalQuestion::ask(*this, "Remove the part " + parts_.getText() + "? The cards that play it rest instead.",
+                             [this, part, instrument] {
+                                 set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor& conductor) {
+                                     PartListEditor::remove(parts, conductor, instrument, part);
+                                     return parts.empty() ? Section::NO_PART
+                                                          : std::min(part, static_cast<int>(parts.size()) - 1);
+                                 });
+                             });
     };
     solo_.onClick = [this] {
         if (on_solo)
@@ -102,7 +107,7 @@ RollHeader::RollHeader(StudioAudio& audio)
         if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
             return;
         const std::size_t player = session->setup().project.hand_pans[instrument_].player;
-        PlayerHands hands = session->setup().project.players.at(player);
+        PlayerHands hands = session->setup().project.players.at(player).hands;
         hands.handedness = left_handed_.getToggleState() ? Handedness::left_handed : Handedness::right_handed;
         session->set_player(player, hands);
         if (on_changed)
@@ -131,7 +136,7 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
                (composed.variant_count() > 1 ? " " + juce::String(VariantEditor::letter(variant)) : juce::String()) +
                juce::String::fromUTF8("  \xc2\xb7  ");
     }
-    title_.setText(card + InstrumentName::of(pan, instrument), juce::dontSendNotification);
+    title_.setText(card + InstrumentName::of(pan), juce::dontSendNotification);
     for (std::size_t p = 0; p < pan.parts.size(); ++p)
         parts_.addItem(juce::String(pan.parts[p].name), static_cast<int>(p) + 1);
     const bool shown = part >= 0 && part < static_cast<int>(pan.parts.size());
@@ -150,7 +155,7 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
                 signature = static_cast<int>(s) + 1;
         signature_.setSelectedId(signature, juce::dontSendNotification);
     }
-    left_handed_.setToggleState(session->setup().project.players.at(pan.player).handedness == Handedness::left_handed,
+    left_handed_.setToggleState(session->setup().project.players.at(pan.player).hands.handedness == Handedness::left_handed,
                                 juce::dontSendNotification);
 }
 

@@ -15,7 +15,9 @@ inline constexpr const char* MAC_LIBRARY_FOLDER = "Application Support";
 
 // the window as it was left: its bounds, and whether it filled the screen (ResizableWindow's own string)
 inline constexpr const char* WINDOW_STATE = "window_state";
+// the heights the bars between the areas were dragged to
 inline constexpr const char* CONDUCTOR_HEIGHT = "conductor_height";
+inline constexpr const char* PLAYERS_HEIGHT = "players_height";
 // the projects opened or saved last, the last first (juce::RecentlyOpenedFilesList's own string)
 inline constexpr const char* RECENT_PROJECTS = "recent_projects";
 } // namespace grms::ui::preferences

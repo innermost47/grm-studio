@@ -7,10 +7,12 @@
 #include "app/style/typefaces.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/widgets/part_miniature.hpp"
+#include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
+#include "session/conductor/variant_editor.hpp"
 
 namespace grms::ui
 {
@@ -31,8 +33,10 @@ SectionCard::SectionCard()
             on_duplicate();
     };
     remove_.onClick = [this] {
-        if (on_remove)
-            on_remove();
+        RemovalQuestion::ask(*this, "Remove the card " + name_.getText() + "?", [this] {
+            if (on_remove)
+                on_remove();
+        });
     };
     bars_.on_step = [this](int step) {
         if (on_bars)
@@ -59,8 +63,13 @@ SectionCard::SectionCard()
             on_copy_variant(from, to);
     };
     variants_.on_remove = [this](int variant) {
-        if (on_remove_variant)
-            on_remove_variant(variant);
+        RemovalQuestion::ask(*this,
+                             "Remove variant " + juce::String(VariantEditor::letter(variant)) + " of the card " +
+                                 name_.getText() + "? Its repeats play A instead.",
+                             [this, variant] {
+                                 if (on_remove_variant)
+                                     on_remove_variant(variant);
+                             });
     };
     order_.on_step = [this](int repeat, int step) {
         if (on_order)

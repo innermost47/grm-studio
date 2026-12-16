@@ -7,7 +7,8 @@
 // on hand pans nobody hears: each of the player's hand pans with what it plays (a section of the piece, every hand pan
 // of the player in it, as the song compiler lays it: what the audio thread plays; or one part alone), looped
 // parts::REHEARSAL_PASSES times at the session's tempo; the last pass is told, as a loop plays it. A hit no hand can
-// play is refused (a hand busy on the other hand pan included): the roll shows it, the instrument saying no. Each
+// play is refused (a hand busy on the other hand pan included, or one the player's stand holds elsewhere): the roll
+// shows it, the instrument saying no. Each
 // gesture lands on the sample the transport plays it at (session/parts/part_playback.hpp).
 #pragma once
 
@@ -75,6 +76,8 @@ public:
         SilentPans silent(sounds);
         const PlayerReach* aimed = travels ? &reach : nullptr;
         HandpanPlayer hands;
+        for (std::size_t p = 0; p < pans.size(); ++p)
+            hands.set_limbs(p, pans[p].limbs);
         std::vector<bool> refused(hits, false);
         for (const RehearsedGesture& r : rehearsed)
         {
@@ -94,15 +97,16 @@ public:
 
     // the hand that strikes each hit of `pattern` (by index) played alone, looped, on the hand pan of model `sound`
     // (its notes, the ding first, and where each field lies) whose fields stand at `targets` in the room (empty: no
-    // travel)
+    // travel), with the hands `limbs` of its player
     static std::vector<std::optional<Hand>> hands(const Pattern& pattern, const SoundModel& sound,
                                                   const PlayerHands& player, const std::vector<TouchTarget>& targets,
-                                                  double tempo)
+                                                  LimbSet limbs, double tempo)
     {
         std::vector<int> notes;
         for (int f = 0; f < sound.field_count; ++f)
             notes.push_back(sound.fields[static_cast<std::size_t>(f)].note);
-        const RehearsedPan alone{&sound, targets, {PatternCompiler::compile(pattern, notes, 0), pattern.length_beats()}};
+        const RehearsedPan alone{
+            &sound, targets, {PatternCompiler::compile(pattern, notes, 0), pattern.length_beats()}, limbs};
         return hands(std::span<const RehearsedPan>(&alone, 1), 0, pattern.hits.size(), player, tempo);
     }
 };

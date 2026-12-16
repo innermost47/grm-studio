@@ -15,6 +15,8 @@
 #include <optional>
 
 #include "models/hand.hpp"
+#include "models/limb.hpp"
+#include "models/limb_set.hpp"
 #include "models/vector3.hpp"
 
 namespace grms
@@ -23,6 +25,12 @@ class TwoHands
 {
 public:
     static Hand other(Hand hand) { return hand == Hand::left ? Hand::right : Hand::left; }
+
+    // the limb of the body that `hand` is (models/limb.hpp)
+    static constexpr Limb limb(Hand hand) { return hand == Hand::left ? Limb::left_hand : Limb::right_hand; }
+
+    // both hands, as limbs
+    static constexpr LimbSet limbs() { return {Limb::left_hand, Limb::right_hand}; }
 
     static Hand strong(Handedness handedness)
     {

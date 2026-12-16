@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "app/style/typefaces.hpp"
+#include "app/widgets/button_width.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
@@ -55,11 +56,7 @@ void ChoiceDialog::resized()
     auto row = getLocalBounds().removeFromBottom(dimensions::BUTTON_HEIGHT);
     for (const auto& button : buttons_) // the first on the right
     {
-        // as the look and feel writes it (app/style/studio_look_and_feel.cpp)
-        const juce::Font font = getLookAndFeel().getTextButtonFont(*button, dimensions::BUTTON_HEIGHT);
-        const auto text = static_cast<int>(
-            std::ceil(juce::GlyphArrangement::getStringWidth(font, button->getButtonText().toUpperCase())));
-        button->setBounds(row.removeFromRight(std::max(dimensions::DIALOG_BUTTON, text + 2 * spacing::LG)));
+        button->setBounds(row.removeFromRight(ButtonWidth::of(*button)));
         row.removeFromRight(spacing::MD);
     }
 }

@@ -4,7 +4,7 @@
 // A source's paths follow their images (scene/path_slots.hpp): from one design to the next, an image keeps its slot;
 // a new one takes a free slot, never one still fading out; an image gone is let go, its slot free again only once
 // released; with more images than slots, the nearest (the first listed) play; an image coming back while its slot
-// fades out takes it again.
+// fades out takes it again; an image no path can play (the scene's pool empty) leaves its slot free.
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -33,7 +33,8 @@ SourcePath path(int x, int y, int z)
     return p;
 }
 
-Outcome assign(PathSlots& slots, const std::vector<SourcePath>& paths)
+// each image entering plays, up to `playable` of them (the pool's paths left)
+Outcome assign(PathSlots& slots, const std::vector<SourcePath>& paths, std::size_t playable = NONE)
 {
     Outcome out;
     out.slot_of.assign(paths.size(), NONE);
@@ -44,8 +45,11 @@ Outcome assign(PathSlots& slots, const std::vector<SourcePath>& paths)
             out.slot_of[p] = slot;
         },
         [&](std::size_t p, std::size_t slot) {
+            if (out.entered.size() == playable)
+                return false;
             out.entered.push_back(slot);
             out.slot_of[p] = slot;
+            return true;
         },
         [&](std::size_t slot) { out.left.push_back(slot); });
     return out;
@@ -101,5 +105,14 @@ int main()
     for (std::size_t p = 0; p < grid.size() && same; ++p)
         same = found.slot_of[grid.size() - 1 - p] == placed.slot_of[p];
     report.expect(same, "500 images, listed in reverse: each one found again in its slot");
+
+    PathSlots short_of_paths;
+    short_of_paths.prepare(4);
+    const Outcome one = assign(short_of_paths, {a, b, c}, 1);
+    const bool left_free = !short_of_paths.occupied(1) && !short_of_paths.occupied(2);
+    const Outcome later = assign(short_of_paths, {a, b, c});
+    report.expect(one.slot_of == std::vector<std::size_t>{0, NONE, NONE} && left_free &&
+                      later.slot_of == std::vector<std::size_t>{0, 1, 2},
+                  "an image no path can play leaves its slot free, taken by the next design");
     return report.finish();
 }

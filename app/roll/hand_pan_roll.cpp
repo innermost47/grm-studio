@@ -58,7 +58,7 @@ bool HandPanRoll::stale() const
         return !columns_.empty();
     const StudioSetup& setup = session->setup();
     const handpan::PlacedHandPan& pan = setup.project.hand_pans[instrument_];
-    return pattern() != shown_ || setup.project.tempo != shown_tempo_ || setup.project.players.at(pan.player) != shown_player_ ||
+    return pattern() != shown_ || setup.project.tempo != shown_tempo_ || setup.project.players.at(pan.player).hands != shown_player_ ||
            pan.pose != shown_pose_ || columns_.size() != pan.settings.notes.size();
 }
 
@@ -74,7 +74,7 @@ void HandPanRoll::reload()
         const StudioSetup& setup = session->setup();
         const handpan::PlacedHandPan& pan = setup.project.hand_pans[instrument_];
         shown_tempo_ = setup.project.tempo;
-        shown_player_ = setup.project.players.at(pan.player);
+        shown_player_ = setup.project.players.at(pan.player).hands;
         shown_pose_ = pan.pose;
         columns_ = RollLayout::columns(pan.settings.notes, shown_player_.handedness);
         for (const int note : pan.settings.notes)

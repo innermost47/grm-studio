@@ -8,6 +8,8 @@
 // touches again once its finger is ready (the tap rate [H24]) and its arm has carried it to the field aimed at (Fitts'
 // law [F54], modules/players/hand_travel.hpp): when the hand a field calls for cannot, the other one takes the field;
 // when neither can, the gesture is not played. A finger laid holds its hand until it lifts; lifting is always played.
+// A hand pan is played only with the hands the player's stand leaves it (modules/players/stand_planner.hpp: a shaker
+// held in the other hand): a gesture asking for another hand is refused, a harmonic needing both too.
 // The weaker hand strikes slower: a MIDI velocity is a fingertip speed.
 //
 // A gesture for any of the player's hand pans (the keyboard's) goes to one that has its note, the one a hand reaches
@@ -41,6 +43,7 @@
 #include "instruments/handpan/field_shapes.hpp"
 #include "models/gesture.hpp"
 #include "models/handpan/sound_model.hpp"
+#include "models/limb_set.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
 #include "modules/exciters/finger/resting_finger.hpp"
@@ -136,9 +139,29 @@ public:
         return true;
     }
 
+    // the hands hand pan `pan` is played with from now on (both until told)
+    void set_limbs(std::size_t pan, LimbSet limbs)
+    {
+        if (pan < limbs_.size())
+            limbs_[pan] = limbs;
+    }
+
     // the hand that took the last strike or laid finger played (the one that strikes, for a harmonic), none when it
     // was refused or was another gesture
     std::optional<Hand> taken() const { return taken_; }
+
+    // every finger laid or waited for lifted at sample `now`, every key let go
+    template <class Pans>
+    void let_go(Pans& pans, const PlayerHands& player, std::int64_t now)
+    {
+        const Context<Pans> at{pans, player, nullptr, now};
+        for_each_field(pans, [&](std::size_t p, int f) {
+            FieldState& s = state(p, f);
+            s.held = false;
+            if (s.finger || s.due)
+                lift(p, f, at);
+        });
+    }
 
     // the next sample a finger waits for (a muted note's or a harmonic's, once its hand is ready), if one waits
     std::optional<std::int64_t> next_due() const
@@ -257,11 +280,14 @@ private:
         return static_cast<std::int64_t>(std::ceil(seconds * sound_of(at, pan).sample_rate));
     }
 
-    // whether `hand` can touch the field now: free, its finger ready, its arm there
+    // whether `hand` plays hand pan `pan` at all
+    bool allowed(Hand hand, std::size_t pan) const { return limbs_[pan].has(TwoHands::limb(hand)); }
+
+    // whether `hand` can touch the field now: one that plays it, free, its finger ready, its arm there
     template <class Pans>
     bool ready(Hand hand, std::size_t pan, int field, const Context<Pans>& at) const
     {
-        return !hands_.holding(hand) && at.now >= ready_at(hand, pan, field, at);
+        return allowed(hand, pan) && !hands_.holding(hand) && at.now >= ready_at(hand, pan, field, at);
     }
 
     template <class Pans>
@@ -343,7 +369,7 @@ private:
             return;
         }
         const Hand hand = harmonic ? TwoHands::other(s.struck_by) : s.struck_by;
-        if (hands_.holding(hand))
+        if (hands_.holding(hand) || !allowed(hand, pan))
             return;
         if (!ready(hand, pan, field, at))
         {
@@ -391,10 +417,18 @@ private:
         return last ? TwoHands::other(*last) : TwoHands::strong(player.handedness);
     }
 
+    static std::array<LimbSet, static_cast<std::size_t>(MAX_PANS_PER_PLAYER)> both_hands()
+    {
+        std::array<LimbSet, static_cast<std::size_t>(MAX_PANS_PER_PLAYER)> all;
+        all.fill(TwoHands::limbs());
+        return all;
+    }
+
     TwoHands hands_;
     std::array<std::array<FieldState, static_cast<std::size_t>(MAX_FIELDS)>,
                static_cast<std::size_t>(MAX_PANS_PER_PLAYER)>
         fields_{};
+    std::array<LimbSet, static_cast<std::size_t>(MAX_PANS_PER_PLAYER)> limbs_ = both_hands();
     double bend_ = 0.0, press_ = 0.0; // the expression the held notes follow
     std::optional<Hand> taken_;      // the hand of the last gesture played, if it took one
 };

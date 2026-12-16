@@ -9,6 +9,7 @@
 // (models/surface_material_id.hpp).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "constants/catalogue.hpp"
 #include "constants/handpan/sound.hpp"
 #include "constants/midi.hpp"
 #include "constants/parts.hpp"
@@ -25,6 +27,8 @@
 #include "kit/json_error.hpp"
 #include "kit/json_value.hpp"
 #include "models/studio_project.hpp"
+#include "session/players/stand_installer.hpp"
+#include "session/players/stand_names.hpp"
 #include "models/surface_material_id.hpp"
 
 namespace grms
@@ -35,11 +39,14 @@ public:
     static JsonValue of(const StudioProject& project)
     {
         JsonValue players = JsonValue::array();
-        for (const PlayerHands& player : project.players)
+        for (const Player& player : project.players)
             players.push(JsonValue::object()
-                             .set("handedness", name(player.handedness, HANDEDNESS))
-                             .set("weak_hand_speed", JsonValue::of(player.weak_hand_speed))
-                             .set("tap_rate", JsonValue::of(player.tap_rate)));
+                             .set("name", JsonValue::of(player.name))
+                             .set("handedness", name(player.hands.handedness, HANDEDNESS))
+                             .set("weak_hand_speed", JsonValue::of(player.hands.weak_hand_speed))
+                             .set("tap_rate", JsonValue::of(player.hands.tap_rate))
+                             .set("place", of(player.place))
+                             .set("posture", name(player.posture, POSTURES)));
         JsonValue pans = JsonValue::array();
         for (const handpan::PlacedHandPan& pan : project.hand_pans)
             pans.push(of(pan));
@@ -74,13 +81,28 @@ public:
         read.air = inside("air", [&] { return air(member(value, "air")); });
         read.head = choice(value, "head", fallback.head, HEADS);
         read.listener = inside("listener", [&] { return pose(member(value, "listener")); });
+        std::vector<std::size_t> unplaced; // players a file of an earlier form gave no place
         if (value.find("players") != nullptr)
-            read.players = list<PlayerHands>(value, "players", [](const JsonValue& item) { return player(item); });
+        {
+            std::size_t index = 0;
+            read.players = list<Player>(value, "players", [&](const JsonValue& item) {
+                if (item.find("place") == nullptr)
+                    unplaced.push_back(index);
+                return player(item, index++);
+            });
+        }
         if (read.players.empty())
             throw JsonError("players: a project has at least one player");
+        std::size_t pans = 0;
         read.hand_pans = list<handpan::PlacedHandPan>(value, "hand_pans", [&](const JsonValue& item) {
-            return hand_pan(item, read.players.size());
+            return hand_pan(item, read.players.size(), pans++);
         });
+        for (const std::size_t p : unplaced) // behind their first instrument, as if they had installed it
+        {
+            const auto first = std::ranges::find(read.hand_pans, p, &handpan::PlacedHandPan::player);
+            if (first != read.hand_pans.end())
+                read.players[p].place = StandInstaller::place_for(catalogue::HAND_PAN, first->pose);
+        }
         read.conductor = inside("conductor", [&] { return conductor(member(value, "conductor"), read.hand_pans); });
         read.tempo = number(value, "tempo", fallback.tempo, transport::TEMPO_MIN, transport::TEMPO_MAX);
         return read;
@@ -97,6 +119,7 @@ private:
     static constexpr Names<ListenerHead> HEADS{{{ListenerHead::kemar, "kemar"}, {ListenerHead::ku100, "ku100"}}};
     static constexpr Names<Handedness> HANDEDNESS{
         {{Handedness::right_handed, "right_handed"}, {Handedness::left_handed, "left_handed"}}};
+    static constexpr Names<Posture> POSTURES{{{Posture::seated, "seated"}, {Posture::standing, "standing"}}};
     static constexpr std::array<std::pair<HandChoice, const char*>, 3> HANDS{
         {{HandChoice::automatic, "automatic"}, {HandChoice::left, "left"}, {HandChoice::right, "right"}}};
     static constexpr std::array<std::pair<handpan::HitKind, const char*>, 4> KINDS{
@@ -176,6 +199,7 @@ private:
                            .set("hits", std::move(hits)));
         }
         return JsonValue::object()
+            .set("name", JsonValue::of(pan.name))
             .set("notes", std::move(notes))
             .set("on_lap", JsonValue::of(pan.settings.on_lap))
             .set("temperature", JsonValue::of(pan.settings.temperature))
@@ -378,12 +402,19 @@ private:
                 number(object, "pressure", fallback.pressure, POSITIVE, ANY)};
     }
 
-    static PlayerHands player(const JsonValue& object)
+    // player `index` of the project (named after it when its name is missing)
+    static Player player(const JsonValue& object, std::size_t index)
     {
-        const PlayerHands fallback;
-        return {choice(object, "handedness", fallback.handedness, HANDEDNESS),
-                number(object, "weak_hand_speed", fallback.weak_hand_speed, POSITIVE, ANY),
-                number(object, "tap_rate", fallback.tap_rate, POSITIVE, ANY)};
+        const Player fallback;
+        Player read;
+        read.name = text(object, "name", StandNames::player(index));
+        read.hands = {choice(object, "handedness", fallback.hands.handedness, HANDEDNESS),
+                      number(object, "weak_hand_speed", fallback.hands.weak_hand_speed, POSITIVE, ANY),
+                      number(object, "tap_rate", fallback.hands.tap_rate, POSITIVE, ANY)};
+        if (object.find("place") != nullptr)
+            read.place = inside("place", [&] { return pose(member(object, "place")); });
+        read.posture = choice(object, "posture", fallback.posture, POSTURES);
+        return read;
     }
 
     static handpan::PatternHit hit(const JsonValue& object, const handpan::Pattern& pattern, int fields)
@@ -413,9 +444,11 @@ private:
         return read;
     }
 
-    static handpan::PlacedHandPan hand_pan(const JsonValue& object, std::size_t players)
+    // hand pan `index` of the project (named after it when its name is missing)
+    static handpan::PlacedHandPan hand_pan(const JsonValue& object, std::size_t players, std::size_t index)
     {
         handpan::PlacedHandPan read;
+        read.name = text(object, "name", StandNames::instrument(catalogue::HAND_PAN, index));
         handpan::Settings& settings = read.settings;
         settings.notes = list<int>(object, "notes", [](const JsonValue& note) {
             return static_cast<int>(integer(note, 0, midi::NOTES - 1));

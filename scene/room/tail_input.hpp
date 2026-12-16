@@ -44,6 +44,14 @@ public:
 
     void silence() { shape_.reset(); }
 
+    // as prepared, never set: the send of a source that will be another's
+    void forget()
+    {
+        shape_.reset();
+        delay_.forget();
+        send_ = {};
+    }
+
 private:
     Glide delay_;
     AbsorptionFilter shape_;

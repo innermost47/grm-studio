@@ -12,7 +12,7 @@
 
 namespace grms::ui
 {
-ChoiceStepper::ChoiceStepper(const juce::String& tooltip)
+ChoiceStepper::ChoiceStepper(const juce::String& tooltip) : text_height_(typography::CAPTION)
 {
     setTooltip(tooltip);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -35,9 +35,15 @@ void ChoiceStepper::set_justification(juce::Justification justification)
     repaint();
 }
 
+void ChoiceStepper::set_text_height(float height)
+{
+    text_height_ = height;
+    repaint();
+}
+
 int ChoiceStepper::preferred_width() const
 {
-    const juce::Font font = Typefaces::get().body(typography::CAPTION);
+    const juce::Font font = Typefaces::get().body(text_height_);
     return static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(font, text_))) + spacing::XS +
            2 * conductor::STEPPER_ARROW;
 }
@@ -47,7 +53,7 @@ void ChoiceStepper::paint(juce::Graphics& g)
     juce::Rectangle<float> area = getLocalBounds().toFloat();
     const juce::Rectangle<float> before = area.removeFromLeft(static_cast<float>(conductor::STEPPER_ARROW));
     const juce::Rectangle<float> after = area.removeFromRight(static_cast<float>(conductor::STEPPER_ARROW));
-    g.setFont(Typefaces::get().body(typography::CAPTION));
+    g.setFont(Typefaces::get().body(text_height_));
     g.setColour(juce::Colour(over_ ? colours::ACCENT : dim_ ? colours::TEXT_DIM : colours::TEXT));
     g.drawText(text_, area, justification_, true);
     if (!over_)

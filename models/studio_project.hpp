@@ -15,7 +15,7 @@
 #include "models/conductor.hpp"
 #include "models/handpan/placed_hand_pan.hpp"
 #include "models/listener_head.hpp"
-#include "models/player_hands.hpp"
+#include "models/player.hpp"
 #include "models/pose.hpp"
 #include "models/shoebox_room.hpp"
 
@@ -28,7 +28,7 @@ struct StudioProject
     AirConditions air;
     ListenerHead head = ListenerHead::kemar;
     Pose listener;
-    std::vector<PlayerHands> players{PlayerHands{}};
+    std::vector<Player> players{Player{}};
     std::vector<handpan::PlacedHandPan> hand_pans;
     Conductor conductor;
     double tempo = transport::TEMPO_DEFAULT; // BPM

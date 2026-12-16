@@ -171,7 +171,8 @@ std::vector<float> by_hand(const SceneDesigner& designer, const handpan::SoundMo
     const PlayerReach reach = reach_of(sound);
     const auto points = static_cast<std::size_t>(engine.channel_count());
     RoomScene scene;
-    scene.prepare(RATE, designer.air(), points, std::min(PATHS, designer.max_paths()), designer.max_delay(), BLOCK);
+    const std::size_t paths = std::min(PATHS, designer.max_paths());
+    scene.prepare(RATE, designer.air(), points, paths, points * paths, designer.max_delay(), BLOCK);
     scene.set(design.room);
     for (std::size_t s = 0; s < design.sources.size(); ++s)
         scene.set(s, design.sources[s]);

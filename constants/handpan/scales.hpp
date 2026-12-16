@@ -53,6 +53,20 @@ constexpr bool every_scale_has(int notes)
 }
 static_assert(every_scale_has(SCALE_NOTES), "every scale has nine notes: the ding and eight fields");
 
+// the notes a field may be tuned to in the studio: no range of a hand pan is published, so those the published scales
+// above span, from the lowest of them to the highest (C3 to D5)
+constexpr int scales_bound(bool highest)
+{
+    int bound = SCALES[0].note(0);
+    for (const Scale& scale : SCALES)
+        for (int i = 0; i < scale.count; ++i)
+            bound = highest ? (scale.note(i) > bound ? scale.note(i) : bound) : (scale.note(i) < bound ? scale.note(i) : bound);
+    return bound;
+}
+inline constexpr int NOTE_LOWEST = scales_bound(false);
+inline constexpr int NOTE_HIGHEST = scales_bound(true);
+static_assert(NOTE_LOWEST == 48 && NOTE_HIGHEST == 74, "the published scales span C3 to D5");
+
 // D Kurd as MIDI notes, for what is measured or rendered on it (the sympathy probe, the tools, the tests)
 inline constexpr std::array<int, SCALE_NOTES> D_KURD = notes_of<SCALE_NOTES>(SCALES[SCALE_DEFAULT]);
 inline constexpr const char* D_KURD_NAME = SCALES[SCALE_DEFAULT].name;

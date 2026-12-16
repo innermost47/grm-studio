@@ -28,9 +28,12 @@ int main()
     const juce::String windowed = "200 100 1000 700";
     ui::StudioPreferences(file).set_window_state(windowed);
     report.expect(ui::StudioPreferences(file).window_state() == windowed, "a window left smaller is opened smaller");
-    const bool none = ui::StudioPreferences(file).conductor_height() == 0;
-    ui::StudioPreferences(file).set_conductor_height(340);
-    report.expect(none && ui::StudioPreferences(file).conductor_height() == 340 &&
+    const bool none = ui::StudioPreferences(file).height(ui::preferences::CONDUCTOR_HEIGHT) == 0 &&
+                      ui::StudioPreferences(file).height(ui::preferences::PLAYERS_HEIGHT) == 0;
+    ui::StudioPreferences(file).set_height(ui::preferences::CONDUCTOR_HEIGHT, 340);
+    ui::StudioPreferences(file).set_height(ui::preferences::PLAYERS_HEIGHT, 280);
+    report.expect(none && ui::StudioPreferences(file).height(ui::preferences::CONDUCTOR_HEIGHT) == 340 &&
+                      ui::StudioPreferences(file).height(ui::preferences::PLAYERS_HEIGHT) == 280 &&
                       ui::StudioPreferences(file).window_state() == windowed,
                   "the conductor's height: none at first, then as it was dragged, the window's state kept");
 

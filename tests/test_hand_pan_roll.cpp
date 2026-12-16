@@ -73,7 +73,7 @@ struct Clock
             for (; played < now; played += BLOCK / RATE)
             {
                 audio.process(outputs.data(), 2, BLOCK);
-                loudest = std::max(loudest, audio.session()->graph().radiated(0));
+                loudest = std::max(loudest, audio.session()->radiated(0));
             }
             roll.advance(now);
         }

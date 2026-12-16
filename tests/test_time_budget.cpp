@@ -3,36 +3,29 @@
 //
 // The time budget, on simulated costs (the same on every machine): one thread's scene takes every path that fits in
 // the share of the block and not one more; on four threads the work is shared, but a source alone is never heard
-// faster than its own work; a share or costs out of range are refused.
+// faster than its own work; a share or costs out of range are refused. What the machine affords: the most sources
+// heard each along its direct path, and their load; the most paths ever played at once, whatever the sources.
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "models/machine_costs.hpp"
 #include "models/scene_time.hpp"
 #include "scene/path_allocation.hpp"
 #include "scene/time_budget.hpp"
+#include "support/simulated_machine.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
 
 namespace
 {
-// 48 kHz, blocks of 128; a tail of 1 us a sample, a path of 30 ns, a source of 5 ns; bad blocks 1.5 times typical ones
+// 48 kHz, blocks of 128 (support/simulated_machine.hpp)
 SceneTime simulated(std::size_t threads, double efficiency, double share)
 {
-    SceneTime time;
-    time.costs.sample_rate = 48000.0;
-    time.costs.block = 128;
-    time.costs.threads = threads;
-    time.costs.model.tail = {1e-6, 0.01};
-    time.costs.model.source = {5e-9, 0.05};
-    time.costs.model.path = {3e-8, 0.01};
-    time.costs.margin = 1.5;
-    time.costs.efficiency = efficiency;
-    time.share = share;
-    return time;
+    return {test::simulated_machine(48000.0, 128, threads, efficiency), share};
 }
 
 std::size_t total(const std::vector<std::size_t>& counts)
@@ -88,6 +81,22 @@ int main()
                   "four threads at half their worth: about twice the paths of one, within the share");
     report.expect(PathAllocation::allocate(one, 100000, afford(shared)) == fitted,
                   "a source alone is heard by one thread: no more paths than one thread affords");
+
+    // 1.5 x 128 (1 us + S (5 + 30) ns) <= 1.333 ms -> S = 169
+    report.expect(alone.most_sources() == 169 && alone.load(169) <= 1.0 && alone.load(170) > 1.0 &&
+                      shared.load(shared.most_sources()) <= 1.0 && shared.load(shared.most_sources() + 1) > 1.0,
+                  "the most sources heard each along its direct path (169 on one thread), and their load");
+    for (const std::size_t threads : {std::size_t{1}, std::size_t{4}})
+    {
+        SceneTime free_sources = simulated(threads, 0.5, 0.5);
+        free_sources.costs.model.source = {0.0, 0.0};
+        const TimeBudget paths_only(free_sources);
+        const std::size_t most = paths_only.most_paths();
+        report.expect(most > 0 && paths_only.load(most) <= 1.0 && paths_only.load(most + 1) > 1.0 &&
+                          alone.most_paths() >= 197,
+                      "the most paths ever played at once: the limit when sources cost nothing (" +
+                          std::to_string(most) + " paths on " + std::to_string(threads) + " threads)");
+    }
 
     report.expect(refused(simulated(1, 1.0, 0.0)) && refused(simulated(1, 1.0, 1.5)),
                   "a share of the block out of (0, 1] is refused");

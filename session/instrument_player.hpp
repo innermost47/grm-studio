@@ -35,6 +35,10 @@ public:
     // its note), played if the player can, counted if not
     virtual void play(const Gesture& gesture, std::optional<std::size_t> instrument, std::int64_t now) = 0;
 
+    // audio thread: every finger it holds lifted at sample `now`, as it leaves the graph (none stays laid on an
+    // instrument)
+    virtual void let_go(std::int64_t now) = 0;
+
     // audio thread: the next sample one of its fingers waits for, if one waits; what is due by `now`, played
     virtual std::optional<std::int64_t> next_due() const = 0;
     virtual void run_due(std::int64_t now) = 0;

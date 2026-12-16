@@ -14,6 +14,8 @@
 // Two hand pans (ticket 27), 0.7 m apart, one player: a note only one has goes to it; a note both have to the one a
 // hand reaches sooner; a hand's arm takes the time Fitts' law gives [F54] [MK92] from one field to another, on one hand
 // pan or across two, to the sample; a key let go lifts its note where it is held.
+// Its stand (ticket 33): a hand pan played with the left hand alone (a shaker in the right) has every field struck by
+// it, a gesture asking for the right hand refused, a harmonic too; the other hand pan keeps both hands.
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +30,8 @@
 #include "instruments/handpan/handpan_player.hpp"
 #include "models/gesture.hpp"
 #include "models/handpan/sound_model.hpp"
+#include "models/limb.hpp"
+#include "models/limb_set.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
 #include "models/touch_target.hpp"
@@ -403,6 +407,19 @@ int main()
         hands.play(anywhere(lift(SECOND_RIGHT)), std::nullopt, lifting, player, &reach, 10);
         report.expect(lifting.touches.size() == 1 && lifting.touches[0].pan == 1 && lifting.lifted(SECOND_RIGHT),
                       "a key let go lifts its note on the hand pan that holds it");
+    }
+    {
+        handpan::HandpanPlayer hands;
+        hands.set_limbs(0, {Limb::left_hand});
+        report.expect(hit(hands, strike(RIGHT_FIELD), player, 0) == WEAK &&
+                          hit(hands, strike(DING), player, recovery) == WEAK &&
+                          hit(hands, strike(LEFT_FIELD, HandChoice::right), player, 2 * recovery) == 0 &&
+                          hit(hands, key(DING, 0.5, 0.0), player, 3 * recovery) == 0,
+                      "the right hand held elsewhere: every field struck by the left, the right asked for or a harmonic "
+                      "refused");
+        RecordingEngine both{{&sound, &second}};
+        report.expect(hands.play(strike(SECOND_RIGHT), 1, both, player, nullptr, 4 * recovery) && both.struck() == STRONG,
+                      "the other hand pan of the stand still played with both hands");
     }
     return report.finish();
 }

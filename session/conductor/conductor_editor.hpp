@@ -5,7 +5,8 @@
 // (at the end, or at a place), duplicated beside itself, removed, moved; its name, bars, signature, repeats; the part
 // an instrument plays in each of its variants, or none; a variant put in a slot or removed, the variant each repeat
 // plays; the sections selected and the loop over them. A part an instrument no longer has
-// is forgotten by every section (the parts after it move up one).
+// is forgotten by every section (the parts after it move up one); so is an instrument taken away (the ones after it
+// move up one).
 #pragma once
 
 #include <algorithm>
@@ -89,6 +90,15 @@ public:
     }
 
     static void set_loop(Conductor& conductor, bool loop) { conductor.loop = loop; }
+
+    // instrument `instrument` taken away: forgotten by every variant of every section, the ones after it moving up
+    static void remove_instrument(Conductor& conductor, std::size_t instrument)
+    {
+        for (Section& section : conductor.sections)
+            for (SectionVariant& variant : section.variants)
+                if (instrument < variant.parts.size())
+                    variant.parts.erase(variant.parts.begin() + static_cast<std::ptrdiff_t>(instrument));
+    }
 
     static void rename(Conductor& conductor, int index, const std::string& name)
     {

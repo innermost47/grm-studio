@@ -84,6 +84,13 @@ public:
         ears_.reset();
     }
 
+    // as it was prepared, never set: a path taken again for another image, maybe of another source
+    void forget()
+    {
+        ears_.forget();
+        delay_.forget();
+    }
+
 private:
     Glide delay_;
     FirConvolver<scene::PATH_MAX_TAPS, 2> ears_; // left, right

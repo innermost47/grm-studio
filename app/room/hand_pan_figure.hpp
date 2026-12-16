@@ -31,7 +31,10 @@ public:
     // `sound` standing at `pose`, the graph's voice `instrument`
     HandPanFigure(const handpan::SoundModel& sound, const Pose& pose, std::size_t instrument);
 
-    // drawn through `camera`, its rings lit by `glow` (0 silent, 1 loud), the notes `marks` shows on it
+    // its rings drawn through `camera`, lit by `glow` (0 silent, 1 loud): under every instrument, so drawn before
+    // any of them (Anthony, 16/12/2026)
+    void paint_rings(juce::Graphics& g, const RoomCamera& camera, float glow) const;
+    // the instrument drawn through `camera`, its shell tinted by `glow`, the notes `marks` shows on it
     void paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const;
 
     // the note of the field drawn under `point`, the nearest to the eyes first

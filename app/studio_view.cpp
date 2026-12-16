@@ -7,11 +7,15 @@
 #include <utility>
 #include <vector>
 
+#include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/room_view.hpp"
 #include "constants/ui/sizes.hpp"
+#include "constants/ui/stand.hpp"
 #include "constants/ui/studio_layout.hpp"
+#include "instruments/handpan/handpan_instrument.hpp"
+#include "instruments/handpan/scale_finder.hpp"
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/conductor/song_compiler.hpp"
@@ -19,18 +23,28 @@
 namespace grms::ui
 {
 StudioView::StudioView(StudioAudio& audio)
-    : audio_(audio), top_bar_(audio), room_(audio), conductor_(audio), panel_(audio), roll_panel_(audio)
+    : audio_(audio), top_bar_(audio), room_(audio), conductor_(audio), stand_(audio), panel_(audio), roll_panel_(audio)
 {
     addAndMakeVisible(top_bar_);
     addAndMakeVisible(room_);
     addAndMakeVisible(conductor_);
+    addAndMakeVisible(stand_);
     addAndMakeVisible(panel_);
+    stand_.on_changed = [this] { refresh(); };
+    stand_.on_pick = [this](std::size_t instrument) { panel_.pick(instrument); };
+    panel_.on_changed = [this] { refresh(); };
     addAndMakeVisible(split_);
     split_.on_start = [this] { dragged_from_ = conductor_height_; };
     split_.on_drag = [this](int dy) { set_conductor_height(dragged_from_ - dy); };
+    addAndMakeVisible(stand_split_);
+    stand_split_.on_start = [this] { dragged_from_ = players_height_; };
+    stand_split_.on_drag = [this](int dy) { set_players_height(dragged_from_ + dy); };
     addChildComponent(roll_panel_);
     top_bar_.on_settings = [this] { open_settings(); };
-    room_.on_moved = [this] { panel_.refresh(); };
+    room_.on_moved = [this] {
+        panel_.refresh();
+        stand_.refresh();
+    };
     room_.on_open = [this](std::size_t instrument) { open_instrument(instrument); };
     room_.on_depth = [this](double depth) { show_depth(depth); };
     conductor_.strip().on_compose = [this](std::size_t instrument, int section, int variant) {
@@ -101,11 +115,18 @@ void StudioView::set_conductor_height(int height)
     resized();
 }
 
+void StudioView::set_players_height(int height)
+{
+    players_height_ = std::max(stand::PLAYERS_MIN, height);
+    resized();
+}
+
 void StudioView::refresh()
 {
     room_.refresh();
     conductor_.refresh();
-    panel_.refresh();
+    stand_.refresh();
+    panel_.pick(stand_.picked());
     roll_panel_.refresh();
     top_bar_.repaint();
 }
@@ -119,13 +140,23 @@ void StudioView::advance(double seconds)
     panel_.advance(seconds);
 }
 
-void StudioView::paint(juce::Graphics& g) { g.fillAll(juce::Colour(colours::WINDOW)); }
+void StudioView::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(colours::WINDOW));
+    g.setColour(juce::Colour(colours::LINE));
+    g.drawVerticalLine(stand_.getX(), static_cast<float>(stand_.getY()), static_cast<float>(stand_.getBottom()));
+}
 
 void StudioView::resized()
 {
     auto area = getLocalBounds();
     top_bar_.setBounds(area.removeFromTop(TopBar::preferred_height()));
-    panel_.setBounds(area.removeFromRight(layout::SIDE_COLUMN));
+    auto column = area.removeFromRight(layout::SIDE_COLUMN);
+    const int players_most = std::max(stand::PLAYERS_MIN, column.getHeight() - stand::PICKED_MIN);
+    stand_.setBounds(column.removeFromTop(std::clamp(players_height_, stand::PLAYERS_MIN, players_most)));
+    panel_.setBounds(column);
+    stand_split_.setBounds(
+        panel_.getBounds().withHeight(layout::SPLIT_HANDLE).translated(0, -layout::SPLIT_HANDLE / 2));
     const int most = std::max(conductor::PANEL_MIN, area.getHeight() - layout::ROOM_MIN);
     conductor_.setBounds(area.removeFromBottom(std::clamp(conductor_height_, conductor::PANEL_MIN, most)));
     split_.setBounds(conductor_.getBounds().withHeight(layout::SPLIT_HANDLE).translated(0, -layout::SPLIT_HANDLE / 2));
@@ -136,10 +167,14 @@ void StudioView::resized()
         settings_->setBounds(getLocalBounds());
     if (asked_ != nullptr)
         asked_->setBounds(getLocalBounds());
+    if (choosing_ != nullptr)
+        choosing_->setBounds(getLocalBounds());
 }
 
 bool StudioView::undo()
 {
+    if (asked_ != nullptr) // a removal asked no longer asks about what is shown
+        answer(-1);
     StudioSession* session = audio_.session();
     if (session == nullptr || !session->undo())
         return false;
@@ -149,6 +184,8 @@ bool StudioView::undo()
 
 bool StudioView::redo()
 {
+    if (asked_ != nullptr)
+        answer(-1);
     StudioSession* session = audio_.session();
     if (session == nullptr || !session->redo())
         return false;
@@ -177,7 +214,22 @@ bool StudioView::edit_cards(const juce::KeyPress& key)
     else if (key == juce::KeyPress('d', command | shift, 0))
         change([](Composition& c) { return CardClipboard::clone(c); });
     else if (key == juce::KeyPress(juce::KeyPress::deleteKey) || key == juce::KeyPress(juce::KeyPress::backspaceKey))
-        change([](Composition& c) { return CardClipboard::remove(c.conductor); });
+    {
+        const Conductor& conductor = session->setup().project.conductor;
+        if (conductor.selected_first < 0)
+            return false;
+        const int count = conductor.selected_last - conductor.selected_first + 1;
+        RemovalQuestion::ask(*this,
+                             count == 1 ? "Remove the card " +
+                                              juce::String(conductor.sections[static_cast<std::size_t>(
+                                                  conductor.selected_first)].name) + "?"
+                                        : "Remove the " + juce::String(count) + " cards selected?",
+                             [this] {
+                                 conductor_.strip().edit_composition(
+                                     [](Composition& c) { CardClipboard::remove(c.conductor); });
+                             });
+        return true;
+    }
     else
         return false;
     return done;
@@ -235,6 +287,73 @@ void StudioView::ask(const juce::String& title, const juce::String& message, con
     asked_->on_close = [later] { later(-1); };
     addAndMakeVisible(*asked_);
     asked_->setBounds(getLocalBounds());
+}
+
+void StudioView::session_opened()
+{
+    refresh();
+    const StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
+        if (!session->loaded(i) && !session->left_out(i))
+        {
+            choose_loaded();
+            return;
+        }
+}
+
+void StudioView::choose_loaded()
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    close_chooser();
+    const StudioProject& project = session->setup().project;
+    std::vector<LoadChooser::Entry> entries;
+    for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
+    {
+        const handpan::PlacedHandPan& pan = project.hand_pans[i];
+        const std::size_t points = StudioSession::points_of(pan.settings.notes.size());
+        const std::string scale = handpan::ScaleFinder::name(pan.settings.notes);
+        LoadCard::Shown shown{pan.name, scale.empty() ? juce::String("custom scale") : juce::String(scale),
+                              project.players.at(pan.player).name, static_cast<int>(points),
+                              session->load(points) - session->load(0)};
+        // its picture from its model, solved here when the machine does not play it
+        const auto model = session->hand_pan(i);
+        const double rate = session->setup().sample_rate;
+        entries.push_back(
+            {std::move(shown),
+             model != nullptr ? model->sound() : handpan::HandpanInstrument::solve(pan.settings, rate).sound(),
+             session->loaded(i)});
+    }
+    chooser_ = std::make_unique<LoadChooser>(std::move(entries),
+                                             [session](std::size_t points) { return session->load(points); });
+    chooser_->on_play = [this, session](const std::vector<bool>& played) {
+        session->choose_loaded(played);
+        refresh();
+        // closed after the click has returned (its button is inside what goes)
+        juce::MessageManager::callAsync([view = juce::Component::SafePointer<StudioView>(this)] {
+            if (view != nullptr)
+                view->close_chooser();
+        });
+    };
+    choosing_ = std::make_unique<Modal>("The machine plays part of this project", *chooser_, chooser_->preferred_height());
+    choosing_->on_close = [this] {
+        juce::MessageManager::callAsync([view = juce::Component::SafePointer<StudioView>(this)] {
+            if (view != nullptr)
+                view->close_chooser();
+        });
+    };
+    addAndMakeVisible(*choosing_);
+    choosing_->setBounds(getLocalBounds());
+}
+
+void StudioView::close_chooser()
+{
+    choosing_.reset();
+    chooser_.reset();
+    grabKeyboardFocus();
 }
 
 void StudioView::answer(int answer)

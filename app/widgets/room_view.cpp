@@ -9,6 +9,7 @@
 #include "app/room/head_dial.hpp"
 #include "app/style/typefaces.hpp"
 #include "constants/angles.hpp"
+#include "constants/session.hpp"
 #include "instruments/handpan/scale_finder.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_view.hpp"
@@ -32,11 +33,11 @@ void RoomView::refresh()
     }
     listener_ = session->setup().project.listener;
     for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
+    {
+        poses_.push_back(session->setup().project.hand_pans[i].pose);
         if (const auto model = session->hand_pan(i))
-        {
-            poses_.push_back(session->setup().project.hand_pans[i].pose);
             figures_.emplace_back(model->sound(), poses_.back(), i);
-        }
+    }
     glow_db_.resize(figures_.size(), room_view::RADIATED_FLOOR_DB);
     marks_.clear();
     repaint();
@@ -85,12 +86,18 @@ void RoomView::glide(double elapsed)
 
 void RoomView::mouseDoubleClick(const juce::MouseEvent& event)
 {
+    if (on_dial(event.position))
+    {
+        listener_ = session::FIRST_LISTENER; // back to where the studio starts them
+        listener_moved();
+        return;
+    }
     const RoomCamera view = camera();
     for (std::size_t i = figures_.size(); i-- > 0;)
         if (figures_[i].under(event.position, view))
         {
             if (on_open)
-                on_open(i);
+                on_open(figures_[i].instrument());
             return;
         }
 }
@@ -106,7 +113,7 @@ void RoomView::advance(double seconds)
     take_touches(*session, elapsed);
     for (std::size_t i = 0; i < glow_db_.size(); ++i)
     {
-        const float peak = session->graph().radiated(figures_[i].instrument());
+        const float peak = session->radiated(figures_[i].instrument());
         const float db = peak > 0.0f ? 20.0f * std::log10(peak) : room_view::RADIATED_FLOOR_DB;
         glow_db_[i] = std::max({db, glow_db_[i] - room_view::GLOW_DECAY_DB_PER_SECOND * elapsed,
                                 room_view::RADIATED_FLOOR_DB});
@@ -140,18 +147,21 @@ void RoomView::paint(juce::Graphics& g)
     for (std::size_t i = 0; i < order.size(); ++i)
         order[i] = i;
     std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        return view.scale_at(poses_[a].position) < view.scale_at(poses_[b].position);
+        return view.scale_at(poses_[figures_[a].instrument()].position) <
+               view.scale_at(poses_[figures_[b].instrument()].position);
     });
+    const auto glow = [this](std::size_t i) {
+        return std::clamp(1.0f - glow_db_[i] / room_view::RADIATED_FLOOR_DB, 0.0f, 1.0f);
+    };
+    for (const std::size_t i : order) // every ring under every instrument
+        figures_[i].paint_rings(g, view, glow(i));
     for (const std::size_t i : order)
-    {
-        const float glow = std::clamp(1.0f - glow_db_[i] / room_view::RADIATED_FLOOR_DB, 0.0f, 1.0f);
-        figures_[i].paint(g, view, glow, marks_);
-    }
+        figures_[i].paint(g, view, glow(i), marks_);
     paint_labels(g, view);
     paint_head(g);
-    paint_hint(g, juce::String::fromUTF8("Seen from the listener  \xc2\xb7  drag the room or point in the dial to turn "
-                                         "your head, drag an instrument to move it, click a field to strike it, or "
-                                         "play the keys 1 to 9 or a MIDI keyboard"));
+    paint_hint(g, juce::String::fromUTF8("Seen from the listener  \xc2\xb7  drag the room or the dial to turn your head "
+                                         "(double-click the dial: back home), drag an instrument to move its player "
+                                         "(shift: raise it), click a field to strike it, or play keys 1 to 9 or MIDI"));
 }
 
 void RoomView::paint_room(juce::Graphics& g, const RoomCamera& view) const
@@ -219,6 +229,12 @@ juce::Rectangle<float> RoomView::dial() const
     return {area.getRight() - size, area.getBottom() - size - typography::CAPTION - spacing::MD, size, size};
 }
 
+bool RoomView::on_dial(juce::Point<float> point) const
+{
+    const juce::Rectangle<float> head = dial();
+    return point.getDistanceFrom(head.getCentre()) <= 0.5f * head.getWidth();
+}
+
 void RoomView::aim(juce::Point<float> pointer)
 {
     const juce::Point<float> from = pointer - dial().getCentre();
@@ -276,8 +292,7 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
     drag_ = Drag::none;
     pressed_.reset();
     yaw_at_press_ = listener_.yaw;
-    const juce::Rectangle<float> head = dial();
-    if (event.position.getDistanceFrom(head.getCentre()) <= 0.5f * head.getWidth())
+    if (on_dial(event.position))
     {
         drag_ = Drag::aiming; // at once, no drag to wait for
         aim(event.position);
@@ -287,10 +302,16 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
     for (std::size_t i = figures_.size(); i-- > 0;)
     {
         if (const auto note = figures_[i].field_under(event.position, view))
-            audio_.play(i, *note, room_view::STRIKE_VELOCITY);
+            audio_.play(figures_[i].instrument(), *note, room_view::STRIKE_VELOCITY);
         if (figures_[i].under(event.position, view))
         {
             pressed_ = i;
+            const Pose& pose = poses_[figures_[i].instrument()];
+            height_at_press_ = pose.position.z;
+            floor_at_press_ = view.on_plane(event.position, pose.position.z);
+            if (StudioSession* session = audio_.session())
+                player_at_press_ =
+                    session->setup().project.players.at(session->setup().project.hand_pans[figures_[i].instrument()].player).place;
             return;
         }
     }
@@ -305,7 +326,12 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
     {
         if (event.getDistanceFromDragStart() < room_view::DRAG_START)
             return;
-        drag_ = pressed_ ? Drag::moving : Drag::turning;
+        drag_ = !pressed_ ? Drag::turning
+                : event.mods.isShiftDown() ? Drag::raising
+                : floor_at_press_ ? Drag::moving
+                                  : Drag::turning;
+        if (drag_ == Drag::moving || drag_ == Drag::raising) // the whole move one step of the history
+            session->begin_gesture();
     }
     if (drag_ == Drag::aiming)
     {
@@ -318,15 +344,30 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
         listener_moved();
         return;
     }
-    const std::size_t i = *pressed_;
-    Pose pose = poses_[i];
-    const auto on_floor = camera().on_plane(event.position, pose.position.z);
+    if (drag_ == Drag::raising) // as high as the pointer went, at the instrument's depth
+    {
+        const std::size_t raised = figures_[*pressed_].instrument();
+        const Pose& pose = poses_[raised];
+        const double lifted = -static_cast<double>(event.getDistanceFromDragStartY());
+        const double metres = lifted / camera().scale_at(pose.position);
+        session->set_height(raised, height_at_press_ + metres);
+        refresh();
+        if (on_moved)
+            on_moved();
+        return;
+    }
+    // the instrument's player moved with their whole stand, as far as the pointer went at the instrument's height
+    const std::size_t instrument = figures_[*pressed_].instrument();
+    const auto on_floor = camera().on_plane(event.position, poses_[instrument].position.z);
     if (!on_floor)
         return;
     const Vector3 size = session->setup().project.room.size;
-    pose.position.x = std::clamp(on_floor->x, room_view::WALL_MARGIN, size.x - room_view::WALL_MARGIN);
-    pose.position.y = std::clamp(on_floor->y, room_view::WALL_MARGIN, size.y - room_view::WALL_MARGIN);
-    session->move_instrument(i, pose);
+    Pose place = player_at_press_;
+    place.position.x = std::clamp(place.position.x + on_floor->x - floor_at_press_->x, room_view::WALL_MARGIN,
+                                  size.x - room_view::WALL_MARGIN);
+    place.position.y = std::clamp(place.position.y + on_floor->y - floor_at_press_->y, room_view::WALL_MARGIN,
+                                  size.y - room_view::WALL_MARGIN);
+    session->move_player(session->setup().project.hand_pans[instrument].player, place);
     refresh();
     if (on_moved)
         on_moved();
@@ -335,6 +376,9 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
 
 void RoomView::mouseUp(const juce::MouseEvent&)
 {
+    if (drag_ == Drag::moving || drag_ == Drag::raising)
+        if (StudioSession* session = audio_.session())
+            session->end_gesture();
     drag_ = Drag::none;
     pressed_.reset();
 }

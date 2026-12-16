@@ -55,7 +55,8 @@ Heard heard_through_scene(const SceneDesigner& designer, std::span<const SourceD
     for (const SourceDesign& design : designs)
         paths = std::max(paths, design.paths.size());
     RoomScene scene;
-    scene.prepare(RATE, air, designs.size(), paths, designer.max_delay(), audio::OFFLINE_BLOCK_FRAMES);
+    scene.prepare(RATE, air, designs.size(), paths, designs.size() * paths, designer.max_delay(),
+                  audio::OFFLINE_BLOCK_FRAMES);
     scene.use(workers);
     scene.set(designer.room());
     std::vector<std::vector<float>> impulses;

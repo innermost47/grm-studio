@@ -93,7 +93,7 @@ public:
                                                   designer.source(source, Omnidirectional(), turned, asked)};
         const std::size_t most = std::max(designs[0].paths.size(), designs[1].paths.size());
         RoomScene scene;
-        scene.prepare(rate, designer.air(), sources, most, designer.max_delay(), block);
+        scene.prepare(rate, designer.air(), sources, most, sources * most, designer.max_delay(), block);
         scene.use(workers);
         scene.set(designer.room());
         for (std::size_t s = 0; s < sources; ++s)

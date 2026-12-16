@@ -22,13 +22,16 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "constants/catalogue.hpp"
 #include "constants/handpan/sound.hpp"
 #include "instruments/handpan/part_rehearsal.hpp"
 #include "instruments/handpan/pattern_compiler.hpp"
 #include "kit/realtime_workers.hpp"
+#include "modules/players/stand_planner.hpp"
 #include "modules/propagation/air_density.hpp"
 #include "modules/propagation/sound_speed.hpp"
 #include "models/compiled_part.hpp"
@@ -52,6 +55,10 @@
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
 #include "models/scene_time.hpp"
+#include "models/admission.hpp"
+#include "models/stand_entry.hpp"
+#include "models/stand_limbs.hpp"
+#include "models/stand_plan.hpp"
 #include "models/studio_setup.hpp"
 #include "scene/cost_probe.hpp"
 #include "scene/instrument_points.hpp"
@@ -59,6 +66,7 @@
 #include "scene/listener/sofa_reader.hpp"
 #include "scene/scene_designer.hpp"
 #include "scene/scene_solver.hpp"
+#include "scene/time_budget.hpp"
 #include "session/audio_graph.hpp"
 #include "session/composition_history.hpp"
 #include "session/instrument_player.hpp"
@@ -67,6 +75,7 @@
 #include "session/players/handpan_performer.hpp"
 #include "session/sympathy/air_sympathy.hpp"
 #include "session/players/handpan_targets.hpp"
+#include "session/players/stand_editor.hpp"
 #include "session/voices/handpan_voice.hpp"
 
 namespace grms
@@ -78,51 +87,30 @@ public:
     StudioSession(const std::filesystem::path& heads, StudioSetup setup, std::function<void()> on_helper_start = {})
         : setup_(std::move(setup)), head_(read_head(heads, setup_)),
           designer_(head_, setup_.project.room, setup_.project.air, setup_.sample_rate),
-          costs_(CostProbe::measure(designer_, setup_.block, setup_.threads)),
           workers_(setup_.threads > 1 ? setup_.threads - 1 : 0, 0.0, std::move(on_helper_start)),
           scene_solver_(HeadFiles(heads)),
           scene_worker_(scene_solver_)
     {
-        std::vector<InstrumentVoice*> voices;
         for (const handpan::PlacedHandPan& placed : setup_.project.hand_pans)
-        {
             if (placed.player >= setup_.project.players.size())
                 throw std::invalid_argument("a hand pan of the session is played by no player of it");
-            auto voice = std::make_unique<HandpanVoice>();
-            voice->request({placed.settings, setup_.sample_rate});
-            voices.push_back(voice.get());
-            hand_pans_.push_back(std::move(voice));
-        }
-        for (const std::unique_ptr<HandpanVoice>& voice : hand_pans_)
-        {
-            voice->wait_idle();
-            if (voice->model() == nullptr)
-                throw std::runtime_error("a hand pan of the session could not be solved");
-        }
-        std::vector<InstrumentPlayer*> players;
-        for (std::size_t p = 0; p < setup_.project.players.size(); ++p)
-        {
-            std::vector<std::size_t> played;
-            std::vector<HandpanVoice*> pans;
-            for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
-                if (setup_.project.hand_pans[i].player == p)
-                {
-                    played.push_back(i);
-                    pans.push_back(hand_pans_[i].get());
-                }
-            if (pans.size() > static_cast<std::size_t>(handpan::MAX_PANS_PER_PLAYER))
-                throw std::invalid_argument("a player of the session plays more hand pans than two hands can");
-            performers_.push_back(std::make_unique<HandpanPerformer>(played, pans, setup_.project.players[p]));
-            players.push_back(performers_.back().get());
-        }
-        for (std::size_t p = 0; p < performers_.size(); ++p)
-            tell_reach(p);
-        graph_.prepare(designer_, std::move(voices), std::move(players), scene_worker_, setup_.path_budget,
+        if (!setup_.costs || setup_.costs->sample_rate != setup_.sample_rate || setup_.costs->block != setup_.block ||
+            setup_.costs->threads != setup_.threads)
+            setup_.costs = CostProbe::measure(designer_, setup_.block, setup_.threads);
+        const TimeBudget time(SceneTime{costs(), setup_.scene_share});
+        capacity_ = time.most_sources();
+        graph_.prepare(designer_, capacity_, capacity_, scene_worker_, std::min(setup_.path_budget, time.most_paths()),
                        setup_.block, &workers_);
-        design_sympathy();
-        request_scene();
+        place_taken_.assign(capacity_, false);
+        source_taken_.assign(capacity_, false);
+        const std::size_t pans = setup_.project.hand_pans.size();
+        hand_pans_.resize(pans);
+        rooms_.resize(pans);
+        left_out_.assign(pans, false);
+        if (!load_missing()) // those beyond what the machine hears kept in the project, not played
+            throw std::runtime_error("a hand pan of the session could not be solved");
+        restage();
         graph_.transport().set_tempo(setup_.project.tempo);
-        play_piece();
     }
 
     StudioSession(const StudioSession&) = delete;
@@ -132,10 +120,64 @@ public:
     AudioGraph& graph() { return graph_; }
 
     const StudioSetup& setup() const { return setup_; }
-    const MachineCosts& costs() const { return costs_; }
+    const MachineCosts& costs() const { return *setup_.costs; }
 
-    // a gesture for the next block, from one thread per producer (session/audio_graph.hpp)
-    bool play(const Gesture& event, std::size_t producer = 0) { return graph_.play(event, producer); }
+    // a gesture for the next block, from one thread per producer (session/audio_graph.hpp), for an instrument of the
+    // project (or any of a player's); one for an instrument the machine does not play is dropped (false)
+    bool play(const Gesture& event, std::size_t producer = 0)
+    {
+        Gesture played = event;
+        if (event.instrument != ANY_INSTRUMENT)
+        {
+            if (event.instrument >= rooms_.size() || !rooms_[event.instrument].roster)
+                return false;
+            played.instrument = *rooms_[event.instrument].roster;
+        }
+        return graph_.play(played, producer);
+    }
+
+    // the points the machine hears at most (scene/time_budget.hpp): every instrument's together
+    std::size_t capacity() const { return capacity_; }
+
+    // whether hand pan `instrument` is played (the machine heard it when it was loaded)
+    bool loaded(std::size_t instrument) const { return instrument < hand_pans_.size() && hand_pans_[instrument]; }
+    // the points a hand pan of `fields` fields radiates from, as many sources of the room as it takes
+    static std::size_t points_of(std::size_t fields) { return static_cast<std::size_t>(HandpanVoice::points_of(fields)); }
+
+    // whether hand pan `instrument` was left out by the one using the studio (choose_loaded): never loaded again by
+    // itself, whatever room the machine has
+    bool left_out(std::size_t instrument) const { return instrument < left_out_.size() && left_out_[instrument]; }
+
+    // the share of the scene's time `points` radiating points take, each heard along its direct path (above 1: more
+    // than the machine hears, scene/time_budget.hpp)
+    double load(std::size_t points) const { return TimeBudget(SceneTime{costs(), setup_.scene_share}).load(points); }
+
+    // the hand pans played, chosen: `wanted` says for each hand pan of the project whether it is (those beyond what
+    // the machine hears left unplayed, in order); the others left out until chosen again
+    void choose_loaded(const std::vector<bool>& wanted)
+    {
+        for (std::size_t i = 0; i < hand_pans_.size(); ++i)
+        {
+            left_out_[i] = i >= wanted.size() || !wanted[i];
+            if (left_out_[i] && hand_pans_[i])
+                unload(i);
+        }
+        load_missing();
+        restage();
+    }
+
+    // the loudest hand pan `instrument` radiated since it was last asked (full scale at 1 m; 0 when not played)
+    float radiated(std::size_t instrument)
+    {
+        return loaded(instrument) ? graph_.radiated(rooms_[instrument].place) : 0.0f;
+    }
+
+    // what the audio thread no longer uses, freed (the players and instruments a roster left behind)
+    void collect()
+    {
+        const std::uint64_t taken = graph_.roster_taken();
+        std::erase_if(retired_, [taken](const Retired& r) { return r.roster <= taken; });
+    }
 
     // the gestures `player` could not play since it was last asked (two hands have their limits)
     std::uint64_t refused(std::size_t player) { return player < performers_.size() ? performers_[player]->refused() : 0; }
@@ -151,7 +193,7 @@ public:
     // who `player` is, from the next block on
     void set_player(std::size_t player, const PlayerHands& hands)
     {
-        setup_.project.players.at(player) = hands;
+        setup_.project.players.at(player).hands = hands;
         performers_.at(player)->set_hands(hands);
     }
 
@@ -175,12 +217,17 @@ public:
         history_.changed(before, composition());
     }
 
-    // what is composed: the conductor and every hand pan's parts
+    // what is composed: the conductor, every hand pan's parts, and who plays (the players, each hand pan as it stands)
     Composition composition() const
     {
         Composition composition{setup_.project.conductor, {}};
+        composition.players = setup_.project.players;
         for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
+        {
             composition.parts.push_back(pan.parts);
+            composition.hand_pans.push_back(pan);
+            composition.hand_pans.back().parts.clear();
+        }
         return composition;
     }
 
@@ -207,6 +254,101 @@ public:
     void end_gesture() { history_.end_gesture(composition()); }
     bool can_undo() const { return history_.can_undo(); }
     bool can_redo() const { return history_.can_redo(); }
+
+    // whether `player` can take one more `kind` radiating from `points` points: their body
+    // (modules/players/stand_planner.hpp), then the room (the points the machine hears)
+    Admission admit(std::size_t player, const InstrumentKind& kind, std::size_t points) const
+    {
+        const Admission body = StandEditor::admit(composition(), player, kind);
+        if (!body.admitted())
+            return body;
+        const bool place = std::ranges::find(place_taken_, false) != place_taken_.end();
+        const auto sources = static_cast<std::size_t>(std::ranges::count(source_taken_, false));
+        if (!place || sources < points)
+            return {Admission::Refused::room, 0};
+        return {};
+    }
+
+    // who plays, changed (session/players/stand_editor.hpp), each change a step of the history: a hand pan of `notes`
+    // added to `player`'s stand (its index, none when refused: admit() says why)
+    std::optional<std::size_t> add_hand_pan(std::size_t player, const std::vector<int>& notes)
+    {
+        if (!admit(player, catalogue::HAND_PAN, points_of(notes.size())).admitted())
+            return std::nullopt;
+        return edit_stand([&](Composition& c) { return StandEditor::add_hand_pan(c, player, notes); });
+    }
+
+    void remove_hand_pan(std::size_t instrument)
+    {
+        edit_stand([&](Composition& c) {
+            StandEditor::remove_hand_pan(c, instrument);
+            return true;
+        });
+    }
+
+    bool give_hand_pan(std::size_t instrument, std::size_t player)
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::give_hand_pan(c, instrument, player); });
+    }
+
+    std::size_t add_player()
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::add_player(c, setup_.project.room.size); });
+    }
+
+    bool remove_player(std::size_t player)
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::remove_player(c, player); });
+    }
+
+    void move_player(std::size_t player, const Pose& place)
+    {
+        edit_stand([&](Composition& c) {
+            StandEditor::move_player(c, player, place);
+            return true;
+        });
+    }
+
+    // hand pan `instrument`, on a stand, raised or lowered to `height` (m); whether it was
+    // (session/players/stand_editor.hpp)
+    bool set_height(std::size_t instrument, double height)
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::set_height(c, instrument, height); });
+    }
+
+    void set_posture(std::size_t player, Posture posture)
+    {
+        edit_stand([&](Composition& c) {
+            StandEditor::set_posture(c, player, posture);
+            return true;
+        });
+    }
+
+    // hand pan `instrument` tuned to `notes` (its ding first; as many as its fields), solved again
+    void set_notes(std::size_t instrument, const std::vector<int>& notes)
+    {
+        edit_stand([&](Composition& c) {
+            if (instrument < c.hand_pans.size() && notes.size() == c.hand_pans[instrument].settings.notes.size())
+                c.hand_pans[instrument].settings.notes = notes;
+            return true;
+        });
+    }
+
+    void rename_player(std::size_t player, const std::string& name)
+    {
+        edit_stand([&](Composition& c) {
+            StandEditor::rename_player(c, player, name);
+            return true;
+        });
+    }
+
+    void rename_hand_pan(std::size_t instrument, const std::string& name)
+    {
+        edit_stand([&](Composition& c) {
+            StandEditor::rename_hand_pan(c, instrument, name);
+            return true;
+        });
+    }
 
     // what was composed before the last step, or after the step last undone; whether there was one
     bool undo() { return step(&CompositionHistory::undo); }
@@ -272,7 +414,7 @@ public:
         if (part < 0 || part >= static_cast<int>(pan.parts.size()))
             return {};
         const handpan::Pattern& pattern = pan.parts[static_cast<std::size_t>(part)].pattern;
-        const PlayerHands& player = setup_.project.players.at(pan.player);
+        const PlayerHands& player = setup_.project.players.at(pan.player).hands;
         const std::vector<Section>& sections = setup_.project.conductor.sections;
         int section = Listening::PIECE, variant = 0;
         const auto playing = [&](int s, int v) {
@@ -296,7 +438,8 @@ public:
             return std::vector<std::optional<Hand>>(pattern.hits.size());
         if (section == Listening::PIECE)
             return handpan::PartRehearsal::hands(pattern, model->sound(), player,
-                                                 HandpanTargets::of(model->sound(), pan.pose), setup_.project.tempo);
+                                                 HandpanTargets::of(model->sound(), pan.pose), limbs_of(instrument),
+                                                 setup_.project.tempo);
 
         Conductor once; // the section once, in the variant that plays the part
         once.sections = {sections[static_cast<std::size_t>(section)]};
@@ -315,8 +458,9 @@ public:
                 return std::vector<std::optional<Hand>>(pattern.hits.size());
             if (i == instrument)
                 told = pans.size();
-            pans.push_back({&models.back()->sound(), HandpanTargets::of(models.back()->sound(), setup_.project.hand_pans[i].pose),
-                            songs[i]});
+            pans.push_back({&models.back()->sound(),
+                            HandpanTargets::of(models.back()->sound(), setup_.project.hand_pans[i].pose), songs[i],
+                            limbs_of(i)});
         }
         return handpan::PartRehearsal::hands(pans, told, pattern.hits.size(), player, setup_.project.tempo);
     }
@@ -329,7 +473,8 @@ public:
         {
             if (!heard(i))
                 songs[i].gestures.clear();
-            graph_.set_part(i, songs[i]);
+            if (loaded(i))
+                graph_.set_part(rooms_[i].place, songs[i]);
         }
     }
 
@@ -349,27 +494,21 @@ public:
         request_scene();
     }
 
-    void move_instrument(std::size_t instrument, const Pose& pose)
-    {
-        setup_.project.hand_pans.at(instrument).pose = pose;
-        tell_reach(setup_.project.hand_pans[instrument].player);
-        design_sympathy();
-        request_scene();
-    }
-
-    // each instrument where it stands, with the points it radiates from in its own axes
+    // each instrument played where it stands, with the points it radiates from in its own axes (in the project's
+    // order)
     std::vector<InstrumentPlacement> instruments() const
     {
         std::vector<InstrumentPlacement> placed;
         for (std::size_t i = 0; i < hand_pans_.size(); ++i)
-            placed.push_back({setup_.project.hand_pans[i].pose, hand_pans_[i]->points()});
+            if (loaded(i))
+                placed.push_back({setup_.project.hand_pans[i].pose, hand_pans_[i]->points()});
         return placed;
     }
 
-    // the hand pan `instrument` as last solved (null before the first), to draw it
+    // the hand pan `instrument` as last solved (null before the first, or when not played), to draw it
     std::shared_ptr<const handpan::HandpanModel> hand_pan(std::size_t instrument) const
     {
-        return instrument < hand_pans_.size() ? hand_pans_[instrument]->model() : nullptr;
+        return loaded(instrument) ? hand_pans_[instrument]->model() : nullptr;
     }
 
     // the last scene designed (null before the first), to draw it
@@ -381,10 +520,74 @@ public:
     // why the last scene asked for could not be designed (empty after a success)
     std::optional<std::string> scene_error() const { return scene_worker_.last_error(); }
 
+    // which limbs of `player` meet each demand of each instrument of their stand (their hand pans, in order), or which
+    // one their body cannot play (modules/players/stand_planner.hpp)
+    StandPlan stand(std::size_t player) const
+    {
+        std::vector<StandEntry> entries;
+        for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
+            if (pan.player == player)
+                entries.push_back({&catalogue::HAND_PAN, false});
+        return StandPlanner::plan(entries, setup_.project.players.at(player).hands.handedness);
+    }
+
+    // the hands each of `player`'s hand pans is played with: their stand's (none for one it cannot play)
+    StandLimbs stand_limbs(std::size_t player) const
+    {
+        const StandPlan plan = stand(player);
+        StandLimbs limbs;
+        std::size_t place = 0; // in the stand
+        for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
+            if (setup_.project.hand_pans[i].player == player)
+            {
+                if (loaded(i))
+                    limbs.instruments.push_back(plan.of(place));
+                ++place;
+            }
+        return limbs;
+    }
+
 private:
+    // where a hand pan of the project plays in the graph: its place, the scene's source of each of its points, its
+    // number in the roster (none: not played)
+    struct Room
+    {
+        bool held = false; // a place and sources taken for it
+        std::size_t place = 0;
+        std::vector<std::size_t> sources;
+        std::optional<std::size_t> roster = std::nullopt;
+    };
+
+    // what a roster left behind, freed once the audio thread has taken a roster at least as new
+    struct Retired
+    {
+        std::uint64_t roster = 0;
+        std::unique_ptr<HandpanPerformer> performer;
+        std::unique_ptr<HandpanVoice> voice;
+    };
+
+    // the hands hand pan `instrument` is played with, by its player's stand
+    LimbSet limbs_of(std::size_t instrument) const
+    {
+        const std::size_t player = setup_.project.hand_pans.at(instrument).player;
+        std::size_t place = 0; // its place in its player's stand
+        for (std::size_t i = 0; i < instrument; ++i)
+            place += setup_.project.hand_pans[i].player == player ? 1 : 0;
+        return stand(player).of(place);
+    }
+
     // what is composed set, played from the next block on
     void compose(const Composition& composition)
     {
+        if (!composition.players.empty())
+        {
+            const Composition now = this->composition();
+            const bool same = composition.players == now.players && composition.hand_pans == now.hand_pans;
+            if (!same && StandEditor::only_moved(now, composition))
+                relocate(composition);
+            else if (!same)
+                restand(composition);
+        }
         setup_.project.conductor = composition.conductor;
         for (std::size_t i = 0; i < setup_.project.hand_pans.size() && i < composition.parts.size(); ++i)
             setup_.project.hand_pans[i].parts = composition.parts[i];
@@ -434,7 +637,7 @@ private:
     {
         PlayerReach reach;
         for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
-            if (setup_.project.hand_pans[i].player == player)
+            if (setup_.project.hand_pans[i].player == player && loaded(i))
             {
                 const std::shared_ptr<const handpan::HandpanModel> model = hand_pans_[i]->model();
                 reach.instruments.push_back(model != nullptr
@@ -447,9 +650,10 @@ private:
     // the modes the room's air couples between the instruments as they stand now, told to the audio thread
     void design_sympathy()
     {
-        std::vector<std::vector<Resonance>> modes;
+        std::vector<std::vector<Resonance>> modes; // the instruments played, as the graph numbers them
         for (const std::unique_ptr<HandpanVoice>& voice : hand_pans_)
-            modes.push_back(voice->resonances());
+            if (voice)
+                modes.push_back(voice->resonances());
         const std::vector<InstrumentPlacement> placed = instruments();
         graph_.set_sympathy(
             AirSympathy::design(placed, modes, AirDensity::of(setup_.project.air), SoundSpeed::of(setup_.project.air)));
@@ -465,17 +669,231 @@ private:
                              setup_.project.listener,
                              InstrumentPoints::in_room(instruments()),
                              setup_.path_budget,
-                             SceneTime{costs_, setup_.scene_share}};
+                             SceneTime{costs(), setup_.scene_share}};
+        for (std::size_t i = 0; i < hand_pans_.size(); ++i)
+            if (loaded(i))
+                for (std::size_t p = 0; p < hand_pans_[i]->points().size(); ++p)
+                    request.places.push_back(rooms_[i].sources[p]);
+        request.roster = graph_.posted();
         scene_worker_.request(request);
+    }
+
+    // a change of who plays made on what is composed, a step of the history: what `edit` returns
+    template <class Edit>
+    std::invoke_result_t<Edit&, Composition&> edit_stand(Edit edit)
+    {
+        Composition c = composition();
+        auto result = edit(c);
+        set_composition(c);
+        return result;
+    }
+
+    // who plays as `c` says (its players, its hand pans and their parts): each hand pan keeps the voice and the room it
+    // had (the one of the same settings, name and pose first; then the one of the same name and pose, retuned: its
+    // room kept, its voice solved again; then the one of the same settings), a new one solved in a room free if the
+    // machine has one; the rest left once the audio thread has taken the roster without them
+    void restand(const Composition& c)
+    {
+        std::vector<handpan::PlacedHandPan> pans = c.hand_pans;
+        for (std::size_t i = 0; i < pans.size() && i < c.parts.size(); ++i)
+            pans[i].parts = c.parts[i];
+        for (const handpan::PlacedHandPan& pan : pans)
+            if (pan.player >= c.players.size())
+                throw std::invalid_argument("a hand pan of the session is played by no player of it");
+        const std::vector<handpan::PlacedHandPan>& before = setup_.project.hand_pans;
+        std::vector<std::optional<std::size_t>> was(pans.size()); // the hand pan of before each one is
+        std::vector<bool> matched(before.size(), false), retuned(pans.size(), false);
+        const auto keep = [&](const auto& same) {
+            for (std::size_t i = 0; i < pans.size(); ++i)
+                for (std::size_t j = 0; j < before.size() && !was[i]; ++j)
+                    if (!matched[j] && same(before[j], pans[i]))
+                    {
+                        was[i] = j;
+                        matched[j] = true;
+                    }
+        };
+        keep([](const handpan::PlacedHandPan& a, const handpan::PlacedHandPan& b) {
+            return a.settings == b.settings && a.name == b.name && a.pose == b.pose;
+        });
+        for (std::size_t i = 0; i < pans.size(); ++i)
+            retuned[i] = !was[i];
+        keep([](const handpan::PlacedHandPan& a, const handpan::PlacedHandPan& b) {
+            return a.name == b.name && a.pose == b.pose;
+        });
+        for (std::size_t i = 0; i < pans.size(); ++i)
+            retuned[i] = retuned[i] && was[i].has_value();
+        keep([](const handpan::PlacedHandPan& a, const handpan::PlacedHandPan& b) { return a.settings == b.settings; });
+        for (std::size_t j = 0; j < before.size(); ++j)
+            if (!matched[j] && hand_pans_[j]) // no hand pan of `c` plays as it did: its room free, its voice left
+                unload(j);
+        std::vector<std::unique_ptr<HandpanVoice>> voices(pans.size());
+        std::vector<Room> rooms(pans.size());
+        std::vector<bool> left_out(pans.size(), false);
+        for (std::size_t i = 0; i < pans.size(); ++i)
+            if (was[i])
+            {
+                const std::size_t j = *was[i];
+                if (retuned[i] && hand_pans_[j]) // its room kept for the voice solved again
+                    retired_.push_back({graph_.posted() + 1, nullptr, std::move(hand_pans_[j])});
+                voices[i] = std::move(hand_pans_[j]);
+                rooms[i] = rooms_[j];
+                left_out[i] = left_out_[j];
+            }
+        hand_pans_ = std::move(voices);
+        rooms_ = std::move(rooms);
+        left_out_ = std::move(left_out);
+        setup_.project.players = c.players;
+        setup_.project.hand_pans = std::move(pans);
+        load_missing();
+        if (listening_.solo >= static_cast<int>(hand_pans_.size()))
+            listening_.solo = -1;
+        restage();
+    }
+
+    // the players and their instruments of `c` standing where it says, nothing else changed: no one left or restaged
+    // (what their hands hold goes on), where each one reaches told, the room's air and the scene designed again
+    void relocate(const Composition& c)
+    {
+        setup_.project.players = c.players;
+        for (std::size_t i = 0; i < c.hand_pans.size(); ++i)
+            setup_.project.hand_pans[i].pose = c.hand_pans[i].pose;
+        for (std::size_t p = 0; p < performers_.size(); ++p)
+            tell_reach(p);
+        design_sympathy();
+        request_scene();
+    }
+
+    // hand pan `instrument` no longer played: its room free, its voice left once the audio thread has taken the next
+    // roster
+    void unload(std::size_t instrument)
+    {
+        free_room(rooms_[instrument]);
+        retired_.push_back({graph_.posted() + 1, nullptr, std::move(hand_pans_[instrument])});
+    }
+
+    // each hand pan not played nor left out, solved in a room free if the machine has one, before it is staged: its
+    // points, its modes and its fields are what the scene, the sympathy and its player's reach are made of; whether
+    // each one solved (one that did not is left unplayed)
+    bool load_missing()
+    {
+        std::vector<std::size_t> loading;
+        for (std::size_t i = 0; i < hand_pans_.size(); ++i)
+            if (!hand_pans_[i] && !left_out_[i] && (rooms_[i].held || take_room(i)))
+            {
+                hand_pans_[i] = std::make_unique<HandpanVoice>(setup_.project.hand_pans[i].settings.notes.size());
+                hand_pans_[i]->request({setup_.project.hand_pans[i].settings, setup_.sample_rate});
+                loading.push_back(i);
+            }
+        bool solved = true;
+        for (const std::size_t i : loading)
+        {
+            hand_pans_[i]->wait_idle();
+            if (hand_pans_[i]->model() == nullptr)
+            {
+                free_room(rooms_[i]);
+                hand_pans_[i].reset();
+                solved = false;
+            }
+        }
+        return solved;
+    }
+
+    void free_room(Room& room)
+    {
+        if (!room.held)
+            return;
+        room.held = false;
+        place_taken_[room.place] = false;
+        for (const std::size_t source : room.sources)
+            source_taken_[source] = false;
+    }
+
+    // where hand pan `instrument` plays in the graph: a place and a source for each of its points, if the machine
+    // has them free
+    bool take_room(std::size_t instrument)
+    {
+        const std::size_t points = points_of(setup_.project.hand_pans[instrument].settings.notes.size());
+        const auto place = std::ranges::find(place_taken_, false);
+        if (place == place_taken_.end() || std::ranges::count(source_taken_, false) < static_cast<std::ptrdiff_t>(points))
+            return false;
+        Room& room = rooms_[instrument];
+        room.held = true;
+        room.place = static_cast<std::size_t>(place - place_taken_.begin());
+        *place = true;
+        room.sources.clear();
+        for (std::size_t s = 0; s < source_taken_.size() && room.sources.size() < points; ++s)
+            if (!source_taken_[s])
+            {
+                source_taken_[s] = true;
+                room.sources.push_back(s);
+            }
+        return true;
+    }
+
+    // the instruments and players the graph plays from now on, as the project and what is loaded say; the players
+    // it played before kept until the audio thread leaves them
+    void restage()
+    {
+        std::vector<std::unique_ptr<HandpanPerformer>> performers;
+        GraphRoster roster;
+        for (std::size_t p = 0; p < setup_.project.players.size(); ++p)
+        {
+            std::vector<std::size_t> played;
+            std::vector<HandpanVoice*> pans;
+            for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
+                if (setup_.project.hand_pans[i].player == p && loaded(i))
+                {
+                    played.push_back(i);
+                    pans.push_back(hand_pans_[i].get());
+                }
+            if (pans.size() > static_cast<std::size_t>(handpan::MAX_PANS_PER_PLAYER))
+                throw std::invalid_argument("a player of the session plays more hand pans than two hands can");
+            performers.push_back(std::make_unique<HandpanPerformer>(played, pans, setup_.project.players[p].hands));
+            roster.players.push_back(performers.back().get());
+        }
+        std::vector<std::size_t> held(setup_.project.players.size(), 0); // each player's instruments so far
+        for (std::size_t i = 0; i < hand_pans_.size(); ++i)
+        {
+            rooms_[i].roster.reset();
+            if (!loaded(i))
+                continue;
+            const std::size_t player = setup_.project.hand_pans[i].player;
+            rooms_[i].roster = roster.instruments.size();
+            GraphRoster::Instrument instrument;
+            instrument.voice = hand_pans_[i].get();
+            instrument.place = rooms_[i].place;
+            instrument.sources = rooms_[i].sources;
+            instrument.player = player;
+            instrument.index = held[player]++;
+            roster.instruments.push_back(std::move(instrument));
+            roster.voices.push_back(hand_pans_[i].get());
+        }
+        graph_.set_roster(std::move(roster));
+        for (std::unique_ptr<HandpanPerformer>& old : performers_)
+            retired_.push_back({graph_.posted(), std::move(old), nullptr});
+        performers_ = std::move(performers);
+        for (std::size_t p = 0; p < performers_.size(); ++p)
+        {
+            tell_reach(p);
+            performers_[p]->set_limbs(stand_limbs(p));
+        }
+        design_sympathy();
+        request_scene();
+        play_piece();
+        collect();
     }
 
     StudioSetup setup_;
     HrirSet head_;
     SceneDesigner designer_; // holds head_
-    MachineCosts costs_;
     RealtimeWorkers workers_;
-    std::vector<std::unique_ptr<HandpanVoice>> hand_pans_;
-    std::vector<std::unique_ptr<HandpanPerformer>> performers_;
+    std::vector<std::unique_ptr<HandpanVoice>> hand_pans_; // by hand pan of the project (null: not played)
+    std::vector<std::unique_ptr<HandpanPerformer>> performers_; // by player
+    std::vector<Room> rooms_;                                   // by hand pan of the project
+    std::vector<bool> left_out_;                                // by hand pan of the project
+    std::size_t capacity_ = 0;
+    std::vector<bool> place_taken_, source_taken_;
+    std::vector<Retired> retired_;
     SceneSolver scene_solver_;
     AudioGraph::SceneWorker scene_worker_;
     AudioGraph graph_;

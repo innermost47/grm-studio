@@ -75,7 +75,13 @@ int main()
         view.keyPressed(CTRL('v'));
         report.expect(cards() == 4 && card_part(3) == 1, "Ctrl+C, Ctrl+V: the card pasted after it");
         view.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
-        report.expect(cards() == 3, "Delete: the card selected removed");
+        const bool asked = view.question() != nullptr && cards() == 4;
+        view.answer(1);
+        const bool kept = view.question() == nullptr && cards() == 4;
+        view.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+        view.answer(0);
+        report.expect(asked && kept && cards() == 3,
+                      "Delete: asked first; cancelled, the card kept; answered, the card selected removed");
 
         const bool undone = view.undo() && cards() == 4 && view.undo() && cards() == 3 && view.undo() &&
                             cards() == 2 && parts() == 1 && view.undo() && cards() == 1;

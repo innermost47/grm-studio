@@ -111,6 +111,22 @@ public:
         at_ = 0;
     }
 
+    // as it was made: no responses, nothing heard, nothing to fade (a convolver used again for another sound)
+    void forget()
+    {
+        zero_.fill(true);
+        taps_ = 0;
+        playing_ = 0;
+        fading_ = 1;
+        next_ = 2;
+        fade_ = 0;
+        fade_length_ = 1;
+        next_fade_ = 1;
+        step_left_ = 0;
+        waiting_ = false;
+        reset();
+    }
+
     // `x` heard through each response
     Samples process(float x)
     {

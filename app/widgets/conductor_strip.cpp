@@ -101,7 +101,7 @@ void ConductorStrip::refresh()
             for (std::size_t p = 0; p < setup.project.hand_pans.size(); ++p)
             {
                 const handpan::PlacedHandPan& pan = setup.project.hand_pans[p];
-                SectionCard::Row row{InstrumentName::of(pan, p), {}, nullptr, static_cast<int>(pan.settings.notes.size())};
+                SectionCard::Row row{InstrumentName::of(pan), {}, nullptr, static_cast<int>(pan.settings.notes.size())};
                 const int part = section.part_of(p, shown);
                 if (part >= 0 && part < static_cast<int>(pan.parts.size()))
                 {

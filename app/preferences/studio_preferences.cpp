@@ -31,11 +31,11 @@ void StudioPreferences::set_window_state(const juce::String& state)
     file_.saveIfNeeded();
 }
 
-int StudioPreferences::conductor_height() { return file_.getIntValue(preferences::CONDUCTOR_HEIGHT, 0); }
+int StudioPreferences::height(const char* which) { return file_.getIntValue(which, 0); }
 
-void StudioPreferences::set_conductor_height(int height)
+void StudioPreferences::set_height(const char* which, int height)
 {
-    file_.setValue(preferences::CONDUCTOR_HEIGHT, height);
+    file_.setValue(which, height);
     file_.saveIfNeeded();
 }
 

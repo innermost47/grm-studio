@@ -81,10 +81,10 @@ int main()
 
         report.expect(document.name() == "Untitled" && !document.modified() && document.file() == juce::File(),
                       "at first: untitled, unchanged");
-        Pose moved = first.hand_pans[0].pose;
+        Pose moved = audio.session()->setup().project.players[0].place;
         moved.position.y += 0.5;
-        audio.session()->move_instrument(0, moved);
-        report.expect(document.modified(), "an instrument moved: changed");
+        audio.session()->move_player(0, moved);
+        report.expect(document.modified(), "a player moved with their stand: changed");
 
         choice = folder.getChildFile("Song");
         bool saved = false;
@@ -116,8 +116,8 @@ int main()
 
         document.open(song); // nothing to lose: no question
         report.expect(asked.size() == 2 && document.file() == song && !document.modified() &&
-                          project().tempo == 120.0 && project().hand_pans[0].pose == moved,
-                      "the file opened again as it was saved (the tempo, the instrument where it was moved)");
+                          project().tempo == 120.0 && project().players[0].place == moved,
+                      "the file opened again as it was saved (the tempo, the player where they were moved)");
 
         audio.session()->set_tempo(100.0);
         answer = 0; // save

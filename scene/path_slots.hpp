@@ -37,7 +37,7 @@ public:
     }
 
     // a new design's paths, nearest first: each image keeps its slot (keep(path, slot)), or takes a free one
-    // (enter(path, slot)), or is left out when none is free; a slot whose image the design no longer has is let go
+    // (enter(path, slot), false when it cannot play there after all), or is left out when none is free; a slot whose image the design no longer has is let go
     // (leave(slot))
     template <class Keep, class Enter, class Leave>
     void assign(std::span<const SourcePath> paths, Keep&& keep, Enter&& enter, Leave&& leave)
@@ -59,10 +59,14 @@ public:
             const std::size_t slot = free_.back();
             free_.pop_back();
             images_[slot] = image;
+            if (!enter(p, slot)) // no path to play it: the slot stays free
+            {
+                free_.push_back(slot);
+                continue;
+            }
             state_[slot] = State::playing;
             seen_[slot] = true;
             insert(slot);
-            enter(p, slot);
         }
         for (std::size_t slot = 0; slot < state_.size(); ++slot)
             if (state_[slot] == State::playing && !seen_[slot])
@@ -70,6 +74,15 @@ public:
                 state_[slot] = State::leaving;
                 leave(slot);
             }
+    }
+
+    // every slot free, as prepared
+    void clear()
+    {
+        std::fill(state_.begin(), state_.end(), State::free);
+        free_.clear();
+        for (std::size_t slot = state_.size(); slot > 0; --slot)
+            free_.push_back(slot - 1);
     }
 
     std::size_t capacity() const { return state_.size(); }

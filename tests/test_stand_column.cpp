@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The players and their stands in the studio's view (Anthony, 16/12/2026), on the first session opened without a
+// sound card: a card per player (app/widgets/player_card.hpp), a player added, a hand pan added to them and picked in
+// the panel, its scale stepped on its row, undone; a hand pan and a player taken away once the question is answered,
+// never the last player. The panel (app/widgets/instrument_panel.hpp): the scale and a field's note stepped, the
+// height raised only off the lap. On a machine that hears one hand pan: the button that adds one disabled, the reason
+// written; a project of two opened there, the dialog that chooses which it plays (app/widgets/load_chooser.hpp): the
+// load of the boxes ticked, the button disabled above the machine, the instruments played as ticked.
+#include <cstddef>
+#include <vector>
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "app/audio/studio_audio.hpp"
+#include "app/studio_application.hpp"
+#include "app/studio_view.hpp"
+#include "app/style/studio_look_and_feel.hpp"
+#include "constants/handpan/scales.hpp"
+#include "constants/ui/studio_layout.hpp"
+#include "support/simulated_machine.hpp"
+#include "support/test_report.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr double RATE = 48000.0;
+constexpr int BLOCK = 128;
+
+std::vector<int> scale(std::size_t s) { return handpan::SCALES[s].notes(); }
+} // namespace
+
+int main()
+{
+    test::TestReport report("stand_column");
+    const juce::ScopedJuceInitialiser_GUI juce;
+    ui::StudioLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    StudioSetup two_pans;
+    {
+        StudioSetup setup = ui::StudioApplication::first_setup();
+        setup.costs = test::simulated_machine(RATE, BLOCK, setup.threads, 1.0);
+        ui::StudioAudio audio(setup, false);
+        audio.open_now(RATE, BLOCK);
+        StudioSession& session = *audio.session();
+        session.wait_idle();
+        ui::StudioView view(audio);
+        view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
+        view.refresh();
+        ui::StandColumn& stand = view.stand();
+        const auto& project = session.setup().project;
+
+        const ui::PlayerCard::Shown& first = stand.card(0)->shown();
+        report.expect(stand.card(1) == nullptr && first.name == "Player 1" && first.rows.size() == 1 &&
+                          first.rows[0].name == "Hand pan 1" && stand.card(0)->scale(0).text() == "D Kurd" &&
+                          first.rows[0].picked && !stand.card(0)->remove_button().isEnabled(),
+                      "a card per player: their name, a row per instrument with its scale, the one picked; the last "
+                      "player cannot be taken away");
+
+        stand.add_player().onClick();
+        ui::PlayerCard& second = *stand.card(1);
+        second.add_button().onClick();
+        session.wait_idle();
+        report.expect(project.players.size() == 2 && project.hand_pans.size() == 2 &&
+                          project.hand_pans[1].player == 1 && second.shown().rows.size() == 1 &&
+                          stand.picked() == 1 && view.panel().picked() == 1,
+                      "a player added, a hand pan added to them, picked in the panel");
+
+        second.scale(0).on_step(1);
+        session.wait_idle();
+        const bool stepped = project.hand_pans[1].settings.notes == scale(1) &&
+                             second.scale(0).text() == handpan::SCALES[1].name &&
+                             view.panel().scale().text() == handpan::SCALES[1].name;
+        view.undo();
+        report.expect(stepped && project.hand_pans[1].settings.notes == scale(0) && second.scale(0).text() == "D Kurd",
+                      "the scale stepped on the instrument's row, shown there and in the panel; undone");
+        two_pans = session.setup();
+
+        second.remove_button(0).onClick();
+        const bool asked = view.question() != nullptr && project.hand_pans.size() == 2;
+        view.answer(0);
+        session.wait_idle();
+        report.expect(asked && project.hand_pans.size() == 1 && stand.card(1)->shown().rows.empty(),
+                      "a hand pan taken away once the question is answered");
+        stand.card(1)->remove_button().onClick();
+        view.answer(1);
+        const bool kept = project.players.size() == 2;
+        stand.card(1)->remove_button().onClick();
+        view.answer(0);
+        report.expect(kept && project.players.size() == 1 && stand.card(1) == nullptr,
+                      "a player kept when the question is cancelled, taken away when answered");
+
+        // the panel, on the first hand pan
+        ui::InstrumentPanel& panel = view.panel();
+        stand.pick(0);
+        panel.scale().on_step(-1);
+        session.wait_idle();
+        const bool panel_scale = project.hand_pans[0].settings.notes == scale(handpan::SCALES.size() - 1);
+        panel.scale().on_step(1);
+        const int ding = project.hand_pans[0].settings.notes[0];
+        panel.note(0).on_step(1);
+        session.wait_idle();
+        report.expect(panel_scale && project.hand_pans[0].settings.notes[0] == ding + 1 &&
+                          panel.note(0).text() != "D3",
+                      "the panel: the scale stepped (round the list), the ding a semitone up");
+        const double lap = project.hand_pans[0].pose.position.z;
+        panel.height().on_step(1);
+        const bool on_lap = project.hand_pans[0].pose.position.z == lap;
+        stand.card(0)->posture().on_step(1);
+        const double standing = project.hand_pans[0].pose.position.z;
+        panel.height().on_step(1);
+        report.expect(on_lap && project.players[0].posture == Posture::standing &&
+                          project.hand_pans[0].pose.position.z > standing,
+                      "the height: kept on the lap, raised on the stand once standing");
+    }
+    {
+        // a machine that hears one hand pan
+        StudioSetup tight = ui::StudioApplication::first_setup();
+        tight.threads = 1;
+        tight.scene_share = 0.12;
+        tight.costs = test::simulated_machine(RATE, BLOCK, tight.threads, 1.0);
+        ui::StudioAudio audio(tight, false);
+        audio.open_now(RATE, BLOCK);
+        audio.session()->wait_idle();
+        ui::StudioView view(audio);
+        view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
+        view.session_opened();
+        const ui::PlayerCard& card = *view.stand().card(0);
+        report.expect(view.load_chooser() == nullptr && !view.stand().card(0)->add_button().isEnabled() &&
+                          card.shown().refusal.isNotEmpty() &&
+                          card.wanted_height() > ui::PlayerCard::preferred_height(1, false),
+                      "no room for another hand pan: the button disabled, the reason written under it");
+    }
+    {
+        // the project of two hand pans opened on it
+        two_pans.threads = 1;
+        two_pans.scene_share = 0.12;
+        two_pans.costs = test::simulated_machine(RATE, BLOCK, two_pans.threads, 1.0);
+        ui::StudioAudio audio(two_pans, false);
+        audio.open_now(RATE, BLOCK);
+        StudioSession& session = *audio.session();
+        session.wait_idle();
+        ui::StudioView view(audio);
+        view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
+        view.session_opened();
+        ui::LoadChooser* chooser = view.load_chooser();
+        report.expect(chooser != nullptr && session.loaded(0) && !session.loaded(1) &&
+                          chooser->card(0).played().getToggleState() && !chooser->card(1).played().getToggleState() &&
+                          chooser->bar().shown() <= 1.0 && chooser->play().isEnabled(),
+                      "a project the machine cannot play whole: the dialog, the instruments played ticked, within "
+                      "the machine");
+        if (chooser != nullptr)
+        {
+            chooser->card(1).played().setToggleState(true, juce::sendNotificationSync);
+            const bool over = chooser->bar().shown() > 1.0 && !chooser->play().isEnabled();
+            chooser->card(0).played().setToggleState(false, juce::sendNotificationSync);
+            const bool within = chooser->bar().shown() <= 1.0 && chooser->play().isEnabled();
+            chooser->play().onClick();
+            session.wait_idle();
+            report.expect(over && within && !session.loaded(0) && session.left_out(0) && session.loaded(1),
+                          "both ticked: above the machine, the button disabled; the second alone: played, the first "
+                          "left out");
+        }
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    return report.finish();
+}

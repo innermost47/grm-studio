@@ -72,6 +72,13 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/instrument_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/section_card.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/player_card.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/removal_question.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/stand_column.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/instrument_picture.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/load_bar.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/load_card.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/load_chooser.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/choice_stepper.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/split_handle.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/variant_tabs.cpp

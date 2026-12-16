@@ -21,7 +21,9 @@
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
 #include "app/style/studio_look_and_feel.hpp"
+#include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
+#include "constants/ui/stand.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/conductor.hpp"
@@ -126,6 +128,11 @@ int main()
         outro.on_part(0, 1);
         report.expect(session.setup().project.conductor.sections[2].part_of(0) == 1 && panel.roll().part() == 1,
                       "a card's part chosen in place: the roll's");
+        outro.remove_button().onClick();
+        const bool asked = view.question() != nullptr && session.setup().project.conductor.sections.size() == 3;
+        view.answer(-1);
+        report.expect(asked && session.setup().project.conductor.sections.size() == 3,
+                      "a card's remove button asks first; closed unanswered, the card kept");
         outro.on_remove();
         report.expect(session.setup().project.conductor.sections.size() == 2 && panel.section() == Listening::PIECE &&
                           session.listening() == Listening{},
@@ -146,6 +153,25 @@ int main()
                           view.conductor().getHeight() == ui::conductor::PANEL_MIN,
                       "the conductor made taller or shorter, within the room's least height and its own");
         view.set_conductor_height(ui::conductor::PANEL_HEIGHT);
+
+        view.set_players_height(whole);
+        const int players_tallest = view.stand().getHeight();
+        view.set_players_height(1);
+        report.expect(players_tallest > ui::stand::PLAYERS_HEIGHT &&
+                          view.panel().getHeight() >= ui::stand::PICKED_MIN &&
+                          view.stand().getHeight() == ui::stand::PLAYERS_MIN,
+                      "the players made taller or shorter, within the instrument picked's least height and their own");
+        view.set_players_height(ui::stand::PLAYERS_HEIGHT);
+
+        ui::RoomView& room = view.room();
+        const juce::Point<float> dial = room.dial().getCentre();
+        const juce::Point<float> aside = dial + juce::Point<float>(room.dial().getWidth() / 3.0f, 0.0f);
+        room.mouseDown(test::mouse(room, aside, aside, test::LEFT, false));
+        room.mouseUp(test::mouse(room, aside, aside, test::LEFT, false));
+        const bool turned = !(session.setup().project.listener == session::FIRST_LISTENER);
+        room.mouseDoubleClick(test::mouse(room, dial, dial, test::LEFT, false));
+        report.expect(turned && session.setup().project.listener == session::FIRST_LISTENER,
+                      "a double click in the head's dial: the listener back where the studio starts them");
 
         // a variant of the intro: a copy of its groove, composed alone, played last
         ui::SectionCard& first_card = *strip.card(0);

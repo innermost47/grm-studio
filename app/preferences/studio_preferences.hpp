@@ -21,9 +21,10 @@ public:
     juce::String window_state();
     void set_window_state(const juce::String& state);
 
-    // the height given to the conductor under the room (0 at the first launch)
-    int conductor_height();
-    void set_conductor_height(int height);
+    // the height an area was dragged to (`which`: constants/ui/preferences.hpp, the conductor under the room, the
+    // players over the instrument picked), 0 at the first launch
+    int height(const char* which);
+    void set_height(const char* which, int height);
 
     // the projects opened or saved last, the last first (juce::RecentlyOpenedFilesList::toString), empty at the first
     // launch

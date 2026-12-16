@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// How the interface names an instrument of the session: "Hand pan 1 · D Kurd", the scale named from its notes when
-// it is a maker's (instruments/handpan/scale_finder.hpp).
+// How the interface names an instrument of the session: its own name, then its scale when it is a maker's
+// ("Hand pan 1 · D Kurd", instruments/handpan/scale_finder.hpp).
 #pragma once
 
-#include <cstddef>
 #include <string>
 
 #include <juce_core/juce_core.h>
@@ -18,11 +17,10 @@ namespace grms::ui
 class InstrumentName
 {
 public:
-    // the hand pan `index` of the session
-    static juce::String of(const handpan::PlacedHandPan& pan, std::size_t index)
+    static juce::String of(const handpan::PlacedHandPan& pan)
     {
         const std::string scale = handpan::ScaleFinder::name(pan.settings.notes);
-        const juce::String name = "Hand pan " + juce::String(index + 1);
+        const juce::String name = juce::String::fromUTF8(pan.name.c_str());
         return scale.empty() ? name : name + juce::String::fromUTF8(" \xc2\xb7 ") + juce::String(scale);
     }
 };

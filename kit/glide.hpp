@@ -30,6 +30,13 @@ public:
         step_ = (target - value_) / static_cast<double>(steps_);
     }
 
+    // as if no target had been taken yet: the next one is taken at once
+    void forget()
+    {
+        started_ = false;
+        remaining_ = 0;
+    }
+
     void jump(double value)
     {
         value_ = value;

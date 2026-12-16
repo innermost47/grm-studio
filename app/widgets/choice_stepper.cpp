@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/widgets/choice_stepper.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "app/style/typefaces.hpp"
@@ -41,23 +42,47 @@ void ChoiceStepper::set_text_height(float height)
     repaint();
 }
 
+float ChoiceStepper::text_width() const
+{
+    return std::ceil(juce::GlyphArrangement::getStringWidth(Typefaces::get().body(text_height_), text_)) +
+           static_cast<float>(spacing::XS);
+}
+
+juce::Rectangle<float> ChoiceStepper::text_area() const
+{
+    // the text where its justification puts it, an arrow's room kept on each side
+    const auto arrow = static_cast<float>(conductor::STEPPER_ARROW);
+    const juce::Rectangle<float> room = getLocalBounds().toFloat().reduced(arrow, 0.0f);
+    const float width = std::min(text_width(), room.getWidth());
+    const float x = justification_.testFlags(juce::Justification::right)  ? room.getRight() - width
+                    : justification_.testFlags(juce::Justification::left) ? room.getX()
+                                                                          : room.getCentreX() - width / 2.0f;
+    return {x, room.getY(), width, room.getHeight()};
+}
+
 int ChoiceStepper::preferred_width() const
 {
-    const juce::Font font = Typefaces::get().body(text_height_);
-    return static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(font, text_))) + spacing::XS +
-           2 * conductor::STEPPER_ARROW;
+    return static_cast<int>(std::ceil(text_width())) + 2 * conductor::STEPPER_ARROW;
 }
 
 void ChoiceStepper::paint(juce::Graphics& g)
 {
-    juce::Rectangle<float> area = getLocalBounds().toFloat();
-    const juce::Rectangle<float> before = area.removeFromLeft(static_cast<float>(conductor::STEPPER_ARROW));
-    const juce::Rectangle<float> after = area.removeFromRight(static_cast<float>(conductor::STEPPER_ARROW));
+    // the arrows against the text, either side of it
+    const juce::Rectangle<float> area = text_area();
+    const auto arrow_width = static_cast<float>(conductor::STEPPER_ARROW);
+    const juce::Rectangle<float> before = area.withX(area.getX() - arrow_width).withWidth(arrow_width);
+    const juce::Rectangle<float> after = area.withX(area.getRight()).withWidth(arrow_width);
+    // what can be changed shows it at first sight (Anthony, 16/12/2026): the value in the accent, its arrows always
+    // drawn; the mouse over it only washes it
+    if (over_)
+    {
+        g.setColour(juce::Colour(colours::TEXT).withAlpha(opacity::HOVER));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), borders::CORNER);
+    }
     g.setFont(Typefaces::get().body(text_height_));
-    g.setColour(juce::Colour(over_ ? colours::ACCENT : dim_ ? colours::TEXT_DIM : colours::TEXT));
-    g.drawText(text_, area, justification_, true);
-    if (!over_)
-        return;
+    g.setColour(juce::Colour(dim_ ? colours::TEXT_DIM : colours::ACCENT));
+    g.drawText(text_, area, juce::Justification::centred, true);
+    g.setColour(juce::Colour(colours::ACCENT));
     const auto arrow = [&](juce::Rectangle<float> box, bool left) {
         const juce::Point<float> c = box.getCentre();
         const float h = box.getWidth() * 0.3f;
@@ -86,7 +111,7 @@ void ChoiceStepper::mouseUp(const juce::MouseEvent& e)
 {
     if (e.mouseWasDraggedSinceMouseDown() || e.getNumberOfClicks() > 1)
         return;
-    step(e.getPosition().x < getWidth() / 2 ? -1 : 1);
+    step(e.position.x < text_area().getCentreX() ? -1 : 1);
 }
 
 void ChoiceStepper::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)

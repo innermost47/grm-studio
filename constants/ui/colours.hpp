@@ -28,6 +28,15 @@ inline constexpr std::uint32_t RIGHT_HAND = palette::STRAW_LIGHT;
 inline constexpr std::uint32_t LEFT_HAND = palette::BLUE_PALE;
 inline constexpr std::uint32_t REFUSED = palette::BRONZE;
 
+// the room seen from the listener (app/widgets/room_view.hpp): its floor, lighter than the dark around it so that the
+// instruments' shadows show on it, and the room's three axes while a stand is moved, turned or raised (as 3D studios
+// draw x, y, z: the temper colours nearest red, green and blue)
+inline constexpr std::uint32_t FLOOR = palette::GRAPHITE;
+inline constexpr std::uint32_t SHADOW = palette::GRAPHITE_DEEP;
+inline constexpr std::uint32_t AXIS_X = palette::BRONZE;
+inline constexpr std::uint32_t AXIS_Y = palette::STRAW_LIGHT;
+inline constexpr std::uint32_t AXIS_Z = palette::BLUE_PALE;
+
 inline constexpr std::uint32_t of_hand(Hand hand) { return hand == Hand::right ? RIGHT_HAND : LEFT_HAND; }
 
 // a level meter's zones (constants/ui/meter.hpp): under the alignment level, up to the permitted maximum, above it,

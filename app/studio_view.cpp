@@ -182,6 +182,15 @@ bool StudioView::undo()
     return true;
 }
 
+void StudioView::play_or_stop()
+{
+    if (StudioSession* session = audio_.session())
+    {
+        Transport& transport = session->transport();
+        transport.shown_playing() ? transport.stop() : transport.play();
+    }
+}
+
 bool StudioView::redo()
 {
     if (asked_ != nullptr)

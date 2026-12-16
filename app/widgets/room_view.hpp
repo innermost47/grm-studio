@@ -5,8 +5,9 @@
 // (app/room/room_camera.hpp), the instruments standing in it, each lit by the level it really radiates (read every
 // frame, VBlankAttachment). Dragging the room turns the head, and the sound turns with it; in the head's dial, the head
 // faces the pointer at once, as fast as the hand moves, and a double click there brings the listener back to the place
-// the studio starts them at (constants/session.hpp); dragging an instrument moves it; clicking a hand pan's field
-// strikes it.
+// the studio starts them at (constants/session.hpp); dragging an instrument moves its player with their stand (Shift
+// turns the stand round them, Ctrl raises the instrument on it, Ctrl and Alt the whole stand); clicking a hand pan's
+// field strikes it.
 #pragma once
 
 #include <cstddef>
@@ -20,6 +21,7 @@
 #include "app/room/hand_pan_figure.hpp"
 #include "app/room/touch_marks.hpp"
 #include "app/room/room_camera.hpp"
+#include "app/room/stand_guides.hpp"
 #include "models/pose.hpp"
 #include "models/vector3.hpp"
 
@@ -59,6 +61,10 @@ public:
 
     // the head's dial, bottom right
     juce::Rectangle<float> dial() const;
+    // where instrument `instrument` (its index in the project) is seen, its top, if before the eyes
+    std::optional<juce::Point<float>> seen_at(std::size_t instrument) const;
+    // whether a stand's gesture is under way, its guides drawn
+    bool guiding() const { return handles_stand() && pressed_.has_value(); }
 
 private:
     enum class Drag
@@ -67,7 +73,9 @@ private:
         turning,
         aiming, // in the head's dial
         moving,  // an instrument's player, with their stand
-        raising, // an instrument on its stand, shift held
+        raising,  // an instrument on its stand, Ctrl held
+        lifting,  // every instrument of its player's stand on a stand, Ctrl and Alt held
+        rotating, // an instrument's player turned with their whole stand, Shift held
     };
 
     RoomCamera camera() const;
@@ -79,8 +87,12 @@ private:
     void take_touches(StudioSession& session, double elapsed);
     void paint_room(juce::Graphics& g, const RoomCamera& camera) const;
     void paint_labels(juce::Graphics& g, const RoomCamera& camera) const;
+    // what the stand's gesture shows while it lasts (app/room/stand_guides.hpp), its lines or its text
+    void paint_guides(juce::Graphics& g, const RoomCamera& camera, StandGuides::Layer layer) const;
     void paint_head(juce::Graphics& g) const;
     bool on_dial(juce::Point<float> point) const;
+    // whether the drag moves a stand (one step of the history): moved, raised or turned
+    bool handles_stand() const { return drag_ != Drag::none && drag_ != Drag::turning && drag_ != Drag::aiming; }
     // the head turned to face `pointer`, seen from above in the dial
     void aim(juce::Point<float> pointer);
     // the listener moved: the scene follows, the panels are told
@@ -101,7 +113,9 @@ private:
     std::optional<std::size_t> pressed_; // the figure under the press
     double yaw_at_press_ = 0.0;
     Pose player_at_press_;               // where the pressed instrument's player stood
+    Pose pose_at_press_;                 // where the pressed instrument stood
     double height_at_press_ = 0.0;       // how high the pressed instrument stood
+    double lifted_ = 0.0;                // how far the whole stand rose since the press
     std::optional<Vector3> floor_at_press_; // the point pressed, at the pressed instrument's height
 
     juce::VBlankAttachment frames_;

@@ -96,6 +96,11 @@ void StandColumn::wire(std::size_t player)
             changed();
         }
     };
+    card.on_stand = [this, player](int step) {
+        StudioSession* session = audio_.session();
+        if (session != nullptr && session->raise_stand(player, step * stand::HEIGHT_STEP) != 0.0)
+            changed();
+    };
     card.on_remove = [this, player] {
         if (StudioSession* session = audio_.session(); session != nullptr && session->remove_player(player))
             changed();
@@ -170,6 +175,12 @@ void StandColumn::refresh()
             PlayerCard::Shown shown;
             shown.name = project.players[p].name;
             shown.posture = posture_of(project.players[p].posture);
+            for (const handpan::PlacedHandPan& pan : project.hand_pans) // its first instrument on a stand
+                if (pan.player == p && !pan.settings.on_lap)
+                {
+                    shown.stand = "stand " + juce::String(pan.pose.position.z, 2) + " m";
+                    break;
+                }
             shown.removable = players > 1;
             for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
                 if (project.hand_pans[i].player == p)

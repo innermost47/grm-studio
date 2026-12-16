@@ -316,6 +316,13 @@ public:
         return edit_stand([&](Composition& c) { return StandEditor::set_height(c, instrument, height); });
     }
 
+    // the instruments of `player`'s stand standing on stands raised together by `rise` (m), as near to it as each
+    // allows (session/players/stand_editor.hpp); the rise made
+    double raise_stand(std::size_t player, double rise)
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::raise_stand(c, player, rise); });
+    }
+
     void set_posture(std::size_t player, Posture posture)
     {
         edit_stand([&](Composition& c) {

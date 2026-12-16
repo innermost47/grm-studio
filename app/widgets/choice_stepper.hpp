@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A value chosen in place among its choices, with no menu to open (Anthony, 16/12/2026): the wheel (a swipe a step,
-// app/roll/wheel_gestures.hpp), or a click on the arrow either side, shown while the mouse is over it, steps to the
-// choice before or after. Its owner keeps the choices and says what is shown.
+// app/roll/wheel_gestures.hpp), or a click on the arrow either side (always drawn, as the value in the accent: what
+// can be changed shows it at first sight), steps to the choice before or after. Its owner keeps the choices and says
+// what is shown.
 #pragma once
 
 #include <functional>
@@ -40,6 +41,9 @@ public:
 
 private:
     void step(int direction);
+    // how wide its text is drawn, and where
+    float text_width() const;
+    juce::Rectangle<float> text_area() const;
 
     juce::String text_;
     bool dim_ = false, over_ = false;

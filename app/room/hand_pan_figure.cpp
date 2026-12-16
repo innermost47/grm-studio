@@ -123,17 +123,12 @@ void HandPanFigure::paint_rings(juce::Graphics& g, const RoomCamera& camera, flo
 void HandPanFigure::paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const
 {
     const juce::Colour accent(colours::ACCENT);
-    const Vector3 base = pose_.position;
-    // the upper shell: level slices of its half ellipsoid, from the rim up to the ding, so the dome hides what is
-    // behind it and the fields lie on it
-    const double top = handpan::HANG_HEIGHT / 2.0;
+    // the upper shell, slice by slice from the rim up, so the dome hides what is behind it and the fields lie on it
     const juce::Colour body = juce::Colour(colours::RAISED)
                                   .overlaidWith(accent.withAlpha(room_view::SHELL_TINT + room_view::SHELL_GLOW * glow));
     for (int k = 0; k < room_view::DOME_SLICES; ++k)
     {
-        const double height = top * k / room_view::DOME_SLICES;
-        const double radius = RIM * std::sqrt(1.0 - (height / top) * (height / top));
-        const juce::Path slice = circle(camera, {base.x, base.y, base.z + height}, radius);
+        const juce::Path slice = dome_slice(camera, k);
         g.setColour(body);
         g.fillPath(slice);
         if (k == 0)
@@ -230,8 +225,24 @@ std::optional<int> HandPanFigure::field_under(juce::Point<float> point, const Ro
     return std::nullopt;
 }
 
+juce::Path HandPanFigure::dome_slice(const RoomCamera& camera, int k) const
+{
+    // a level slice of its half ellipsoid, `k` of DOME_SLICES from the rim up to the ding
+    const double top = handpan::HANG_HEIGHT / 2.0;
+    const double height = top * k / room_view::DOME_SLICES;
+    const double radius = RIM * std::sqrt(1.0 - (height / top) * (height / top));
+    const Vector3& base = pose_.position;
+    return circle(camera, {base.x, base.y, base.z + height}, radius);
+}
+
 bool HandPanFigure::under(juce::Point<float> point, const RoomCamera& camera) const
 {
-    return circle(camera, pose_.position, RIM + room_view::RINGS * room_view::RING_SPACING).contains(point);
+    // its rings, or its dome (seen from the side, the dome rises above the rings' thin ellipse)
+    if (circle(camera, pose_.position, RIM + room_view::RINGS * room_view::RING_SPACING).contains(point))
+        return true;
+    for (int k = 0; k < room_view::DOME_SLICES; ++k)
+        if (dome_slice(camera, k).contains(point))
+            return true;
+    return false;
 }
 } // namespace grms::ui

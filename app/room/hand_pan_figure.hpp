@@ -63,6 +63,8 @@ private:
                        TouchPoint to) const;
     // the fields the eyes see, the farthest first
     std::vector<std::size_t> seen(const RoomCamera& camera) const;
+    // level slice `k` of the dome (0 the rim, DOME_SLICES - 1 just under the ding), seen through `camera`
+    juce::Path dome_slice(const RoomCamera& camera, int k) const;
     void paint_field(juce::Graphics& g, const RoomCamera& camera, const handpan::FieldOutline& field) const;
     void paint_marks(juce::Graphics& g, const RoomCamera& camera, const handpan::FieldOutline& field,
                      const TouchMarks& marks) const;

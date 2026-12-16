@@ -5,7 +5,8 @@
 // a player's stand, installed beside the first, named after the others; refused, saying which demand, to a body whose
 // hands a guitar holds; taken away, every card forgetting it; given to another player, installed in their stand; a
 // player added beside the last (on their left, else their right, else the middle of the room); taken away with their
-// instruments, never the last one; moved, their stand following; standing, their stand installed again; renamed.
+// instruments, never the last one; moved, their stand following; standing, their stand installed again; raised
+// alone or with the whole stand, only where a human plays (the hands near the elbow); renamed.
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "constants/handpan/scales.hpp"
 #include "constants/handpan/sound.hpp"
 #include "models/composition.hpp"
+#include "models/height_range.hpp"
 #include "session/players/stand_editor.hpp"
 #include "session/players/stand_installer.hpp"
 #include "support/stand_kinds.hpp"
@@ -123,10 +125,34 @@ int main()
     StandEditor::set_posture(seated, newcomer, Posture::seated);
     const bool lap_kept = seated.hand_pans[1].settings.on_lap && !StandEditor::set_height(seated, 1, 1.0);
     const bool raised = StandEditor::set_height(c, 1, 1.0) && std::fabs(c.hand_pans[1].pose.position.z - 1.0) < CLOSE;
-    const bool too_high = !StandEditor::set_height(c, 1, 2.5);
-    const bool under_floor = !StandEditor::set_height(c, 1, 0.05);
-    report.expect(lap_kept && raised && too_high && under_floor && hips != c.hand_pans[1].pose.position.z,
-                  "a hand pan on a stand raised; one on the lap follows the body; none out of reach nor in the floor");
+    report.expect(lap_kept && raised && hips != c.hand_pans[1].pose.position.z,
+                  "a hand pan on a stand raised; one on the lap follows the body");
+
+    // where a human plays: the hands from 25 cm under the elbow to 10 cm above it [PH06]
+    const double elbow = StandInstaller::elbow_height(Posture::standing);
+    const double hands = catalogue::HAND_PAN.installation.hands_above;
+    const HeightRange range = StandEditor::heights(c, 1);
+    const bool highest = StandEditor::set_height(c, 1, 2.5) &&
+                         std::fabs(c.hand_pans[1].pose.position.z + hands - (elbow + 0.10)) < CLOSE &&
+                         !StandEditor::set_height(c, 1, 3.0);
+    const bool lowest = StandEditor::set_height(c, 1, 0.05) &&
+                        std::fabs(c.hand_pans[1].pose.position.z + hands - (elbow - 0.25)) < CLOSE;
+    report.expect(highest && lowest && range.holds(StandInstaller::height(BodyPlace::before_hips)) &&
+                      elbow > 0.95 && elbow < 1.15,
+                  "asked too high or too low: held where a human still plays it, 10 cm over the elbow, 25 cm under; "
+                  "installed within that");
+
+    // the whole stand raised: each within its heights, the rise stopped where the first can go no further
+    StandEditor::add_hand_pan(c, newcomer, {});
+    const double first_z = c.hand_pans[1].pose.position.z, second_z = c.hand_pans.back().pose.position.z;
+    const double made = StandEditor::raise_stand(c, newcomer, 1.0);
+    report.expect(made > 0.0 && made < 1.0 &&
+                      std::fabs(c.hand_pans[1].pose.position.z - (first_z + made)) < CLOSE &&
+                      std::fabs(c.hand_pans.back().pose.position.z - (second_z + made)) < CLOSE &&
+                      std::fabs(std::max(c.hand_pans[1].pose.position.z, c.hand_pans.back().pose.position.z) -
+                                range.highest) < CLOSE,
+                  "the whole stand raised together, stopped where the first can go no further");
+    StandEditor::remove_hand_pan(c, c.hand_pans.size() - 1);
 
     StandEditor::rename_player(c, 0, "Percussion");
     StandEditor::rename_hand_pan(c, 0, "Kurd");

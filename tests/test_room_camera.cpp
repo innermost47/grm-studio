@@ -5,7 +5,7 @@
 // left on the left, what is higher higher, nearer things larger; a point of the floor drawn and read back is the same
 // point, whichever way the head turns; a segment through the eyes' plane is cut, one behind them not drawn. The head's
 // dial (app/room/head_dial.hpp): pointing up faces the room's x axis, right turns the head right; a head drawn facing
-// a way and read back from a pointer drawn there has the same yaw.
+// a way and read back from a pointer drawn there has the same yaw. A flat polygon round the eyes is drawn cut at them.
 #include <cmath>
 
 #include "app/room/head_dial.hpp"
@@ -66,5 +66,14 @@ int main()
         dial_round_trip = dial_round_trip && std::fabs(std::remainder(back - yaw, 360.0)) < 1e-4;
     }
     report.expect(dial_round_trip, "the dial: the yaw read where a head is drawn facing is that head's");
+
+    // a floor round the eyes, seen from inside: the part ahead drawn (below the horizon), none of it above
+    const RoomCamera inside({{4.0, 3.0, 1.2}, 30.0}, bounds);
+    const juce::Path floor = inside.polygon({{0.0, 0.0, 0.0}, {8.0, 0.0, 0.0}, {8.0, 6.0, 0.0}, {0.0, 6.0, 0.0}});
+    const auto below = inside.project({6.0, 4.0, 0.0});
+    report.expect(below && floor.contains(*below) && !floor.contains({500.0f, horizon - 10.0f}),
+                  "a floor round the eyes: drawn where it is seen, cut at the eyes, nothing above the horizon");
+    report.expect(inside.polygon({{2.0, 2.0, 0.0}, {3.0, 2.0, 0.0}, {3.0, 3.0, 0.0}}).isEmpty(),
+                  "a polygon all behind the eyes: nothing drawn");
     return report.finish();
 }

@@ -9,7 +9,9 @@
 // loops (renders/studio_roll.png); then the room alone from the player's place, two steps apart, the groove's notes on
 // the hand pan as they are played (renders/studio_played_0.png to 3). Its stand: the first player at two hand pans, a
 // second player beside them at a D Celtic minor. Then the same project opened on a machine that plays two of its three
-// hand pans: the dialog that chooses which (renders/studio_load.png).
+// hand pans: the dialog that chooses which (renders/studio_load.png). Between them, back at the listener's eyes, the
+// guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan
+// raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png).
 #include <array>
 #include <string>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/roll/hand_pan_roll_panel.hpp"
 #include "app/widgets/room_view.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
@@ -28,6 +31,7 @@
 #include "models/section_variant.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "constants/ui/studio_layout.hpp"
+#include "tests/support/mouse_events.hpp"
 #include "tools/png_capture.hpp"
 
 namespace
@@ -39,6 +43,9 @@ constexpr int DIVE_BLOCKS = 375;  // one second: the view dived, the groove play
 constexpr double FRAME = 1.0 / 60.0; // s
 constexpr int PLAYED_SHOTS = 4;         // the room alone, from the player's place, while the groove plays
 constexpr int PLAYED_SHOT_BLOCKS = 117; // two steps of the groove at 96 BPM apart
+const juce::Point<float> GUIDE_MOVE{-90.0f, -25.0f}; // px the pointer goes, moving the stand
+const juce::Point<float> GUIDE_TURN{-120.0f, 0.0f};  // turning it (30 degrees)
+const juce::Point<float> GUIDE_RAISE{0.0f, -40.0f};  // raising the hand pan
 constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
@@ -131,10 +138,15 @@ int main()
 
         // the room alone, from the player's place: the notes of the groove on the hand pan as they are played
         grms::ui::RoomView* room = nullptr;
+        grms::ui::HandPanRollPanel* roll = nullptr;
         for (juce::Component* child : view.getChildren())
+        {
             if (auto* found = dynamic_cast<grms::ui::RoomView*>(child))
                 room = found;
-        if (room == nullptr)
+            if (auto* found = dynamic_cast<grms::ui::HandPanRollPanel*>(child))
+                roll = found;
+        }
+        if (room == nullptr || roll == nullptr)
             return 1;
         for (int shot = 0; shot < PLAYED_SHOTS; ++shot)
         {
@@ -143,6 +155,26 @@ int main()
             if (!capture(*room, name.c_str()))
                 return 1;
         }
+
+        // back at the listener's eyes: each gesture of the first player's stand held while its guides are drawn
+        roll->leave();
+        play(DIVE_BLOCKS);
+        const auto guide = [&](juce::ModifierKeys mods, juce::Point<float> by, const char* name) {
+            const juce::Point<float> from = *room->seen_at(0), to = from + by;
+            room->mouseDown(grms::test::mouse(*room, from, from, mods, false));
+            room->mouseDrag(grms::test::mouse(*room, to, from, mods, true));
+            const bool drawn = room->guiding() && capture(*room, name);
+            room->mouseUp(grms::test::mouse(*room, to, from, mods, true));
+            view.undo();
+            return drawn;
+        };
+        const juce::ModifierKeys shift = grms::test::LEFT.withFlags(juce::ModifierKeys::shiftModifier);
+        session.set_posture(0, grms::Posture::standing);
+        view.refresh();
+        if (!guide(grms::test::LEFT, GUIDE_MOVE, "studio_guide_move.png") ||
+            !guide(shift, GUIDE_TURN, "studio_guide_turn.png") ||
+            !guide(grms::test::COMMAND, GUIDE_RAISE, "studio_guide_raise.png"))
+            return 1;
 
         // the same project on a machine that plays two of its three hand pans: the share of the block left to the
         // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)

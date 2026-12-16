@@ -5,9 +5,10 @@
 // sound card: a card per player (app/widgets/player_card.hpp), a player added, a hand pan added to them and picked in
 // the panel, its scale stepped on its row, undone; a hand pan and a player taken away once the question is answered,
 // never the last player. The panel (app/widgets/instrument_panel.hpp): the scale and a field's note stepped, the
-// height raised only off the lap. On a machine that hears one hand pan: the button that adds one disabled, the reason
-// written; a project of two opened there, the dialog that chooses which it plays (app/widgets/load_chooser.hpp): the
-// load of the boxes ticked, the button disabled above the machine, the instruments played as ticked.
+// height raised only off the lap, and with the whole stand from the player's card. On a machine that hears one hand
+// pan: the button that adds one disabled, the reason written; a project of two opened there, the dialog that chooses
+// which it plays (app/widgets/load_chooser.hpp): the load of the boxes ticked, the button disabled above the machine,
+// the instruments played as ticked.
 #include <cstddef>
 #include <vector>
 
@@ -114,6 +115,12 @@ int main()
         report.expect(on_lap && project.players[0].posture == Posture::standing &&
                           project.hand_pans[0].pose.position.z > standing,
                       "the height: kept on the lap, raised on the stand once standing");
+        const double before_stand = project.hand_pans[0].pose.position.z;
+        ui::ChoiceStepper& stand_height = stand.card(0)->stand();
+        const bool shown_stand = stand_height.isVisible() && stand_height.text().startsWith("stand");
+        stand.card(0)->stand().on_step(1);
+        report.expect(shown_stand && project.hand_pans[0].pose.position.z > before_stand,
+                      "the whole stand raised a step from the player's card");
     }
     {
         // a machine that hears one hand pan

@@ -12,11 +12,19 @@ StudioMenu::StudioMenu(juce::ApplicationCommandManager& commands, ProjectDocumen
     setApplicationCommandManagerToWatch(&commands_);
 }
 
-juce::StringArray StudioMenu::getMenuBarNames() { return {commands::FILE_MENU, commands::EDIT_MENU}; }
+juce::StringArray StudioMenu::getMenuBarNames()
+{
+    return {commands::FILE_MENU, commands::EDIT_MENU, commands::TRANSPORT_MENU};
+}
 
 juce::PopupMenu StudioMenu::getMenuForIndex(int index, const juce::String&)
 {
     juce::PopupMenu menu;
+    if (index == 2)
+    {
+        menu.addCommandItem(&commands_, commands::PLAY_STOP);
+        return menu;
+    }
     if (index == 1)
     {
         menu.addCommandItem(&commands_, commands::UNDO);

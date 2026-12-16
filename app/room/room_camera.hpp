@@ -3,10 +3,11 @@
 //
 // The pinhole the room is seen through (constants/ui/room_view.hpp): at the listener's eyes, turned as their head
 // turns about the vertical (the view stays level), its horizon lifted on the screen. Room points to the screen, segments
-// cut where they pass behind the eyes, and a point of the screen back onto a level plane of the room.
+// and flat polygons cut where they pass behind the eyes, and a point of the screen back onto a level plane of the room.
 #pragma once
 
 #include <optional>
+#include <vector>
 
 #include <juce_graphics/juce_graphics.h>
 
@@ -26,6 +27,10 @@ public:
 
     // a room segment as drawn, its part behind the eyes cut away (none when it is all behind)
     std::optional<juce::Line<float>> project(const Vector3& from, const Vector3& to) const;
+
+    // a flat convex room polygon as drawn (its corners in order), its part behind the eyes cut away (empty when it
+    // is all behind)
+    juce::Path polygon(const std::vector<Vector3>& corners) const;
 
     // the room point under a point of the screen, on the level plane at `height` (m), if the eyes see that plane there
     std::optional<Vector3> on_plane(juce::Point<float> screen, double height) const;

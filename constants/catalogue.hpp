@@ -25,7 +25,8 @@ inline constexpr InstrumentKind HAND_PAN{
     {{{"strikes the fields", {Limb::left_hand, Limb::right_hand}, LimbUse::strikes, 1, 2, Side::strong, false}}},
     1,
     nullptr,
-    {BodyPlace::lap, BodyPlace::before_hips, handpan::HANG_DIAMETER / 2.0, handpan::HANG_HEIGHT / 2.0}};
+    {BodyPlace::lap, BodyPlace::before_hips, handpan::HANG_DIAMETER / 2.0, handpan::HANG_HEIGHT / 2.0,
+     handpan::HANG_HEIGHT / 2.0}}; // played on its top shell, as high as its lowest point is low
 
 inline constexpr std::array<const InstrumentKind*, 1> KINDS{&HAND_PAN};
 } // namespace grms::catalogue

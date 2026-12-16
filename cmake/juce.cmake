@@ -92,6 +92,8 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/roll/roll_painter.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_toolbar.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/stand_guides.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/floor_shadow.cpp
     ${PROJECT_SOURCE_DIR}/app/room/head_dial.cpp
     ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp
     ${PROJECT_SOURCE_DIR}/app/audio/audio_thread_priority.cpp

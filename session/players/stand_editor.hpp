@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "constants/catalogue.hpp"
 #include "models/admission.hpp"
 #include "models/composition.hpp"
+#include "models/height_range.hpp"
 #include "models/stand_entry.hpp"
 #include "models/stand_plan.hpp"
 #include "models/vector3.hpp"
@@ -125,19 +127,30 @@ public:
         moved.place = place;
     }
 
-    // hand pan `instrument`, on a stand, raised or lowered to `height` (m); whether it was: not on the lap (it follows
-    // the body), nor under the floor, nor out of its player's reach
+    // hand pan `instrument`, on a stand, raised or lowered to `height` (m), or as near to it as a human plays it
+    // (StandInstaller::comfortable); whether it moved: not on the lap (it follows the body), nor out of its player's
+    // reach
     static bool set_height(Composition& c, std::size_t instrument, double height)
     {
-        handpan::PlacedHandPan& pan = c.hand_pans.at(instrument);
-        if (pan.settings.on_lap || height < catalogue::HAND_PAN.installation.half_height)
-            return false;
-        Pose raised = pan.pose;
-        raised.position.z = height;
-        if (!StandInstaller::reachable(c.players.at(pan.player), catalogue::HAND_PAN, raised))
-            return false;
-        pan.pose = raised;
-        return true;
+        const handpan::PlacedHandPan& pan = c.hand_pans.at(instrument);
+        return !pan.settings.on_lap && raise_all(c, {instrument}, height - pan.pose.position.z) != 0.0;
+    }
+
+    // the instruments of `player`'s stand that stand on a stand (not on the body) raised together by `rise` (m), as
+    // near to it as every one of them allows (StandInstaller::comfortable): the rise made (0: none)
+    static double raise_stand(Composition& c, std::size_t player, double rise)
+    {
+        std::vector<std::size_t> raised;
+        for (std::size_t i = 0; i < c.hand_pans.size(); ++i)
+            if (c.hand_pans[i].player == player && !c.hand_pans[i].settings.on_lap)
+                raised.push_back(i);
+        return raise_all(c, raised, rise);
+    }
+
+    // the heights hand pan `instrument` may stand at, for its player
+    static HeightRange heights(const Composition& c, std::size_t instrument)
+    {
+        return StandInstaller::comfortable(catalogue::HAND_PAN, c.players.at(c.hand_pans.at(instrument).player).posture);
     }
 
     // whether `a` and `b` have the same players playing the same instruments, only standing elsewhere
@@ -200,6 +213,33 @@ private:
     }
 
     // hand pan `instrument` installed as its player's `slot`-th at its place of their body
+    // hand pans `raised` raised together by `rise`, held so that each stays within its heights; not at all when one
+    // would then be out of its player's reach: the rise made
+    static double raise_all(Composition& c, const std::vector<std::size_t>& raised, double rise)
+    {
+        double lowest = -std::numeric_limits<double>::infinity(), highest = std::numeric_limits<double>::infinity();
+        for (const std::size_t i : raised)
+        {
+            const HeightRange range = heights(c, i);
+            const double now = c.hand_pans[i].pose.position.z;
+            lowest = std::max(lowest, range.lowest - now);
+            highest = std::min(highest, range.highest - now);
+        }
+        if (raised.empty() || lowest > highest)
+            return 0.0;
+        const double made = std::clamp(rise, lowest, highest);
+        for (const std::size_t i : raised)
+        {
+            Pose pose = c.hand_pans[i].pose;
+            pose.position.z += made;
+            if (!StandInstaller::reachable(c.players.at(c.hand_pans[i].player), catalogue::HAND_PAN, pose))
+                return 0.0;
+        }
+        for (const std::size_t i : raised)
+            c.hand_pans[i].pose.position.z += made;
+        return made;
+    }
+
     static void install(Composition& c, std::size_t instrument, std::size_t slot)
     {
         handpan::PlacedHandPan& pan = c.hand_pans[instrument];

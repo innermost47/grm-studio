@@ -53,6 +53,26 @@ std::optional<juce::Line<float>> RoomCamera::project(const Vector3& from, const 
     return juce::Line<float>(screen(a), screen(b));
 }
 
+juce::Path RoomCamera::polygon(const std::vector<Vector3>& corners) const
+{
+    // each edge cut by the near plane, in order: their ends, joined, are the polygon cut (one plane cuts a convex
+    // polygon into a convex one)
+    juce::Path path;
+    bool started = false; // (a path holding only its start is empty to JUCE)
+    for (std::size_t c = 0; c < corners.size(); ++c)
+        if (const auto edge = project(corners[c], corners[(c + 1) % corners.size()]))
+            for (const juce::Point<float> end : {edge->getStart(), edge->getEnd()})
+            {
+                if (!started)
+                    path.startNewSubPath(end);
+                else if (path.getCurrentPosition() != end)
+                    path.lineTo(end);
+                started = true;
+            }
+    path.closeSubPath();
+    return path;
+}
+
 std::optional<Vector3> RoomCamera::on_plane(juce::Point<float> point, double height) const
 {
     // the ray through the screen point, in the eyes' axes: (1, left, up)

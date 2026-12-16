@@ -10,7 +10,11 @@
 // another card composes the part there; a card's part chosen in place is the roll's; the card composed removed, the
 // roll is left. A card's bars, signature and repeats are chosen in place. The hand pan double-clicked in the room
 // composes the card playing. A card's variant made (a copy of its parts), composed alone, played by a repeat chosen on
-// the card, removed. The conductor made taller or shorter by the bar between it and the room, within bounds.
+// the card, removed. The conductor made taller or shorter by the bar between it and the room, within bounds, and the
+// players by theirs; a card's removal asked first. A double click in the head's dial brings the listener home; the
+// space bar stops the piece and plays it again; an instrument Shift-dragged turns its player and their stand, one
+// Ctrl-dragged up is raised on its stand (grabbed by its dome, seen from the side), with Alt too its whole stand;
+// each gesture's guides shown while it lasts.
 #include <array>
 #include <cmath>
 #include <vector>
@@ -201,6 +205,60 @@ int main()
         view.open_instrument(0);
         report.expect(panel.section() == 0, "the hand pan double-clicked in the room: the card playing composed");
         panel.leave();
+        run(1.0); // back at the listener's eyes
+
+        // the space bar: the piece stopped, then played again
+        const bool was_playing = session.transport().shown_playing();
+        view.play_or_stop();
+        run(0.05);
+        const bool stopped = !session.transport().shown_playing();
+        view.play_or_stop();
+        run(0.05);
+        report.expect(was_playing && stopped && session.transport().shown_playing(),
+                      "play or stop (the space bar): the piece stopped, then played");
+
+        // an instrument Shift-dragged: its player turned where they stand, their stand round them, one step
+        const auto& project = session.setup().project;
+        const juce::ModifierKeys shift{juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier};
+        const juce::ModifierKeys ctrl{juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier};
+        int guided = 0; // the gestures whose guides showed while they lasted (drawn), and went with them
+        const auto drag = [&](juce::ModifierKeys mods, juce::Point<float> by) {
+            const juce::Point<float> from = *room.seen_at(0), to = from + by;
+            room.mouseDown(test::mouse(room, from, from, mods, false));
+            room.mouseDrag(test::mouse(room, to, from, mods, true));
+            const bool shown = room.guiding();
+            room.createComponentSnapshot(room.getLocalBounds()); // drawn, guides and all
+            room.mouseUp(test::mouse(room, to, from, mods, true));
+            guided += shown && !room.guiding() ? 1 : 0;
+        };
+        const Pose stood = project.players[0].place, held = project.hand_pans[0].pose;
+        drag(shift, {60.0f, 0.0f});
+        const bool turned_stand = project.players[0].place.position == stood.position &&
+                                  project.players[0].place.yaw != stood.yaw &&
+                                  project.hand_pans[0].pose.yaw != held.yaw;
+        view.undo();
+        report.expect(turned_stand && project.players[0].place == stood && project.hand_pans[0].pose == held,
+                      "an instrument Shift-dragged: its player turned where they stand, the stand with them; one "
+                      "step undone");
+
+        // Ctrl-dragged up: raised on its stand, once its player stands
+        session.set_posture(0, Posture::standing);
+        view.refresh();
+        const double standing = project.hand_pans[0].pose.position.z;
+        drag(ctrl, {0.0f, -20.0f});
+        const bool raised = project.hand_pans[0].pose.position.z > standing &&
+                            project.players[0].place.position == stood.position;
+        view.undo();
+        drag(ctrl.withFlags(juce::ModifierKeys::altModifier), {0.0f, -20.0f});
+        const bool lifted = project.hand_pans[0].pose.position.z > standing;
+        view.undo();
+        report.expect(raised && lifted && project.hand_pans[0].pose.position.z == standing,
+                      "an instrument Ctrl-dragged up: raised on its stand, its player where they were; with Alt too, "
+                      "its whole stand; each one step undone");
+        drag(juce::ModifierKeys::leftButtonModifier, {30.0f, 10.0f});
+        view.undo();
+        report.expect(guided == 4, "the guides of each stand's gesture (turned, raised, lifted, moved) shown while it "
+                                   "lasts, gone with it");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return report.finish();

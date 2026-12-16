@@ -10,7 +10,8 @@
 // player's back on either side so that neighbours stand a gap apart rim to rim, the strong hand's side first, then
 // the weak one's, then further round, each facing the player. The stand follows its player; an instrument moved by
 // hand stays theirs to play while a shoulder reaches some of it (its rim taken level; the shoulders halfway between
-// the back and the belly: a choice).
+// the back and the belly: a choice), and is raised or lowered only where a human plays: where the hands play it, from
+// a heavy task's height under the elbow to a precision task's above it (constants/work_height.hpp).
 #pragma once
 
 #include <algorithm>
@@ -19,6 +20,8 @@
 
 #include "constants/angles.hpp"
 #include "constants/body.hpp"
+#include "constants/work_height.hpp"
+#include "models/height_range.hpp"
 #include "models/installed.hpp"
 #include "models/instrument_kind.hpp"
 #include "models/player.hpp"
@@ -98,6 +101,24 @@ public:
             break;
         }
         return AverageBody::metres(body::HIP_HEIGHT);
+    }
+
+    // how high the elbow of a player of `posture` is above the floor: arm hanging, or resting when seated (the seat
+    // as high as the back of the knee)
+    static double elbow_height(Posture posture)
+    {
+        return posture == Posture::seated
+                   ? AverageBody::metres(body::POPLITEAL_HEIGHT) + AverageBody::metres(body::SITTING_ELBOW_HEIGHT)
+                   : AverageBody::metres(body::ELBOW_HEIGHT);
+    }
+
+    // the heights (of its pose) `kind` stands at for a player of `posture` to play it: where the hands play it from
+    // LOWEST_BELOW_ELBOW under the elbow to HIGHEST_ABOVE_ELBOW above it, never into the floor
+    static HeightRange comfortable(const InstrumentKind& kind, Posture posture)
+    {
+        const double elbow = elbow_height(posture), hands = kind.installation.hands_above;
+        return {std::max(kind.installation.half_height, elbow - work_height::LOWEST_BELOW_ELBOW - hands),
+                elbow + work_height::HIGHEST_ABOVE_ELBOW - hands};
     }
 
     static BodyPlace place_of(const InstrumentKind& kind, Posture posture)

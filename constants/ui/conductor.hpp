@@ -23,7 +23,7 @@ inline constexpr int META_ROW = 16;      // its bars, signature and repeats
 inline constexpr int PART_ROW = 40;    // an instrument: its part's name over its miniature
 inline constexpr int PROGRESS = 3;     // the bar along a card's top that fills as it plays
 inline constexpr int DRAG_THRESHOLD = 4; // px a press must travel before it drags a card
-inline constexpr int STEPPER_ARROW = 10; // px of each arrow of a value chosen in place, shown when the mouse is over it
+inline constexpr int STEPPER_ARROW = 10; // px of each arrow of a value chosen in place, always drawn
 inline constexpr float ROW_TINT = 0.12f; // opacity of the accent behind the row composed, or playing the part composed
 
 // the bars and repeats a section's menu offers

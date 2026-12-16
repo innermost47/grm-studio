@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A player's card in the column beside the room (Anthony, 16/12/2026): their name (a double click renames it), seated
-// or standing (chosen in place, app/widgets/choice_stepper.hpp), a button that takes them away; a row per instrument
+// or standing (chosen in place, app/widgets/choice_stepper.hpp), how high their stand stands (every instrument on a
+// stand raised or lowered together), a button that takes them away; a row per instrument
 // of their stand (its name renamed by a double click, its scale chosen in place, a button that takes it away; a click
 // picks it for
 // the panel under the cards, the one picked tinted; one the machine does not play dimmed); a button that adds an
@@ -40,6 +41,7 @@ public:
     {
         juce::String name;
         juce::String posture;
+        juce::String stand; // how high their stand stands ("stand 0.87 m"), empty when it holds nothing on a stand
         bool removable = true; // false: the last player
         std::vector<Row> rows;
         juce::String adds;    // the instrument the button adds ("Hand pan")
@@ -50,6 +52,7 @@ public:
 
     std::function<void(const juce::String&)> on_rename;
     std::function<void(int)> on_posture; // a step (-1, +1) through seated and standing
+    std::function<void(int)> on_stand;   // the whole stand a step (-1, +1) lower or higher
     std::function<void()> on_remove, on_add;
     // row `row` picked, taken away, renamed
     std::function<void(std::size_t)> on_pick, on_remove_instrument;
@@ -68,6 +71,7 @@ public:
     IconButton& remove_button() { return remove_; }
     juce::TextButton& add_button() { return add_; }
     ChoiceStepper& posture() { return posture_; }
+    ChoiceStepper& stand() { return stand_; }
     // row `row`'s scale and the button that takes its instrument away
     ChoiceStepper& scale(std::size_t row) { return *scales_.at(row); }
     IconButton& remove_button(std::size_t row) { return *removes_.at(row); }
@@ -83,6 +87,7 @@ private:
 
     juce::Label name_;
     ChoiceStepper posture_;
+    ChoiceStepper stand_;
     IconButton remove_;
     std::vector<std::unique_ptr<juce::Label>> names_;
     std::vector<std::unique_ptr<ChoiceStepper>> scales_;

@@ -31,6 +31,12 @@ inline constexpr float SHELL_GLOW = 0.5f;     // and more of it as it sounds
 inline constexpr float LINE_ALPHA = 0.7f;     // the room's edges and floor lines
 inline constexpr float DIMPLE_TINT = 0.35f;   // the accent over a field's dimple
 
+// each instrument's shadow on the floor, under a light straight above: as wide as it is, blurred the more the higher
+// it stands (its penumbra), darkest under its axis
+inline constexpr float SHADOW_ALPHA = 0.9f;  // under its axis, all the layers together
+inline constexpr int SHADOW_LAYERS = 6;      // the blur drawn as this many discs, each wider
+inline constexpr double SHADOW_SPREAD = 0.6; // of its radius the widest disc adds, per metre of height
+
 // the notes played, on the instruments (app/room/touch_marks.hpp): a strike shows this long, a disc where the hand
 // struck (as large as the roll draws its hit, app/roll/roll_painter.cpp) fading, and a ripple spreading from it toward
 // the field's edge, the farther the harder it struck; a laid finger shows as the smallest hit, a bar across it (a
@@ -47,4 +53,18 @@ inline constexpr double FINGER_RING_REACH = 0.8; // of the finger's radius, pres
 inline constexpr double DIVE_DISTANCE = 0.7;  // m
 inline constexpr double DIVE_SECONDS = 0.6;   // s
 inline constexpr double DIVE_FADE_FROM = 0.6; // of the way
+
+// the guides drawn while a stand is moved, turned or raised (app/room/stand_guides.hpp, Anthony, 16/12/2026): where
+// the instrument grabbed stood and stands, on the floor; the arc it went through round its player; a rule from the
+// floor beside it, the heights it may stand at tinted, the elbow marked
+inline constexpr double GUIDE_ASIDE = 0.15;       // m between the instrument's edge and the rule
+inline constexpr float GUIDE_AXIS_ALPHA = 0.7f;   // the room's axes through the instrument
+inline constexpr float GUIDE_SWEEP_ALPHA = 0.18f; // the part of the turn swept, filled
+inline constexpr int GUIDE_ARC_POINTS = 48;       // a whole turn drawn as this many segments
+inline constexpr double GUIDE_TICK = 0.1;         // m between the rule's ticks
+inline constexpr float GUIDE_TICK_LENGTH = 6.0f;  // px, a tick (twice that every metre)
+inline constexpr float GUIDE_BAND = 4.0f;         // px, the heights it may stand at, along the rule
+inline constexpr float GUIDE_BAND_ALPHA = 0.35f;
+inline constexpr float GUIDE_START_ALPHA = 0.45f; // where the gesture began
+inline constexpr float GUIDE_DASH = 4.0f;         // px, a dash and a gap of a dashed guide
 } // namespace grms::ui::room_view

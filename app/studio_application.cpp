@@ -144,7 +144,7 @@ void StudioApplication::getAllCommands(juce::Array<juce::CommandID>& all)
 {
     juce::JUCEApplication::getAllCommands(all);
     all.addArray({commands::NEW_PROJECT, commands::OPEN_PROJECT, commands::SAVE_PROJECT, commands::SAVE_PROJECT_AS,
-                  commands::UNDO, commands::REDO});
+                  commands::UNDO, commands::REDO, commands::PLAY_STOP});
 }
 
 void StudioApplication::getCommandInfo(juce::CommandID command, juce::ApplicationCommandInfo& info)
@@ -185,6 +185,11 @@ void StudioApplication::getCommandInfo(juce::CommandID command, juce::Applicatio
         info.addDefaultKeypress('z', cmd | juce::ModifierKeys::shiftModifier);
         info.setActive(ready && audio_->session()->can_redo());
         return;
+    case commands::PLAY_STOP:
+        info.setInfo("Play / Stop", "Play the piece, or stop it", commands::TRANSPORT_CATEGORY, 0);
+        info.addDefaultKeypress(juce::KeyPress::spaceKey, 0);
+        info.setActive(ready);
+        return;
     default:
         juce::JUCEApplication::getCommandInfo(command, info);
     }
@@ -200,6 +205,7 @@ bool StudioApplication::perform(const InvocationInfo& info)
     case commands::SAVE_PROJECT_AS: document_->save_as(); return true;
     case commands::UNDO: window_->view().undo(); return true;
     case commands::REDO: window_->view().redo(); return true;
+    case commands::PLAY_STOP: window_->view().play_or_stop(); return true;
     default: return juce::JUCEApplication::perform(info);
     }
 }

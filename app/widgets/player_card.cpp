@@ -26,7 +26,9 @@ void style_name(juce::Label& label, const juce::Font& font)
 } // namespace
 
 PlayerCard::PlayerCard()
-    : posture_("Seated or standing: scroll, or click either side"), remove_("Take this player away", Icon::remove)
+    : posture_("Seated or standing: scroll, or click either side"),
+      stand_("The whole stand lower or higher: scroll, or click either side"),
+      remove_("Take this player away", Icon::remove)
 {
     style_name(name_, Typefaces::get().strong(typography::BODY));
     name_.setTooltip("Double-click to rename");
@@ -38,6 +40,11 @@ PlayerCard::PlayerCard()
     posture_.on_step = [this](int step) {
         if (on_posture)
             on_posture(step);
+    };
+    stand_.set_justification(juce::Justification::centredRight);
+    stand_.on_step = [this](int step) {
+        if (on_stand)
+            on_stand(step);
     };
     remove_.onClick = [this] {
         const auto instruments = static_cast<int>(shown_.rows.size());
@@ -56,7 +63,7 @@ PlayerCard::PlayerCard()
         if (on_add)
             on_add();
     };
-    for (juce::Component* part : std::initializer_list<juce::Component*>{&name_, &posture_, &remove_, &add_})
+    for (juce::Component* part : std::initializer_list<juce::Component*>{&name_, &posture_, &stand_, &remove_, &add_})
         addAndMakeVisible(*part);
 }
 
@@ -65,6 +72,8 @@ void PlayerCard::show(Shown shown)
     shown_ = std::move(shown);
     name_.setText(shown_.name, juce::dontSendNotification);
     posture_.show(shown_.posture);
+    stand_.show(shown_.stand);
+    stand_.setVisible(shown_.stand.isNotEmpty());
     remove_.setEnabled(shown_.removable);
     add_.setButtonText("+  " + shown_.adds);
     add_.setEnabled(shown_.refusal.isEmpty());
@@ -116,7 +125,7 @@ void PlayerCard::show(Shown shown)
                              juce::Colour(shown_.rows[r].played ? colours::TEXT : colours::TEXT_DIM));
         scales_[r]->show(shown_.rows[r].played ? shown_.rows[r].scale
                                                : shown_.rows[r].scale + juce::String::fromUTF8(" \xc2\xb7 not played"),
-                         true);
+                         !shown_.rows[r].played);
     }
     resized();
     repaint();
@@ -151,6 +160,8 @@ void PlayerCard::resized()
     remove_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
     top.removeFromRight(spacing::SM);
     posture_.setBounds(top.removeFromRight(posture_.preferred_width()));
+    if (stand_.isVisible())
+        stand_.setBounds(top.removeFromRight(stand_.preferred_width()));
     name_.setBounds(top.withTrimmedLeft(-spacing::XS));
     for (std::size_t r = 0; r < names_.size(); ++r)
     {

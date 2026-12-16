@@ -70,6 +70,9 @@ public:
     bool undo();
     bool redo();
 
+    // the piece played, or stopped when it plays (the space bar)
+    void play_or_stop();
+
     // a question in a modal over the view (one at a time: a new one closes the last, unanswered); `answered` gets
     // the place of the answer clicked in `answers`, or -1 when the modal is closed, once the modal is gone
     void ask(const juce::String& title, const juce::String& message, const juce::StringArray& answers,

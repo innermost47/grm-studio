@@ -261,21 +261,9 @@ The physics to model:
 - **circular breathing**, "toots" (overblown notes), rhythmic accents.
 
 Sources found on 08/12/2026, from the acoustics group of UNSW (Joe Wolfe, Neville Fletcher, Lloyd Hollenberg, John
-Smith), to be read in full before any constant is written:
-
-- Tarnopolsky, Fletcher, Hollenberg, Lange, Smith, Wolfe, "The vocal tract and the sound of a didgeridoo", Nature
-  436, 2005 (letter): sound and vocal tract impedance measured together while playing.
-  https://www.phys.unsw.edu.au/jw/reprints/Tarnopolskyetal.pdf
-- Fletcher, Hollenberg, Smith, Wolfe, "Vocal tract resonances and the sound of the Australian didjeridu (yidaki)",
-  J. Acoust. Soc. Am. 2006, part I (experiment) and part II (theory, an analog network of the whole system).
-  https://www.phys.unsw.edu.au/jw/reprints/Fletcheretal.pdf
-- Fletcher, Hollenberg, Smith, Wolfe, "The didjeridu and the vocal tract", ISMA: bore acoustics, lip motion, vocal
-  tract resonances, impedance measured while playing. https://www.phys.unsw.edu.au/jw/ISMAdidjpaper.pdf
-- Schneider et al., Acoustics Australia 2007: input impedance of a forked didjeridu, a one-dimensional model of
-  cylindrical elements. https://www.phys.unsw.edu.au/jw/reprints/SchneiderEtAl.pdf
-- Wolfe, "A review of didjeridu (didgeridoo) acoustics", 2023.
-  https://www.phys.unsw.edu.au/jw/reprints/didjeridu_review.pdf
-- The group's page: https://newt.phys.unsw.edu.au/jw/yidaki.html
+Smith), read in full on 16/12/2026 (Nature 2005, JASA 2006 I and II, JASA 2007 III, ISMA 2001, Acoustics Australia
+2007, Acoustics 2008, the review of 2023 in POMA 52). What they measured, the model retained, every value with its
+source and spread, and what is still missing: [the didgeridoo](didgeridoo.md).
 
 Its roll is to be designed with Anthony: a drone, rhythmic accents, vocal shapes and toots on a time line, closer
 to automation lanes than to notes.

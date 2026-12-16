@@ -11,6 +11,7 @@
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/sizes.hpp"
 #include "models/listening.hpp"
+#include "models/now_playing.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/conductor/song_compiler.hpp"
 #include "session/conductor/variant_editor.hpp"
@@ -57,6 +58,14 @@ ConductorStrip::ConductorStrip(StudioAudio& audio)
 void ConductorStrip::set_composing(std::optional<std::size_t> instrument)
 {
     composing_ = instrument;
+    refresh();
+}
+
+void ConductorStrip::set_picked(std::size_t instrument)
+{
+    if (instrument == picked_)
+        return;
+    picked_ = instrument;
     refresh();
 }
 
@@ -109,6 +118,7 @@ void ConductorStrip::refresh()
                     row.pattern = &pan.parts[static_cast<std::size_t>(part)].pattern;
                 }
                 row.composed = composing_ && p == *composing_ && composed >= 0 && section.plays(p, composed);
+                row.picked = p == picked_;
                 rows.push_back(row);
             }
             const int index = static_cast<int>(i);
@@ -124,6 +134,12 @@ void ConductorStrip::wire(int index)
     SectionCard& card = *cards_[static_cast<std::size_t>(index)];
     card.on_rename = [this, index](const juce::String& name) {
         edit([&](Conductor& c) { ConductorEditor::rename(c, index, name.toStdString()); });
+    };
+    card.on_fold = [this, index] {
+        edit([&](Conductor& c) {
+            Section& section = c.sections[static_cast<std::size_t>(index)];
+            section.folded = !section.folded;
+        });
     };
     card.on_duplicate = [this, index] {
         edit([&](Conductor& c) { ConductorEditor::duplicate(c, index); },
@@ -240,17 +256,13 @@ void ConductorStrip::advance(double)
     StudioSession* session = audio_.session();
     if (session == nullptr)
         return;
-    const Conductor c = session->played_conductor();
-    const std::vector<SectionSpan> spans = SongCompiler::spans(c);
-    const bool playing = session->transport().shown_playing();
-    const double place = SongCompiler::song_place(c, spans, session->transport().shown_beat());
-    const int at = SongCompiler::section_at(spans, place);
-    for (std::size_t i = 0; i < cards_.size() && i < spans.size(); ++i)
-    {
-        const bool lit = playing && static_cast<int>(i) == at;
-        const double progress = lit && spans[i].length > 0.0 ? (place - spans[i].start) / spans[i].length : 0.0;
-        cards_[i]->set_playing(lit, progress);
-    }
+    const NowPlaying now = session->now_playing();
+    const RepeatSpan* playing = now.repeat();
+    for (std::size_t i = 0; i < cards_.size(); ++i)
+        if (playing != nullptr && playing->section == static_cast<int>(i))
+            cards_[i]->set_playing(playing->repeat, playing->variant, now.progress());
+        else
+            cards_[i]->set_playing(-1, -1, 0.0);
 }
 
 void ConductorStrip::resized()
@@ -264,18 +276,22 @@ void ConductorStrip::layout()
     StudioSession* session = audio_.session();
     const std::size_t rows = session != nullptr ? session->setup().project.hand_pans.size() : 0;
     const int height = SectionCard::preferred_height(rows);
-    const int step = conductor::CARD_WIDTH + spacing::MD;
-    int slot = 0;
+    const int gap = dragging_ && pressed_ >= 0
+                        ? SectionCard::width(cards_[static_cast<std::size_t>(pressed_)]->folded()) + spacing::MD
+                        : 0; // the place the dragged card would take
+    int x = 0, slot = 0;
     for (std::size_t i = 0; i < cards_.size(); ++i)
     {
         if (static_cast<int>(i) == pressed_ && dragging_)
             continue; // follows the mouse
         if (dragging_ && slot == target_)
-            ++slot; // the place the dragged card would take
-        cards_[i]->setBounds(slot * step, 0, conductor::CARD_WIDTH, height);
+            x += gap;
+        const int width = SectionCard::width(cards_[i]->folded());
+        cards_[i]->setBounds(x, 0, width, height);
+        x += width + spacing::MD;
         ++slot;
     }
-    const int end = static_cast<int>(cards_.size()) * step;
+    const int end = x + (dragging_ && slot == target_ ? gap : 0);
     add_.setBounds(end, 0, dimensions::ICON_BUTTON, dimensions::ICON_BUTTON);
     content_.setSize(end + dimensions::ICON_BUTTON + spacing::MD, height + spacing::MD);
 }
@@ -290,8 +306,22 @@ int ConductorStrip::card_of(const juce::Component* component) const
 
 int ConductorStrip::slot_at(int x) const
 {
-    const int step = conductor::CARD_WIDTH + spacing::MD;
-    return std::clamp((x + step / 2) / step, 0, std::max(0, static_cast<int>(cards_.size()) - 1));
+    // the others laid one after the other: the dragged card goes before the first whose middle its middle has not
+    // passed
+    const int dragged = pressed_ >= 0 ? SectionCard::width(cards_[static_cast<std::size_t>(pressed_)]->folded()) : 0;
+    const int middle = x + dragged / 2;
+    int left = 0, slot = 0;
+    for (std::size_t i = 0; i < cards_.size(); ++i)
+    {
+        if (static_cast<int>(i) == pressed_)
+            continue;
+        const int width = SectionCard::width(cards_[i]->folded());
+        if (middle < left + width / 2)
+            return slot;
+        left += width + spacing::MD;
+        ++slot;
+    }
+    return slot;
 }
 
 void ConductorStrip::mouseDown(const juce::MouseEvent& e)
@@ -332,10 +362,12 @@ void ConductorStrip::mouseUp(const juce::MouseEvent& e)
     }
     if (e.eventComponent != cards_[static_cast<std::size_t>(card)].get() || e.getNumberOfClicks() > 1)
         return; // its name, its buttons, its choices; or a double click
+    const int y = e.getEventRelativeTo(cards_[static_cast<std::size_t>(card)].get()).getPosition().y;
+    const std::optional<std::size_t> row = cards_[static_cast<std::size_t>(card)]->row_at(y);
+    if (row && on_pick)
+        on_pick(*row);
     if (composing_)
     {
-        const int y = e.getEventRelativeTo(cards_[static_cast<std::size_t>(card)].get()).getPosition().y;
-        const std::optional<std::size_t> row = cards_[static_cast<std::size_t>(card)]->row_at(y);
         compose_row(card, row.value_or(*composing_));
         return;
     }

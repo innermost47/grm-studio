@@ -10,11 +10,11 @@
 #include "app/room/head_dial.hpp"
 #include "app/room/stand_guides.hpp"
 #include "app/style/typefaces.hpp"
+#include "app/widgets/instrument_name.hpp"
 #include "constants/angles.hpp"
 #include "constants/catalogue.hpp"
 #include "constants/handpan/body.hpp"
 #include "constants/session.hpp"
-#include "instruments/handpan/scale_finder.hpp"
 #include "session/players/stand_installer.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_view.hpp"
@@ -107,6 +107,14 @@ void RoomView::mouseDoubleClick(const juce::MouseEvent& event)
         }
 }
 
+void RoomView::set_picked(std::size_t instrument)
+{
+    if (instrument == picked_)
+        return;
+    picked_ = instrument;
+    repaint();
+}
+
 void RoomView::advance(double seconds)
 {
     const auto elapsed = static_cast<float>(last_frame_ > 0.0 ? seconds - last_frame_ : 0.0);
@@ -116,6 +124,11 @@ void RoomView::advance(double seconds)
     if (session == nullptr)
         return;
     take_touches(*session, elapsed);
+    const NowPlaying now = session->now_playing();
+    const StudioProject& project = session->setup().project;
+    states_.resize(project.hand_pans.size());
+    for (std::size_t i = 0; i < states_.size(); ++i)
+        states_[i] = InstrumentName::state(project.hand_pans, i, project.conductor, now);
     for (std::size_t i = 0; i < glow_db_.size(); ++i)
     {
         const float peak = session->radiated(figures_[i].instrument());
@@ -211,9 +224,10 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
         const auto at = view.project(figures_[i].top());
         if (!at)
             continue;
-        const juce::String name = "HAND PAN";
-        const juce::String detail =
-            juce::String(handpan::ScaleFinder::name(session->setup().project.hand_pans[i].settings.notes));
+        const std::size_t instrument = figures_[i].instrument();
+        const handpan::PlacedHandPan& pan = session->setup().project.hand_pans[instrument];
+        const juce::String name = juce::String::fromUTF8(pan.name.c_str()).toUpperCase();
+        const juce::String detail = instrument < states_.size() ? states_[instrument] : juce::String();
         const juce::Font title = Typefaces::get().heading(typography::SMALL);
         const juce::Font body = Typefaces::get().body(typography::CAPTION);
         const float width = std::max(juce::GlyphArrangement::getStringWidth(title, name),
@@ -223,9 +237,11 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
         const juce::Rectangle<float> box(at->x - width / 2.0f, at->y - height - spacing::XXL, width, height);
         g.setColour(juce::Colour(colours::PANEL));
         g.fillRoundedRectangle(box, borders::CORNER);
-        g.setColour(juce::Colour(colours::ACCENT));
-        g.drawRoundedRectangle(box, borders::CORNER, borders::HAIRLINE);
+        const bool picked = instrument == picked_;
+        g.setColour(juce::Colour(picked ? colours::ACCENT : colours::LINE));
+        g.drawRoundedRectangle(box, borders::CORNER, picked ? borders::RING : borders::HAIRLINE);
         auto text = box.reduced(spacing::SM);
+        g.setColour(juce::Colour(picked ? colours::ACCENT : colours::TEXT));
         g.setFont(title);
         g.drawText(name, text.removeFromTop(typography::SMALL + spacing::SM), juce::Justification::centred);
         g.setColour(juce::Colour(colours::TEXT_DIM));
@@ -357,6 +373,8 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
             audio_.play(figures_[i].instrument(), *note, room_view::STRIKE_VELOCITY);
         if (figures_[i].under(event.position, view))
         {
+            if (on_pick)
+                on_pick(figures_[i].instrument());
             pressed_ = i;
             lifted_ = 0.0;
             const std::size_t instrument = figures_[i].instrument();

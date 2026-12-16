@@ -24,6 +24,8 @@ enum class Icon
     remove,
     edit,
     menu,
+    fold,   // a card folded to its narrow view
+    unfold, // and opened again
     COUNT
 };
 } // namespace grms::ui

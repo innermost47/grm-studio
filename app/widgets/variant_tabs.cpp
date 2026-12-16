@@ -25,6 +25,14 @@ void VariantTabs::show(int count, int shown)
     repaint();
 }
 
+void VariantTabs::set_playing(int variant)
+{
+    if (variant == playing_)
+        return;
+    playing_ = variant;
+    repaint();
+}
+
 int VariantTabs::slots() const { return count_ < parts::SECTION_VARIANTS_MAX ? count_ + 1 : count_; }
 
 juce::Rectangle<float> VariantTabs::slot_bounds(int slot) const
@@ -63,6 +71,12 @@ void VariantTabs::paint(juce::Graphics& g)
         g.setColour(juce::Colour(shown ? colours::ACCENT : s == over_ ? colours::TEXT : colours::TEXT_DIM));
         g.drawText(s < count_ ? juce::String::charToString(static_cast<juce::juce_wchar>('A' + s)) : juce::String("+"),
                    tab, juce::Justification::centred, false);
+        if (s == playing_)
+        {
+            g.setColour(juce::Colour(colours::SIGNAL));
+            const float dot = conductor::PLAYING_DOT;
+            g.fillEllipse(tab.getX() + borders::CORNER / 2.0f, tab.getY() + borders::CORNER / 2.0f, dot, dot);
+        }
     }
     if (over_ == shown_ && count_ > 1 && !dragging_)
     {

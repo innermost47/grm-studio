@@ -3,8 +3,9 @@
 //
 // The changes to what is composed that can be undone (Anthony, 16/12/2026: one undo for the whole studio): cards,
 // variants, parts and the hits of the roll alike, each change of the composition (models/composition.hpp) one step,
-// a gesture (a hit dragged) one step however many changes it makes. Which cards are selected and whether the
-// selection loops are not changes: they make no step, and stay as they are when a step is undone or redone.
+// a gesture (a hit dragged) one step however many changes it makes. Which cards are selected, whether the selection
+// loops and which cards are folded are not changes: they make no step, and stay as they are when a step is undone or
+// redone.
 #pragma once
 
 #include <algorithm>
@@ -60,6 +61,8 @@ private:
     {
         c.conductor.loop = false;
         c.conductor.selected_first = c.conductor.selected_last = -1;
+        for (Section& section : c.conductor.sections)
+            section.folded = false;
         return c;
     }
 
@@ -80,6 +83,8 @@ private:
         c.loop = chosen.loop;
         c.selected_first = chosen.selected_first <= last ? chosen.selected_first : -1;
         c.selected_last = chosen.selected_first <= last ? std::min(chosen.selected_last, last) : -1;
+        for (std::size_t s = 0; s < c.sections.size(); ++s) // a card folded stays so, by its place in the row
+            c.sections[s].folded = s < chosen.sections.size() && chosen.sections[s].folded;
         return true;
     }
 

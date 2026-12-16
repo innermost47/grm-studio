@@ -18,13 +18,18 @@ namespace grms::ui
 {
 SectionCard::SectionCard()
     : name_(Typefaces::get().strong(typography::BODY), "Double-click or click the pencil to rename"),
-      duplicate_("Duplicate this section", Icon::duplicate), remove_("Remove this section", Icon::remove),
+      fold_("Fold this card", Icon::fold), duplicate_("Duplicate this section", Icon::duplicate),
+      remove_("Remove this section", Icon::remove),
       bars_("Bars: scroll, or click either side"), signature_("Signature: scroll, or click either side"),
       repeats_("Repeats: scroll, or click either side")
 {
     name_.onTextChange = [this] {
         if (on_rename)
             on_rename(name_.getText());
+    };
+    fold_.onClick = [this] {
+        if (on_fold)
+            on_fold();
     };
     duplicate_.onClick = [this] {
         if (on_duplicate)
@@ -73,7 +78,7 @@ SectionCard::SectionCard()
         if (on_order)
             on_order(repeat, step);
     };
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&name_, &duplicate_, &remove_, &bars_,
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&name_, &fold_, &duplicate_, &remove_, &bars_,
                                                                        &signature_, &repeats_, &variants_, &order_})
         addAndMakeVisible(c);
 }
@@ -86,7 +91,13 @@ void SectionCard::show(const Section& section, int shown, std::vector<Row> rows,
         order.push_back(section.variant_at(r));
     order_.show(std::move(order), section.variant_count());
     section_ = section;
+    shown_ = shown;
     rows_ = std::move(rows);
+    fold_.set_icon(section.folded ? Icon::unfold : Icon::fold,
+                   section.folded ? "Unfold this card" : "Fold this card to a narrow view");
+    setTooltip(section.folded ? juce::String::fromUTF8(section.name.c_str()) +
+                                    " (folded): the arrow unfolds it; click to select it, drag it to move it"
+                              : juce::String());
     selected_ = selected;
     focused_ = focused;
     name_.setText(juce::String(section.name), juce::dontSendNotification);
@@ -114,11 +125,14 @@ void SectionCard::show(const Section& section, int shown, std::vector<Row> rows,
     repaint();
 }
 
-void SectionCard::set_playing(bool playing, double progress)
+void SectionCard::set_playing(int repeat, int variant, double progress)
 {
-    if (playing == playing_ && (!playing || progress == progress_))
+    order_.set_playing(repeat, progress);
+    variants_.set_playing(repeat >= 0 ? variant : -1);
+    if (repeat == playing_repeat_ && (repeat < 0 || (variant == playing_variant_ && progress == progress_)))
         return;
-    playing_ = playing;
+    playing_repeat_ = repeat;
+    playing_variant_ = variant;
     progress_ = progress;
     repaint();
 }
@@ -126,7 +140,7 @@ void SectionCard::set_playing(bool playing, double progress)
 std::optional<std::size_t> SectionCard::row_at(int y) const
 {
     const int top = y - conductor::CARD_HEADER;
-    if (top < 0)
+    if (top < 0 || section_.folded)
         return std::nullopt;
     const auto row = static_cast<std::size_t>(top / conductor::PART_ROW);
     return row < rows_.size() ? std::optional<std::size_t>(row) : std::nullopt;
@@ -134,16 +148,34 @@ std::optional<std::size_t> SectionCard::row_at(int y) const
 
 int SectionCard::preferred_height(std::size_t rows)
 {
-    return conductor::CARD_HEADER + static_cast<int>(rows) * conductor::PART_ROW + spacing::MD;
+    return conductor::CARD_HEADER + static_cast<int>(rows) * conductor::PART_ROW + conductor::CARD_PADDING;
 }
+
+int SectionCard::width(bool folded) { return folded ? conductor::FOLDED_WIDTH : conductor::CARD_WIDTH; }
 
 void SectionCard::resized()
 {
-    auto header = getLocalBounds().removeFromTop(conductor::CARD_HEADER).reduced(spacing::MD, spacing::SM);
+    for (juce::Component* child : getChildren())
+        child->setVisible(!section_.folded || child == &fold_);
+    if (section_.folded)
+    {
+        fold_.setBounds(getLocalBounds()
+                            .reduced(spacing::MD, 0)
+                            .withTrimmedTop(conductor::CARD_PADDING)
+                            .removeFromTop(dimensions::ICON_BUTTON)); // level with the buttons of an open card
+        return;
+    }
+    auto header = getLocalBounds()
+                      .removeFromTop(conductor::CARD_HEADER)
+                      .withTrimmedTop(conductor::CARD_PADDING)
+                      .withTrimmedBottom(spacing::SM)
+                      .reduced(conductor::CARD_PADDING, 0);
     auto top = header.removeFromTop(dimensions::ICON_BUTTON);
     remove_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
     top.removeFromRight(spacing::XS);
     duplicate_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
+    top.removeFromRight(spacing::XS);
+    fold_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
     name_.setBounds(top.withTrimmedLeft(-spacing::XS));
     auto meta = header.removeFromTop(conductor::META_ROW);
     meta.setX(meta.getX() - conductor::STEPPER_ARROW); // the arrows outside the card's text column
@@ -153,7 +185,7 @@ void SectionCard::resized()
     variants_.setBounds(header.removeFromTop(conductor::VARIANT_ROW));
     order_.setBounds(header.removeFromTop(conductor::ORDER_ROW));
 
-    auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(spacing::MD, 0);
+    auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(conductor::CARD_PADDING, 0);
     for (std::size_t r = 0; r < parts_.size(); ++r)
     {
         auto area = rows.removeFromTop(conductor::PART_ROW);
@@ -170,14 +202,14 @@ void SectionCard::paint(juce::Graphics& g)
     g.fillRoundedRectangle(bounds, borders::CORNER);
     g.setColour(juce::Colour(selected_ || focused_ ? colours::ACCENT : colours::LINE));
     g.drawRoundedRectangle(bounds, borders::CORNER, focused_ ? borders::RING : borders::HAIRLINE);
-    if (playing_)
+    if (section_.folded)
     {
-        auto track = bounds.withHeight(static_cast<float>(conductor::PROGRESS)).reduced(borders::CORNER, 0.0f);
-        g.setColour(juce::Colour(colours::SIGNAL));
-        g.fillRect(track.withWidth(track.getWidth() * static_cast<float>(progress_)));
+        paint_folded(g);
+        return;
     }
+    const bool shown_plays = playing_repeat_ >= 0 && playing_variant_ == shown_;
 
-    auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(spacing::MD, 0);
+    auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(conductor::CARD_PADDING, 0);
     for (std::size_t r = 0; r < rows_.size(); ++r)
     {
         const Row& row = rows_[r];
@@ -185,20 +217,46 @@ void SectionCard::paint(juce::Graphics& g)
         if (row.composed)
         {
             g.setColour(juce::Colour(colours::ACCENT).withAlpha(conductor::ROW_TINT));
-            g.fillRect(area.expanded(spacing::MD, 0).withTrimmedTop(static_cast<int>(borders::HAIRLINE)));
+            g.fillRect(area.expanded(conductor::CARD_PADDING, 0).withTrimmedTop(static_cast<int>(borders::HAIRLINE)));
         }
         g.setColour(juce::Colour(colours::LINE));
         g.drawHorizontalLine(area.getY(), static_cast<float>(area.getX()), static_cast<float>(area.getRight()));
         auto label = area.removeFromTop(static_cast<int>(typography::CAPTION) + spacing::SM).withTrimmedTop(spacing::XS);
-        g.setFont(Typefaces::get().body(typography::CAPTION));
-        g.setColour(juce::Colour(colours::TEXT_DIM));
+        const Typefaces& faces = Typefaces::get();
+        g.setFont(row.picked ? faces.strong(typography::CAPTION) : faces.body(typography::CAPTION));
+        g.setColour(juce::Colour(row.picked ? colours::ACCENT : colours::TEXT_DIM));
         const int beside = r < parts_.size() ? parts_[r]->getWidth() - conductor::STEPPER_ARROW + spacing::XS : 0;
         g.drawText(row.instrument, label.withTrimmedRight(beside), juce::Justification::centredLeft, true);
         if (row.pattern != nullptr)
         {
             const int steps = static_cast<int>(section_.once_beats() / row.pattern->step_beats() + 0.5);
-            PartMiniature::paint(g, area.reduced(0, spacing::XS).toFloat(), *row.pattern, row.fields, steps);
+            const juce::Rectangle<float> miniature = area.reduced(0, spacing::XS).toFloat();
+            PartMiniature::paint(g, miniature, *row.pattern, row.fields, steps);
+            if (shown_plays)
+            {
+                g.setColour(juce::Colour(colours::SIGNAL));
+                const float x = miniature.getX() + miniature.getWidth() * static_cast<float>(progress_);
+                g.drawLine(x, miniature.getY(), x, miniature.getBottom(), borders::HAIRLINE);
+            }
         }
     }
+}
+
+void SectionCard::paint_folded(juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(fold_.getBottom() + spacing::SM));
+    const auto ring = area.removeFromTop(static_cast<float>(conductor::ORDER_ROW))
+                          .withSizeKeepingCentre(conductor::ORDER_ROW, conductor::ORDER_ROW);
+    if (playing_repeat_ >= 0)
+        RepeatOrder::paint_letter(g, ring, playing_variant_,
+                                  juce::Colour(playing_variant_ > 0 ? colours::ACCENT : colours::TEXT), progress_);
+    area = area.withTrimmedTop(static_cast<float>(spacing::SM)).reduced(0.0f, static_cast<float>(spacing::SM));
+    juce::Graphics::ScopedSaveState state(g);
+    g.addTransform(juce::AffineTransform::rotation(-juce::MathConstants<float>::halfPi, area.getCentreX(),
+                                                   area.getCentreY()));
+    g.setFont(Typefaces::get().strong(typography::BODY));
+    g.setColour(juce::Colour(colours::TEXT));
+    g.drawText(name_.getText(), area.withSizeKeepingCentre(area.getHeight(), area.getWidth()),
+               juce::Justification::centredRight, true); // read upwards, its end under the ring
 }
 } // namespace grms::ui

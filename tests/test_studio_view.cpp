@@ -14,7 +14,10 @@
 // players by theirs; a card's removal asked first. A double click in the head's dial brings the listener home; the
 // space bar stops the piece and plays it again; an instrument Shift-dragged turns its player and their stand, one
 // Ctrl-dragged up is raised on its stand (grabbed by its dome, seen from the side), with Alt too its whole stand;
-// each gesture's guides shown while it lasts.
+// each gesture's guides shown while it lasts. The master card shows each repeat in the piece's order, a click on it
+// places the playhead, and the card playing rings the letter of its repeat; a card folded narrows, no step undone.
+// Over each instrument in the room, what it plays (its card and part while the piece plays, its scale stopped); the
+// instrument picked the same everywhere, picked on a card's row or in the room.
 #include <array>
 #include <cmath>
 #include <vector>
@@ -27,13 +30,17 @@
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
+#include "constants/ui/sizes.hpp"
 #include "constants/ui/stand.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
+#include "instruments/handpan/scale_finder.hpp"
 #include "models/conductor.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "models/listening.hpp"
+#include "models/repeat_span.hpp"
 #include "models/section.hpp"
+#include "session/conductor/song_compiler.hpp"
 #include "support/mouse_events.hpp"
 #include "support/test_report.hpp"
 
@@ -200,6 +207,39 @@ int main()
                       "the variant composed removed: the roll back on A");
         panel.leave();
 
+        // the master card: each repeat in the piece's order; a click in the intro's second repeat plays from there,
+        // its card ringing that repeat's letter
+        ui::MasterCard& master = view.conductor().master();
+        const std::vector<RepeatSpan> repeats = SongCompiler::repeats(session.setup().project.conductor);
+        const RepeatSpan second = repeats[1];
+        const juce::Point<float> at{master.x_of(second.start + second.length / 2.0),
+                                    static_cast<float>(master.getHeight()) / 2.0f};
+        master.mouseDown(test::mouse(master, at, at, test::LEFT, false));
+        run(0.05);
+        ui::SectionCard& intro_card = *strip.card(0);
+        report.expect(master.columns() == repeats && second.section == 0 && second.repeat == 1 &&
+                          master.playing() == 1 && intro_card.order().playing() == 1 &&
+                          intro_card.variants().playing() == 0 && strip.card(1)->order().playing() == -1 &&
+                          master.tooltip_at(at).startsWith("Intro, repeat 2 of 2, variant A"),
+                      "the master card: each repeat in the piece's order, told by its tooltip; a click plays from "
+                      "there, its card ringing the repeat playing");
+
+        // a card folded: narrow, drawn with its letter playing; no step (undone and redone, still folded)
+        intro_card.fold_button().onClick();
+        const bool narrow = intro_card.folded() && intro_card.getWidth() == ui::conductor::FOLDED_WIDTH &&
+                            intro_card.getTooltip().contains("folded") &&
+                            strip.card(1)->getX() == ui::conductor::FOLDED_WIDTH + ui::spacing::MD;
+        strip.createComponentSnapshot(strip.getLocalBounds());
+        view.undo();
+        view.redo();
+        const bool kept = strip.card(0)->folded();
+        strip.card(0)->fold_button().onClick();
+        report.expect(narrow && kept && strip.card(0)->getWidth() == ui::conductor::CARD_WIDTH,
+                      "a card folded: narrow, the next one beside it; no step of the undo; unfolded back");
+        run(0.02);
+        report.expect(view.room().state(0) == juce::String::fromUTF8("Intro \xc2\xb7 Groove"),
+                      "over the instrument in the room, while the piece plays: its card and its part");
+
         session.transport().locate(0.5);
         run(0.05);
         view.open_instrument(0);
@@ -259,6 +299,29 @@ int main()
         view.undo();
         report.expect(guided == 4, "the guides of each stand's gesture (turned, raised, lifted, moved) shown while it "
                                    "lasts, gone with it");
+
+        // stopped: over the instrument, its scale
+        view.play_or_stop();
+        run(0.05);
+        report.expect(!session.transport().shown_playing() &&
+                          view.room().state(0) ==
+                              juce::String(handpan::ScaleFinder::name(project.hand_pans[0].settings.notes)),
+                      "over the instrument in the room, stopped: its scale");
+
+        // a second hand pan: picked by a click on its row of a card, then the first by a click on it in the room
+        const auto added = session.add_hand_pan(session.add_player(), project.hand_pans[0].settings.notes);
+        view.refresh();
+        const juce::Point<float> second_row = row_point(1);
+        strip.mouseDown(test::mouse(*strip.card(0), second_row, second_row, test::LEFT, false));
+        strip.mouseUp(test::mouse(*strip.card(0), second_row, second_row, test::LEFT, false));
+        const bool row_picked = added == 1 && view.stand().picked() == 1 && view.panel().picked() == 1 &&
+                                room.picked() == 1 && view.conductor().master().picked() == 1;
+        const juce::Point<float> first_seen = *room.seen_at(0);
+        room.mouseDown(test::mouse(room, first_seen, first_seen, test::LEFT, false));
+        room.mouseUp(test::mouse(room, first_seen, first_seen, test::LEFT, false));
+        report.expect(row_picked && view.stand().picked() == 0 && view.panel().picked() == 0 && room.picked() == 0 &&
+                          view.conductor().master().picked() == 0,
+                      "the instrument picked the same everywhere: on a card's row, then in the room");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return report.finish();

@@ -31,7 +31,10 @@ StudioView::StudioView(StudioAudio& audio)
     addAndMakeVisible(stand_);
     addAndMakeVisible(panel_);
     stand_.on_changed = [this] { refresh(); };
-    stand_.on_pick = [this](std::size_t instrument) { panel_.pick(instrument); };
+    // the instrument picked, the same everywhere: picked on a player's card, in the room or on a card's row
+    stand_.on_pick = [this](std::size_t instrument) { show_picked(instrument); };
+    room_.on_pick = [this](std::size_t instrument) { stand_.pick(instrument); };
+    conductor_.strip().on_pick = [this](std::size_t instrument) { stand_.pick(instrument); };
     panel_.on_changed = [this] { refresh(); };
     addAndMakeVisible(split_);
     split_.on_start = [this] { dragged_from_ = conductor_height_; };
@@ -50,7 +53,10 @@ StudioView::StudioView(StudioAudio& audio)
     conductor_.strip().on_compose = [this](std::size_t instrument, int section, int variant) {
         compose(instrument, section, variant);
     };
-    conductor_.strip().on_changed = [this] { roll_panel_.refresh(); };
+    conductor_.strip().on_changed = [this] {
+        roll_panel_.refresh();
+        conductor_.master().refresh();
+    };
     roll_panel_.on_changed = [this] { conductor_.refresh(); };
     roll_panel_.on_history = [this](bool again) { again ? redo() : undo(); };
     roll_panel_.on_leave = [this] {
@@ -121,12 +127,19 @@ void StudioView::set_players_height(int height)
     resized();
 }
 
+void StudioView::show_picked(std::size_t instrument)
+{
+    panel_.pick(instrument);
+    room_.set_picked(instrument);
+    conductor_.set_picked(instrument);
+}
+
 void StudioView::refresh()
 {
     room_.refresh();
     conductor_.refresh();
     stand_.refresh();
-    panel_.pick(stand_.picked());
+    show_picked(stand_.picked());
     roll_panel_.refresh();
     top_bar_.repaint();
 }

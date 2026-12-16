@@ -94,6 +94,8 @@ public:
     bool keyPressed(const juce::KeyPress& key) override;
 
 private:
+    // the instrument picked shown everywhere but on the players' cards, which pick it
+    void show_picked(std::size_t instrument);
     void open_settings();
     void close_settings();
     void close_chooser();

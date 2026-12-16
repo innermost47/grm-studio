@@ -488,6 +488,12 @@ public:
     // the song's clock: played, paused and stopped from any thread
     Transport& transport() { return graph_.transport(); }
 
+    // what the piece plays now, as the clock is shown (the conductor as it is played)
+    NowPlaying now_playing()
+    {
+        return SongCompiler::now(played_conductor(), transport().shown_beat(), transport().shown_playing());
+    }
+
     // the piece's tempo (BPM), from the next block on
     void set_tempo(double bpm)
     {

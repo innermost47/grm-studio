@@ -6,6 +6,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "constants/ui/palette.hpp"
@@ -49,6 +50,8 @@ inline constexpr std::uint32_t METER_CLIP = palette::BRONZE;
 // a series of things told apart by colour (notes of a roll, curves of a plot), in the order heat brings them
 inline constexpr std::array<std::uint32_t, 6> TEMPER{palette::STRAW_LIGHT, palette::STRAW, palette::BRONZE,
                                                      palette::PURPLE,      palette::BLUE,  palette::BLUE_PALE};
+// the series taken far apart first, for things side by side (the parts of the master card: Groove beside Fill)
+inline constexpr std::array<std::size_t, 6> TEMPER_APART{0, 3, 1, 4, 2, 5};
 } // namespace grms::ui::colours
 
 namespace grms::ui::opacity

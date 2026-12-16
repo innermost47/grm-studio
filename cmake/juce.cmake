@@ -38,6 +38,8 @@ juce_add_binary_data(grms_ui_assets
         ${PROJECT_SOURCE_DIR}/assets/fonts/noto-sans-italic.ttf
         ${PROJECT_SOURCE_DIR}/assets/fonts/michroma-regular.ttf
         ${PROJECT_SOURCE_DIR}/assets/icons/caret-down.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/caret-left.svg
+        ${PROJECT_SOURCE_DIR}/assets/icons/caret-right.svg
         ${PROJECT_SOURCE_DIR}/assets/icons/copy.svg
         ${PROJECT_SOURCE_DIR}/assets/icons/dots-three.svg
         ${PROJECT_SOURCE_DIR}/assets/icons/floppy-disk.svg
@@ -65,6 +67,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/equations_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/icon_button.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/knob.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/master_card.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/name_label.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/modal.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/panel.cpp

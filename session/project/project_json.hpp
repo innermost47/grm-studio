@@ -230,7 +230,8 @@ private:
             .set("order", std::move(order))
             .set("bars", whole(section.bars))
             .set("signature", of(section.signature))
-            .set("repeats", whole(section.repeats));
+            .set("repeats", whole(section.repeats))
+            .set("folded", JsonValue::of(section.folded));
     }
 
     // ---- read
@@ -501,6 +502,7 @@ private:
         });
         if (read.order.size() > static_cast<std::size_t>(parts::SECTION_REPEATS_MAX))
             throw JsonError(".order: at most one variant for each repeat");
+        read.folded = boolean(object, "folded", read.folded);
         return read;
     }
 

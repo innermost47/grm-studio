@@ -13,6 +13,16 @@ IconButton::IconButton(const juce::String& name, Icon icon) : juce::Button(name)
     setTooltip(name);
 }
 
+void IconButton::set_icon(Icon icon, const juce::String& name)
+{
+    if (icon == icon_ && name == getName())
+        return;
+    icon_ = icon;
+    setName(name);
+    setTooltip(name);
+    repaint();
+}
+
 void IconButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
 {
     getLookAndFeel().drawButtonBackground(g, *this, findColour(juce::TextButton::buttonColourId), highlighted, down);

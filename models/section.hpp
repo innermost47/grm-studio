@@ -28,6 +28,7 @@ struct Section
     int bars = 1;
     TimeSignature signature;
     int repeats = 1;
+    bool folded = false; // its card folded to its narrow view: how it is shown, not what it plays
 
     int variant_count() const { return std::max(1, static_cast<int>(variants.size())); }
 

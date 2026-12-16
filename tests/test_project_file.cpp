@@ -62,6 +62,7 @@ StudioProject a_project()
     outro.variants = {{{0}}, {{1, Section::NO_PART}}, {{}}};
     outro.order = {0, 0, 2, 1};
     outro.repeats = 4;
+    outro.folded = true;
     outro.bars = 2;
     outro.signature = {7, 8};
     p.conductor.sections = {intro, outro};

@@ -97,6 +97,7 @@ int main()
         piece.sections[3].repeats = 2; // the outro twice, its fill the second time
         piece.sections[3].variants.push_back(grms::SectionVariant{{1}});
         piece.sections[3].order = {0, 1};
+        piece.sections[2].folded = true; // a card folded to its narrow view
         session.set_conductor(piece);
         session.set_tempo(96.0);
         const std::vector<int> kurd(grms::handpan::D_KURD.begin(), grms::handpan::D_KURD.end());

@@ -3,8 +3,8 @@
 //
 // The piece as each instrument plays it (GRM Hand Pan's ArrangementCompiler, for every instrument of the session): the
 // conductor's sections one after the other from the piece's start, each as many times as it repeats, each time in the
-// variant its order says; in each, every instrument's part looped from the section's start and cut at its end (a finger it still holds lifted there), or
-// nothing when it rests. All of an instrument's gestures in one part, played once; looped, the sections selected (or
+// variant its order says (each repeat where it lies: repeats); in each, every instrument's part looped from the
+// section's start and cut at its end (a finger it still holds lifted there), or nothing when it rests. All of an instrument's gestures in one part, played once; looped, the sections selected (or
 // the whole piece) from the piece's start, over and over. Solved off the audio thread.
 #pragma once
 
@@ -16,6 +16,8 @@
 
 #include "models/compiled_part.hpp"
 #include "models/conductor.hpp"
+#include "models/now_playing.hpp"
+#include "models/repeat_span.hpp"
 #include "models/section_span.hpp"
 
 namespace grms
@@ -71,6 +73,56 @@ public:
             return -1.0;
         const double origin = conductor.loop ? spans[static_cast<std::size_t>(first)].start : 0.0;
         return spans[static_cast<std::size_t>(section)].start - origin;
+    }
+
+    // every repeat of every section in the order the piece plays them (Anthony, 16/12/2026: the piece's concrete
+    // order, its variants, read at a glance)
+    static std::vector<RepeatSpan> repeats(const Conductor& conductor)
+    {
+        std::vector<RepeatSpan> repeats;
+        double start = 0.0;
+        for (std::size_t s = 0; s < conductor.sections.size(); ++s)
+        {
+            const Section& section = conductor.sections[s];
+            for (int r = 0; r < std::max(1, section.repeats); ++r)
+            {
+                repeats.push_back({static_cast<int>(s), r, section.variant_at(r), start, section.once_beats()});
+                start += section.once_beats();
+            }
+        }
+        return repeats;
+    }
+
+    // the repeat playing at the place `place` of the piece (an index in `repeats`), -1 before it or after its end
+    static int repeat_at(const std::vector<RepeatSpan>& repeats, double place)
+    {
+        for (std::size_t i = 0; i < repeats.size(); ++i)
+            if (place >= repeats[i].start && place < repeats[i].start + repeats[i].length)
+                return static_cast<int>(i);
+        return -1;
+    }
+
+    // what the piece plays at the clock's beat `beat`: its repeats, the place, the repeat there while `playing`
+    static NowPlaying now(const Conductor& conductor, double beat, bool playing)
+    {
+        NowPlaying shown{repeats(conductor), song_place(conductor, spans(conductor), beat), -1};
+        shown.at = playing ? repeat_at(shown.repeats, shown.place) : -1;
+        return shown;
+    }
+
+    // the song's beat at which the clock plays the place `place` of the piece (from the loop's first section when it
+    // loops); -1 when that place is not played
+    static double song_beat(const Conductor& conductor, const std::vector<SectionSpan>& spans, double place)
+    {
+        int first = 0, last = -1;
+        played_range(conductor, first, last);
+        if (last < first || last >= static_cast<int>(spans.size()))
+            return -1.0;
+        const double start = spans[static_cast<std::size_t>(first)].start;
+        const double end = spans[static_cast<std::size_t>(last)].start + spans[static_cast<std::size_t>(last)].length;
+        if (place < start || place >= end)
+            return -1.0;
+        return conductor.loop ? place - start : place;
     }
 
     // the section playing at the place `place` of the piece, -1 before it or after its end

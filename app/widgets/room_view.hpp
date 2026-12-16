@@ -7,7 +7,9 @@
 // faces the pointer at once, as fast as the hand moves, and a double click there brings the listener back to the place
 // the studio starts them at (constants/session.hpp); dragging an instrument moves its player with their stand (Shift
 // turns the stand round them, Ctrl raises the instrument on it, Ctrl and Alt the whole stand); clicking a hand pan's
-// field strikes it.
+// field strikes it, and clicking an instrument picks it (Anthony, 16/12/2026: the instrument picked the same
+// everywhere), its label outlined. Over each instrument, its name and what it plays now
+// (app/widgets/instrument_name.hpp).
 #pragma once
 
 #include <cstddef>
@@ -42,6 +44,14 @@ public:
     // called at each frame the view glides into or out of an instrument: how deep it is (0 the listener's eyes, 1
     // the player's place)
     std::function<void(double)> on_depth;
+    // called when an instrument is clicked: picked (its index in the project)
+    std::function<void(std::size_t)> on_pick;
+
+    // the instrument picked (its index in the project), its label outlined
+    void set_picked(std::size_t instrument);
+    std::size_t picked() const { return picked_; }
+    // what the label over instrument `instrument` says it plays now (tests)
+    const juce::String& state(std::size_t instrument) const { return states_.at(instrument); }
 
     // the view glides to instrument `instrument`'s player's place, or back to the listener's eyes (the listener does
     // not move: what is heard stays where it is heard)
@@ -105,6 +115,8 @@ private:
     std::vector<HandPanFigure> figures_; // the instruments played (each says which it is)
     std::vector<float> glow_db_;       // each instrument's level as lit, falling back after a strike
     TouchMarks marks_;                 // the notes played, as the instruments show them
+    std::vector<juce::String> states_; // what each instrument plays now, by hand pan of the project
+    std::size_t picked_ = 0;
     double last_frame_ = 0.0;
     std::size_t dived_ = 0;           // the instrument dived into, or last dived into
     double depth_ = 0.0, deep_ = 0.0; // how deep the view is, and how deep it glides to (0 or 1)

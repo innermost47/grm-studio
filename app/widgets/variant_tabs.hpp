@@ -4,7 +4,7 @@
 // The variants of a card, A to D (Anthony, 16/12/2026), with no menu to open: a click on a tab shows it (and composes
 // it while the card is composed), a click on "+" makes a new variant, a copy of the one shown; a tab dragged onto
 // another, or onto "+", copies its parts there; the cross on the shown tab, under the mouse, removes it (never the
-// last). Its owner keeps the variants and says how many there are and which is shown.
+// last). Its owner keeps the variants and says how many there are, which is shown and which plays now (a dot on it).
 #pragma once
 
 #include <functional>
@@ -25,6 +25,9 @@ public:
 
     // `count` variants, `shown` the one shown
     void show(int count, int shown);
+    // the variant playing now (-1: none)
+    void set_playing(int variant);
+    int playing() const { return playing_; }
 
     // the slot at `x` (the "+" one past the last), or -1
     int slot_at(float x) const;
@@ -42,7 +45,7 @@ private:
     juce::Rectangle<float> cross_bounds() const;
     int slots() const; // the tabs, and "+" while there is room
 
-    int count_ = 1, shown_ = 0, over_ = -1, pressed_ = -1, target_ = -1;
+    int count_ = 1, shown_ = 0, playing_ = -1, over_ = -1, pressed_ = -1, target_ = -1;
     bool dragging_ = false;
 };
 } // namespace grms::ui

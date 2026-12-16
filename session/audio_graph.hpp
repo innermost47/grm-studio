@@ -35,6 +35,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "constants/room_tail.hpp"
 #include "constants/session.hpp"
 #include "kit/event_queue.hpp"
 #include "kit/mailbox.hpp"
@@ -46,6 +47,7 @@
 #include "models/graph_roster.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
+#include "models/shoebox_room.hpp"
 #include "models/stamped.hpp"
 #include "models/sympathy_design.hpp"
 #include "scene/room_scene.hpp"
@@ -64,10 +66,12 @@ public:
     using SceneWorker = SolverWorker<SceneRequest, SceneDesign>;
 
     // off the audio thread: up to `places` instruments at once, their points through up to `sources` sources of the
-    // scene, heard in `designer`'s room as `scene` designs it, along `paths` paths in all at most (each source along its
-    // direct path at least; twice as many ready, for those fading out while others fade in), `max_block` samples at a
-    // time at most; `workers` (none: the audio thread alone) hear the sources with the audio thread. The worker and the
-    // threads outlive the graph's use; nothing plays until a roster is sent
+    // scene, heard in `designer`'s room as `scene` designs it (or in any room it becomes, up to the largest one
+    // allowed, room_tail::LARGEST_ROOM: nothing is allocated again when the room changes), along `paths` paths in
+    // all at most (each source along its direct path at least; twice as many ready, for those fading out while
+    // others fade in), `max_block` samples at a time at most; `workers` (none: the audio thread alone) hear the
+    // sources with the audio thread. The worker and the threads outlive the graph's use; nothing plays until a
+    // roster is sent
     void prepare(const SceneDesigner& designer, std::size_t places, std::size_t sources, SceneWorker& scene,
                  std::size_t paths, int max_block, RealtimeWorkers* workers = nullptr)
     {
@@ -76,8 +80,10 @@ public:
         sample_rate_ = designer.sample_rate();
         scene_worker_ = &scene;
         block_ = std::max(1, max_block);
-        scene_.prepare(designer.sample_rate(), designer.air(), sources, std::min(paths, designer.max_paths()),
-                       2 * std::max(paths, sources), designer.max_delay(), block_);
+        const ShoeboxRoom largest{room_tail::LARGEST_ROOM};
+        scene_.prepare(designer.sample_rate(), designer.air(), sources,
+                       std::min(paths, SceneDesigner::max_paths(largest, designer.air())), 2 * std::max(paths, sources),
+                       SceneDesigner::max_delay(largest, designer.air()), block_);
         scene_.use(workers);
         outputs_.assign(sources * static_cast<std::size_t>(block_), 0.0f);
         heard_.assign(sources, nullptr);

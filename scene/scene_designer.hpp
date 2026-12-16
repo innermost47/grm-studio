@@ -75,16 +75,21 @@ public:
 
     // the longest delay a path or a send of this room can have, whatever the source's and the listener's places in
     // it: its diagonal travelled, then the mixing time (s)
-    double max_delay() const
-    {
-        return distance({}, room_.size) / acoustics_.sound_speed() + mixing_time_;
-    }
+    double max_delay() const { return max_delay(room_, air_); }
 
     // the most paths a source of this room can have, whatever its and the listener's places in it: every image up to
     // the mixing time, the direct sound as long as the room's diagonal (scene/room/image_sources.hpp)
-    std::size_t max_paths() const
+    std::size_t max_paths() const { return max_paths(room_, air_); }
+
+    // the same for any room in `air`, before it is designed (what a graph holds for every room it may become)
+    static double max_delay(const ShoeboxRoom& room, const AirConditions& air)
     {
-        return ImageSources::bound(room_, distance({}, room_.size) + acoustics_.sound_speed() * mixing_time_);
+        return distance({}, room.size) / SoundSpeed::of(air) + MixingTime::perceptual(room);
+    }
+
+    static std::size_t max_paths(const ShoeboxRoom& room, const AirConditions& air)
+    {
+        return ImageSources::bound(room, distance({}, room.size) + SoundSpeed::of(air) * MixingTime::perceptual(room));
     }
 
     // the power a source radiating as `directivity` does sends into the tail, wherever it stands (dB; long: once per

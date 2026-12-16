@@ -22,12 +22,15 @@
 
 #include "constants/catalogue.hpp"
 #include "constants/handpan/scales.hpp"
+#include "constants/room_tail.hpp"
+#include "constants/rooms.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/hand.hpp"
 #include "models/listening.hpp"
 #include "models/gesture.hpp"
 #include "models/played_touch.hpp"
 #include "models/pose.hpp"
+#include "models/shoebox_room.hpp"
 #include "models/scene_design.hpp"
 #include "models/stand_plan.hpp"
 #include "models/studio_setup.hpp"
@@ -224,6 +227,26 @@ int main()
                   "the hand of each hit told by rehearsing the part = what the audio thread plays: the refused hit "
                   "refused at each loop");
     session.listen({});
+
+    // the room built while composing: grown to the largest the studio holds (larger than the one the graph was made
+    // in, nothing allocated again), heard; undone; shrunk below the smallest, the listener kept inside
+    const std::shared_ptr<const SceneDesign> in_first = session.scene();
+    const ShoeboxRoom built = session.setup().project.room;
+    session.resize_room(room_tail::LARGEST_ROOM);
+    session.wait_idle();
+    const bool largest = session.setup().project.room.size == room_tail::LARGEST_ROOM &&
+                         session.scene()->room_revision != in_first->room_revision && !session.scene_error() &&
+                         heard(session, handpan::D_KURD[1]) > 0.0f;
+    session.undo();
+    session.wait_idle();
+    const bool undone = session.setup().project.room == built && session.scene()->room == in_first->room;
+    session.resize_room({1.0, 1.0, 1.0});
+    session.wait_idle();
+    const Pose& listener = session.setup().project.listener;
+    report.expect(largest && undone && session.setup().project.room.size == rooms::SMALLEST_ROOM &&
+                      listener.position.x <= rooms::SMALLEST_ROOM.x && listener.position.y <= rooms::SMALLEST_ROOM.y &&
+                      !session.scene_error() && heard(session, handpan::D_KURD[2]) > 0.0f,
+                  "the room built: the largest heard, undone, the smallest with the listener inside");
 
     bool refused = false;
     try

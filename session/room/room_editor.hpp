@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// What building the room does to what is composed (ticket 36): its size, held between the smallest room a shoebox can
+// be made and the largest the studio holds (constants/rooms.hpp, constants/room_tail.hpp), each player kept inside
+// with their stand, half body::PLAYERS_APART from the walls (as session/players/stand_editor.hpp places them); a
+// face's material; a finish for every face (scene/room/room_finishes.hpp).
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+
+#include "constants/body.hpp"
+#include "constants/room_tail.hpp"
+#include "constants/rooms.hpp"
+#include "models/composition.hpp"
+#include "models/pose.hpp"
+#include "models/room_face.hpp"
+#include "models/room_finish.hpp"
+#include "models/surface_material_id.hpp"
+#include "models/vector3.hpp"
+#include "scene/room/room_finishes.hpp"
+#include "session/players/stand_editor.hpp"
+
+namespace grms
+{
+class RoomEditor
+{
+public:
+    // `size` held between the smallest room and the largest
+    static Vector3 held(const Vector3& size)
+    {
+        const Vector3& least = rooms::SMALLEST_ROOM;
+        const Vector3& most = room_tail::LARGEST_ROOM;
+        return {std::clamp(size.x, least.x, most.x), std::clamp(size.y, least.y, most.y),
+                std::clamp(size.z, least.z, most.z)};
+    }
+
+    // `pose` kept in a room of `size`: half body::PLAYERS_APART from each wall, between the floor and the ceiling
+    static Pose inside(Pose pose, const Vector3& size)
+    {
+        const double margin = 0.5 * body::PLAYERS_APART;
+        pose.position = {std::clamp(pose.position.x, margin, size.x - margin),
+                         std::clamp(pose.position.y, margin, size.y - margin),
+                         std::clamp(pose.position.z, 0.0, size.z)};
+        return pose;
+    }
+
+    // the room made `size` (held), each player moved inside with their stand
+    static void resize(Composition& c, const Vector3& size)
+    {
+        c.room.size = held(size);
+        for (std::size_t p = 0; p < c.players.size(); ++p)
+        {
+            const Pose kept = inside(c.players[p].place, c.room.size);
+            if (!(kept == c.players[p].place))
+                StandEditor::move_player(c, p, kept);
+        }
+    }
+
+    static void set_face(Composition& c, RoomFace face, SurfaceMaterialId material)
+    {
+        c.room.faces[static_cast<std::size_t>(face)] = material;
+    }
+
+    // every face of the room finished as `finish` says, its size and furniture kept
+    static void finish(Composition& c, RoomFinish finish)
+    {
+        c.room.faces = RoomFinishes::finished(c.room.size, finish).faces;
+    }
+};
+} // namespace grms

@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The room built while composing (session/room/room_editor.hpp): its size held between the smallest room and the
+// largest, the players kept inside with their stands, a face's material, a finish that keeps the size.
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+#include "constants/body.hpp"
+#include "constants/handpan/scales.hpp"
+#include "constants/room_tail.hpp"
+#include "constants/rooms.hpp"
+#include "models/composition.hpp"
+#include "scene/room/room_finishes.hpp"
+#include "session/players/stand_editor.hpp"
+#include "session/room/room_editor.hpp"
+#include "support/test_report.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr double CLOSE = 1e-9;
+
+// an 8 x 6 x 2.8 m studio, a player near its far corner, a hand pan on their lap
+Composition corner_player()
+{
+    Composition c;
+    c.room = RoomFinishes::finished({8.0, 6.0, 2.8}, RoomFinish::studio);
+    Player player;
+    player.place = {{7.0, 5.0, 0.0}, 30.0};
+    c.players = {player};
+    const std::vector<int> kurd(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    StandEditor::add_hand_pan(c, 0, kurd);
+    return c;
+}
+} // namespace
+
+int main()
+{
+    test::TestReport report("room_editor");
+    const double margin = 0.5 * body::PLAYERS_APART;
+
+    const Vector3 held{rooms::SMALLEST_ROOM.x, room_tail::LARGEST_ROOM.y, 2.5};
+    report.expect(RoomEditor::held({1.0, 100.0, 2.5}) == held,
+                  "a size held between the smallest room and the largest");
+
+    const Pose inside = RoomEditor::inside({{-1.0, 9.0, 4.0}, 45.0}, {8.0, 6.0, 2.8});
+    report.expect(std::fabs(inside.position.x - margin) < CLOSE &&
+                      std::fabs(inside.position.y - (6.0 - margin)) < CLOSE &&
+                      inside.position.z == 2.8 && inside.yaw == 45.0,
+                  "a place kept inside, away from the walls, its heading kept");
+
+    Composition grown = corner_player();
+    const Composition before = grown;
+    RoomEditor::resize(grown, {12.0, 9.0, 4.0});
+    report.expect(grown.room.size == Vector3{12.0, 9.0, 4.0} && grown.players == before.players &&
+                      grown.hand_pans == before.hand_pans && grown.room.faces == before.room.faces,
+                  "a room grown: no one moves, the faces kept");
+
+    Composition shrunk = corner_player();
+    RoomEditor::resize(shrunk, {4.0, 4.0, 2.5});
+    const Pose& moved = shrunk.players[0].place;
+    const Vector3 travel{moved.position.x - before.players[0].place.position.x,
+                         moved.position.y - before.players[0].place.position.y, 0.0};
+    const Pose& pan = shrunk.hand_pans[0].pose;
+    const Pose& pan_before = before.hand_pans[0].pose;
+    report.expect(std::fabs(moved.position.x - (4.0 - margin)) < CLOSE &&
+                      std::fabs(moved.position.y - (4.0 - margin)) < CLOSE && moved.yaw == 30.0 &&
+                      std::fabs(pan.position.x - pan_before.position.x - travel.x) < CLOSE &&
+                      std::fabs(pan.position.y - pan_before.position.y - travel.y) < CLOSE,
+                  "a room shrunk: the player kept inside, their hand pan moved with them");
+
+    Composition faced = corner_player();
+    RoomEditor::set_face(faced, RoomFace::ceiling, SurfaceMaterialId::wooden_lining);
+    report.expect(faced.room.faces[static_cast<std::size_t>(RoomFace::ceiling)] == SurfaceMaterialId::wooden_lining &&
+                      faced.room.faces[static_cast<std::size_t>(RoomFace::floor)] ==
+                          before.room.faces[static_cast<std::size_t>(RoomFace::floor)],
+                  "a face's material, the others kept");
+
+    Composition finished = corner_player();
+    finished.room.furnished_share = 0.3;
+    RoomEditor::finish(finished, RoomFinish::dead);
+    report.expect(finished.room.faces == RoomFinishes::finished({8.0, 6.0, 2.8}, RoomFinish::dead).faces &&
+                      finished.room.size == before.room.size && finished.room.furnished_share == 0.3,
+                  "a finish: every face, the size and the furniture kept");
+    return report.finish();
+}

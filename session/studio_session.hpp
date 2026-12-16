@@ -79,6 +79,7 @@
 #include "session/sympathy/air_sympathy.hpp"
 #include "session/players/handpan_targets.hpp"
 #include "session/players/stand_editor.hpp"
+#include "session/room/room_editor.hpp"
 #include "session/voices/handpan_voice.hpp"
 
 namespace grms
@@ -225,6 +226,7 @@ public:
     {
         Composition composition{setup_.project.conductor, {}};
         composition.players = setup_.project.players;
+        composition.room = setup_.project.room;
         for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
         {
             composition.parts.push_back(pan.parts);
@@ -529,6 +531,21 @@ public:
         setup_.project.tempo = graph_.transport().tempo();
     }
 
+    // the room built (session/room/room_editor.hpp), each change a step of the history, heard once the scene solver has
+    // designed it again: its size (held; the players and the listener kept inside), a face's material, a finish
+    void resize_room(const Vector3& size)
+    {
+        edit_stand([&](Composition& c) { RoomEditor::resize(c, size); });
+    }
+    void set_room_face(RoomFace face, SurfaceMaterialId material)
+    {
+        edit_stand([&](Composition& c) { RoomEditor::set_face(c, face, material); });
+    }
+    void finish_room(RoomFinish finish)
+    {
+        edit_stand([&](Composition& c) { RoomEditor::finish(c, finish); });
+    }
+
     void move_listener(const Pose& listener)
     {
         setup_.project.listener = listener;
@@ -620,6 +637,12 @@ private:
     // what is composed set, played from the next block on
     void compose(const Composition& composition)
     {
+        const bool rebuilt = !(composition.room == setup_.project.room);
+        if (rebuilt) // the room first: the players stand in it, the scene is designed in it
+        {
+            setup_.project.room = composition.room;
+            setup_.project.listener = RoomEditor::inside(setup_.project.listener, composition.room.size);
+        }
         if (!composition.players.empty())
         {
             const Composition now = this->composition();
@@ -632,6 +655,8 @@ private:
         setup_.project.conductor = composition.conductor;
         for (std::size_t i = 0; i < setup_.project.hand_pans.size() && i < composition.parts.size(); ++i)
             setup_.project.hand_pans[i].parts = composition.parts[i];
+        if (rebuilt)
+            request_scene();
         play_piece();
     }
 
@@ -719,14 +744,22 @@ private:
         scene_worker_.request(request);
     }
 
-    // a change of who plays made on what is composed, a step of the history: what `edit` returns
+    // a change of who plays, or of the room, made on what is composed, a step of the history: what `edit` returns
     template <class Edit>
     std::invoke_result_t<Edit&, Composition&> edit_stand(Edit edit)
     {
         Composition c = composition();
-        auto result = edit(c);
-        set_composition(c);
-        return result;
+        if constexpr (std::is_void_v<std::invoke_result_t<Edit&, Composition&>>)
+        {
+            edit(c);
+            set_composition(c);
+        }
+        else
+        {
+            auto result = edit(c);
+            set_composition(c);
+            return result;
+        }
     }
 
     // who plays as `c` says (its players, its hand pans and their parts): each hand pan keeps the voice and the room it

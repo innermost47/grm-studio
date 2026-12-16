@@ -28,6 +28,7 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/widgets/music_text.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
@@ -342,6 +343,33 @@ int main()
                           panel.section() == 1 && view.stand().picked() == 1,
                       "the navigator: the other's notes shown or hidden by its box, another card composed, another "
                       "instrument composed and picked");
+
+        // the roll's header: the part chosen in place, renamed by its pencil, the bars stepped (no list to open)
+        handpan::HandPanPart other = groove;
+        other.name = "Second";
+        session.set_parts(1, {groove, other});
+        view.compose(1, 0);
+        ui::RollHeader& header = panel.header();
+        const bool named = header.parts().text() == juce::String(groove.name) && header.bars().pencil().isEmpty();
+        header.parts().on_step(1);
+        const bool stepped = panel.roll().part() == 1 && header.parts().text() == "Second" &&
+                             session.setup().project.conductor.sections[0].part_of(1, 0) == 1;
+        header.parts().on_step(1); // already the last part
+        const bool last_held = panel.roll().part() == 1;
+        const juce::Point<float> pencil = header.parts().pencil().getCentre();
+        header.parts().mouseUp(test::mouse(header.parts(), pencil, pencil, test::LEFT, false));
+        const bool editing = header.parts().editor().isVisible();
+        header.parts().editor().setText("Renamed", juce::dontSendNotification);
+        header.parts().editor().onReturnKey();
+        const bool renamed = session.setup().project.hand_pans[1].parts[1].name == "Renamed" &&
+                             header.parts().text() == "Renamed" && !header.parts().editor().isVisible();
+        const int bars = session.setup().project.hand_pans[1].parts[1].pattern.bars;
+        header.bars().on_step(1);
+        const int more = session.setup().project.hand_pans[1].parts[1].pattern.bars;
+        report.expect(named && stepped && last_held && editing && renamed && more > bars &&
+                          header.bars().text() == ui::MusicText::bars(more),
+                      "the roll's header: the part stepped in place and played by the card, renamed by its pencil, "
+                      "its bars stepped");
         panel.leave();
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

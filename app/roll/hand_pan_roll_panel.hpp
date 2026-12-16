@@ -48,6 +48,7 @@ public:
 
     HandPanRoll& roll() { return roll_; }
     RollNavigator& navigator() { return navigator_; }
+    RollHeader& header() { return header_; }
 
     void paint(juce::Graphics& g) override;
     void resized() override;

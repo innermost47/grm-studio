@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // Above the hand pan roll: the way back to the room, the card and the instrument composed for, the part the card plays
-// (chosen in a list, renamed by typing over its name), buttons that make a new part, duplicate or remove this one
-// (session/parts/part_list_editor.hpp) with no menu to open, the part's bars and signature, the instrument heard alone
-// or with the others, and the player's strong hand (a left-hander sees the roll mirrored, and plays the middle with
-// the left hand first). A part chosen or made is the one the card plays. The parts, the card and the player are
-// changed in the session; the bars and the signature are changes to the part, asked of the roll so that they can be
-// undone.
+// (chosen in place with no list to open, app/widgets/choice_stepper.hpp; renamed by its pencil), buttons that make a
+// new part, duplicate or remove this one (session/parts/part_list_editor.hpp) with no menu to open, the part's bars and
+// signature (chosen in place too), the instrument heard alone or with the others, and the player's strong hand (a
+// left-hander sees the roll mirrored, and plays the middle with the left hand first). A part chosen or made is the one
+// the card plays. The parts, the card and the player are changed in the session; the bars and the signature are
+// changes to the part, asked of the roll so that they can be undone.
 #pragma once
 
 #include <cstddef>
@@ -17,6 +17,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
+#include "app/widgets/choice_stepper.hpp"
 #include "app/widgets/icon_button.hpp"
 #include "models/conductor.hpp"
 #include "models/handpan/hand_pan_part.hpp"
@@ -44,11 +45,17 @@ public:
     // heard alone or not
     void show(std::size_t instrument, int section, int variant, int part, bool solo);
 
+    // what the header shows, for the tests
+    ChoiceStepper& parts() { return parts_; }
+    ChoiceStepper& bars() { return bars_; }
+    ChoiceStepper& signature() { return signature_; }
+
     void paint(juce::Graphics& g) override;
     void resized() override;
 
 private:
-    void choose_part();
+    // the part composed, its bars and signature
+    const handpan::Pattern* pattern() const;
     void set_parts(const std::function<int(std::vector<handpan::HandPanPart>&, Conductor&)>& edit);
 
     StudioAudio& audio_;
@@ -56,7 +63,7 @@ private:
     int section_ = -1, variant_ = 0, part_ = -1;
     IconButton back_, new_part_, duplicate_, remove_;
     juce::Label title_;
-    juce::ComboBox parts_, bars_, signature_;
+    ChoiceStepper parts_, bars_, signature_;
     juce::ToggleButton solo_, left_handed_;
 };
 } // namespace grms::ui

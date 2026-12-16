@@ -4,10 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 
+#include "app/widgets/choice_steps.hpp"
 #include "app/widgets/instrument_name.hpp"
-#include "constants/parts.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/sizes.hpp"
 #include "models/listening.hpp"
@@ -19,24 +18,6 @@
 
 namespace grms::ui
 {
-namespace
-{
-// the choice `step` away from the one at `at` among `count`, held within them
-std::size_t stepped(std::size_t count, std::size_t at, int step)
-{
-    const auto to = static_cast<long long>(at) + step;
-    return static_cast<std::size_t>(std::clamp(to, 0LL, static_cast<long long>(count) - 1));
-}
-
-// where `value` is among `choices` (the first not below it)
-template <class Choices>
-std::size_t place_of(const Choices& choices, int value)
-{
-    const auto at = std::find_if(std::begin(choices), std::end(choices), [&](int c) { return c >= value; });
-    return static_cast<std::size_t>(std::distance(std::begin(choices), at == std::end(choices) ? at - 1 : at));
-}
-} // namespace
-
 ConductorStrip::ConductorStrip(StudioAudio& audio)
     : audio_(audio), add_("Add a section", Icon::add), frames_(this, [this](double seconds) { advance(seconds); })
 {
@@ -152,29 +133,19 @@ void ConductorStrip::wire(int index)
     card.on_bars = [this, index](int step) {
         edit([&](Conductor& c) {
             const int bars = c.sections[static_cast<std::size_t>(index)].bars;
-            ConductorEditor::set_bars(c, index,
-                                      conductor::BAR_CHOICES[stepped(conductor::BAR_CHOICES.size(),
-                                                                     place_of(conductor::BAR_CHOICES, bars), step)]);
+            ConductorEditor::set_bars(c, index, ChoiceSteps::stepped(conductor::BAR_CHOICES, bars, step));
         });
     };
     card.on_repeats = [this, index](int step) {
         edit([&](Conductor& c) {
             const int repeats = c.sections[static_cast<std::size_t>(index)].repeats;
-            ConductorEditor::set_repeats(
-                c, index,
-                conductor::REPEAT_CHOICES[stepped(conductor::REPEAT_CHOICES.size(),
-                                                  place_of(conductor::REPEAT_CHOICES, repeats), step)]);
+            ConductorEditor::set_repeats(c, index, ChoiceSteps::stepped(conductor::REPEAT_CHOICES, repeats, step));
         });
     };
     card.on_signature = [this, index](int step) {
         edit([&](Conductor& c) {
-            const TimeSignature now = c.sections[static_cast<std::size_t>(index)].signature;
-            std::size_t at = 0;
-            for (std::size_t s = 0; s < std::size(parts::SIGNATURES); ++s)
-                if (TimeSignature{parts::SIGNATURES[s][0], parts::SIGNATURES[s][1]} == now)
-                    at = s;
-            const std::size_t to = stepped(std::size(parts::SIGNATURES), at, step);
-            ConductorEditor::set_signature(c, index, {parts::SIGNATURES[to][0], parts::SIGNATURES[to][1]});
+            ConductorEditor::set_signature(
+                c, index, ChoiceSteps::stepped(c.sections[static_cast<std::size_t>(index)].signature, step));
         });
     };
     card.on_part = [this, index](std::size_t instrument, int step) { step_part(index, instrument, step); };
@@ -230,7 +201,9 @@ void ConductorStrip::step_part(int section, std::size_t instrument, int step)
     const int variant = shown_variant(section);
     const int now = session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
     // the choices: a rest, then each part
-    const auto to = static_cast<int>(stepped(static_cast<std::size_t>(parts) + 1, static_cast<std::size_t>(now + 1), step)) - 1;
+    const auto to =
+        static_cast<int>(ChoiceSteps::stepped(static_cast<std::size_t>(parts) + 1, static_cast<std::size_t>(now + 1), step)) -
+        1;
     edit([&](Conductor& c) { ConductorEditor::set_part(c, section, instrument, to, variant); });
 }
 

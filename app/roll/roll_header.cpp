@@ -3,15 +3,14 @@
 #include "app/roll/roll_header.hpp"
 
 #include <algorithm>
-#include <iterator>
 #include <string>
 #include <vector>
 
 #include "app/style/typefaces.hpp"
+#include "app/widgets/choice_steps.hpp"
 #include "app/widgets/instrument_name.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/widgets/removal_question.hpp"
-#include "constants/parts.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/roll.hpp"
@@ -27,29 +26,24 @@ namespace grms::ui
 {
 RollHeader::RollHeader(StudioAudio& audio)
     : audio_(audio), back_("Back to the room (Esc)", Icon::close), new_part_("A new part, played here", Icon::add),
-      duplicate_("A copy of this part, played here", Icon::duplicate), remove_("Remove this part", Icon::remove)
+      duplicate_("A copy of this part, played here", Icon::duplicate), remove_("Remove this part", Icon::remove),
+      parts_("The part composed: the arrows or the wheel choose another; the pencil renames it"),
+      bars_("The part's bars"), signature_("The part's signature")
 {
     title_.setFont(Typefaces::get().strong(typography::BODY));
     title_.setColour(juce::Label::textColourId, juce::Colour(colours::TEXT));
-    parts_.setEditableText(true);
-    parts_.setTooltip("The part composed; type over its name to rename it");
-    bars_.setTooltip("The part's bars");
-    signature_.setTooltip("The part's signature");
+    for (ChoiceStepper* choice : {&parts_, &bars_, &signature_})
+        choice->set_text_height(typography::BODY);
     solo_.setButtonText("Solo");
     solo_.setTooltip("Hear this hand pan alone, or with the whole card");
     left_handed_.setButtonText("Left-handed");
     left_handed_.setTooltip("Mirror the roll; the player leads with the left hand");
-    for (const int b : conductor::BAR_CHOICES)
-        bars_.addItem(MusicText::bars(b), b);
-    for (std::size_t s = 0; s < std::size(parts::SIGNATURES); ++s)
-        signature_.addItem(MusicText::signature({parts::SIGNATURES[s][0], parts::SIGNATURES[s][1]}),
-                           static_cast<int>(s) + 1);
     for (juce::Component* c : std::initializer_list<juce::Component*>{&back_, &title_, &parts_, &new_part_, &duplicate_,
                                                                        &remove_, &bars_, &signature_, &solo_,
                                                                        &left_handed_})
     {
-        c->setWantsKeyboardFocus(c == &parts_);
-        c->setMouseClickGrabsKeyboardFocus(c == &parts_);
+        c->setWantsKeyboardFocus(false);
+        c->setMouseClickGrabsKeyboardFocus(false);
         addAndMakeVisible(c);
     }
 
@@ -76,7 +70,7 @@ RollHeader::RollHeader(StudioAudio& audio)
     remove_.onClick = [this] {
         const int part = part_;
         const std::size_t instrument = instrument_;
-        RemovalQuestion::ask(*this, "Remove the part " + parts_.getText() + "? The cards that play it rest instead.",
+        RemovalQuestion::ask(*this, "Remove the part " + parts_.text() + "? The cards that play it rest instead.",
                              [this, part, instrument] {
                                  set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor& conductor) {
                                      PartListEditor::remove(parts, conductor, instrument, part);
@@ -89,18 +83,38 @@ RollHeader::RollHeader(StudioAudio& audio)
         if (on_solo)
             on_solo(solo_.getToggleState());
     };
-    parts_.onChange = [this] { choose_part(); };
-    bars_.onChange = [this] {
-        const int bars = bars_.getSelectedId();
-        if (bars > 0 && on_change)
+    parts_.on_step = [this](int step) {
+        StudioSession* session = audio_.session();
+        if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size() || part_ < 0)
+            return;
+        const std::size_t count = session->setup().project.hand_pans[instrument_].parts.size();
+        const auto chosen = static_cast<int>(ChoiceSteps::stepped(count, static_cast<std::size_t>(part_), step));
+        if (chosen != part_)
+            set_parts([chosen](std::vector<handpan::HandPanPart>&, Conductor&) { return chosen; });
+    };
+    parts_.on_rename = [this](const juce::String& typed) {
+        const std::string name = typed.toStdString();
+        const int renamed = part_;
+        set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor&) {
+            PartListEditor::rename(parts, renamed, name);
+            return renamed;
+        });
+    };
+    bars_.on_step = [this](int step) {
+        const handpan::Pattern* shown = pattern();
+        if (shown == nullptr || !on_change)
+            return;
+        const int bars = ChoiceSteps::stepped(conductor::BAR_CHOICES, shown->bars, step);
+        if (bars != shown->bars)
             on_change([bars](handpan::Pattern& p) { handpan::PatternEditor::set_bars(p, bars); });
     };
-    signature_.onChange = [this] {
-        const int chosen = signature_.getSelectedId() - 1;
-        if (chosen < 0 || !on_change)
+    signature_.on_step = [this](int step) {
+        const handpan::Pattern* shown = pattern();
+        if (shown == nullptr || !on_change)
             return;
-        const TimeSignature signature{parts::SIGNATURES[chosen][0], parts::SIGNATURES[chosen][1]};
-        on_change([signature](handpan::Pattern& p) { handpan::PatternEditor::set_signature(p, signature); });
+        const TimeSignature signature = ChoiceSteps::stepped(shown->signature, step);
+        if (!(signature == shown->signature))
+            on_change([signature](handpan::Pattern& p) { handpan::PatternEditor::set_signature(p, signature); });
     };
     left_handed_.onClick = [this] {
         StudioSession* session = audio_.session();
@@ -122,7 +136,6 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
     variant_ = variant;
     part_ = part;
     solo_.setToggleState(solo, juce::dontSendNotification);
-    parts_.clear(juce::dontSendNotification);
     StudioSession* session = audio_.session();
     if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
@@ -137,44 +150,26 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
                juce::String::fromUTF8("  \xc2\xb7  ");
     }
     title_.setText(card + InstrumentName::of(pan), juce::dontSendNotification);
-    for (std::size_t p = 0; p < pan.parts.size(); ++p)
-        parts_.addItem(juce::String(pan.parts[p].name), static_cast<int>(p) + 1);
-    const bool shown = part >= 0 && part < static_cast<int>(pan.parts.size());
-    parts_.setSelectedId(shown ? part + 1 : 0, juce::dontSendNotification);
-    bars_.setEnabled(shown);
-    signature_.setEnabled(shown);
-    duplicate_.setEnabled(shown);
-    remove_.setEnabled(shown);
-    if (shown)
-    {
-        const handpan::Pattern& pattern = pan.parts[static_cast<std::size_t>(part)].pattern;
-        bars_.setSelectedId(pattern.bars, juce::dontSendNotification);
-        int signature = 0;
-        for (std::size_t s = 0; s < std::size(parts::SIGNATURES); ++s)
-            if (TimeSignature{parts::SIGNATURES[s][0], parts::SIGNATURES[s][1]} == pattern.signature)
-                signature = static_cast<int>(s) + 1;
-        signature_.setSelectedId(signature, juce::dontSendNotification);
-    }
+    const handpan::Pattern* shown = pattern();
+    parts_.show(shown != nullptr ? juce::String(pan.parts[static_cast<std::size_t>(part)].name) : juce::String("rest"),
+                shown == nullptr);
+    bars_.show(shown != nullptr ? MusicText::bars(shown->bars) : juce::String(), shown == nullptr);
+    signature_.show(shown != nullptr ? MusicText::signature(shown->signature) : juce::String(), shown == nullptr);
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&parts_, &bars_, &signature_, &duplicate_, &remove_})
+        c->setEnabled(shown != nullptr);
+    resized(); // the steppers as wide as what they show
     left_handed_.setToggleState(session->setup().project.players.at(pan.player).hands.handedness == Handedness::left_handed,
                                 juce::dontSendNotification);
 }
 
-void RollHeader::choose_part()
+const handpan::Pattern* RollHeader::pattern() const
 {
-    const int chosen = parts_.getSelectedId() - 1;
-    if (chosen >= 0)
-    {
-        if (chosen != part_)
-            set_parts([chosen](std::vector<handpan::HandPanPart>&, Conductor&) { return chosen; });
-        return;
-    }
-    // the name typed over the part's
-    const std::string name = parts_.getText().trim().toStdString();
-    const int renamed = part_;
-    set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor&) {
-        PartListEditor::rename(parts, renamed, name);
-        return renamed;
-    });
+    StudioSession* session = audio_.session();
+    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
+        return nullptr;
+    const std::vector<handpan::HandPanPart>& parts = session->setup().project.hand_pans[instrument_].parts;
+    return part_ >= 0 && part_ < static_cast<int>(parts.size()) ? &parts[static_cast<std::size_t>(part_)].pattern
+                                                                : nullptr;
 }
 
 void RollHeader::set_parts(const std::function<int(std::vector<handpan::HandPanPart>&, Conductor&)>& edit)
@@ -216,12 +211,12 @@ void RollHeader::resized()
                                                                                  dimensions::BUTTON_HEIGHT));
     row(back_, dimensions::ICON_BUTTON, dimensions::ICON_BUTTON);
     row(title_, roll::NAME_WIDTH, dimensions::BUTTON_HEIGHT);
-    row(parts_, roll::NAME_WIDTH, dimensions::BUTTON_HEIGHT);
+    row(parts_, std::max(roll::CHOICE_WIDTH, parts_.preferred_width()), dimensions::BUTTON_HEIGHT);
     row(new_part_, dimensions::ICON_BUTTON, dimensions::ICON_BUTTON);
     row(duplicate_, dimensions::ICON_BUTTON, dimensions::ICON_BUTTON);
     row(remove_, dimensions::ICON_BUTTON, dimensions::ICON_BUTTON);
     area.removeFromLeft(spacing::XL);
-    row(bars_, roll::CHOICE_WIDTH, dimensions::BUTTON_HEIGHT);
-    row(signature_, roll::CHOICE_WIDTH, dimensions::BUTTON_HEIGHT);
+    row(bars_, bars_.preferred_width(), dimensions::BUTTON_HEIGHT);
+    row(signature_, signature_.preferred_width(), dimensions::BUTTON_HEIGHT);
 }
 } // namespace grms::ui

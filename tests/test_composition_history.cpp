@@ -4,7 +4,9 @@
 // One undo for the whole studio (session/composition_history.hpp; Anthony, 16/12/2026): a card added, a part's hit
 // drawn, a variant made, each one step, undone and redone in order; a gesture (a hit dragged through many places) one
 // step; choosing cards, looping them, folding one or ticking a roll's ghost no step, and kept as they are when a step
-// is undone (a selection past the cards there are then let go); a new change forgets what was undone.
+// is undone (a selection past the cards there are then let go); a new change forgets what was undone. A draft (the
+// room built in its dialog): undone step by step, never past where it began; kept, one step; dropped, no trace, what
+// could be redone before it put back.
 #include <vector>
 
 #include "instruments/handpan/pattern_editor.hpp"
@@ -78,5 +80,30 @@ int main()
     history.undo(now);
     change([](Composition& c) { c.conductor.sections[0].name = "Intro"; });
     report.expect(!history.can_redo() && history.can_undo(), "a new change forgets what was undone");
+
+    // a draft: the room changed twice in its dialog
+    change([](Composition& c) { c.room_name = "Before"; });
+    history.undo(now); // something to redo, before the draft
+    const Composition drafted_from = now;
+    history.begin_draft(now);
+    change([](Composition& c) { c.room.size.x = 10.0; });
+    change([](Composition& c) { c.room.size.y = 9.0; });
+    const bool one_back = history.undo(now) && now.room.size.x == 10.0 && now.room.size.y != 9.0;
+    const bool not_past = history.undo(now) && now == drafted_from && !history.undo(now) && now == drafted_from;
+    report.expect(one_back && not_past, "a draft undone step by step, never past where it began");
+    history.redo(now);
+    change([](Composition& c) { c.room.size.y = 9.0; });
+    history.drop_draft(now);
+    report.expect(now == drafted_from && history.can_redo() && history.redo(now) && now.room_name == "Before" &&
+                      history.undo(now),
+                  "a draft dropped: no trace, what could be redone before it put back");
+    const Composition kept_from = now;
+    history.begin_draft(now);
+    change([](Composition& c) { c.room.size.x = 12.0; });
+    change([](Composition& c) { c.room.size.z = 4.0; });
+    history.keep_draft(now);
+    const Composition kept = now;
+    report.expect(!history.in_draft() && history.undo(now) && now == kept_from && history.redo(now) && now == kept,
+                  "a draft kept: one step, undone and redone whole");
     return report.finish();
 }

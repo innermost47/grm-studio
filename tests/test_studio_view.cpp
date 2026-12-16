@@ -458,10 +458,38 @@ int main()
                           "a wall's handle dragged two metres out: the room longer by them, one step undone; the back "
                           "wall's carries the players along (they stay where they stood in the place)");
 
+            // the listener's head dragged across the floor
+            const Pose heard_at = session.setup().project.listener;
+            const auto head = place.listener_point();
+            const auto beside = place.camera().project(
+                {heard_at.position.x + 1.0, heard_at.position.y - 1.0, heard_at.position.z});
+            if (head && beside)
+            {
+                place.mouseDown(test::mouse(place, *head, *head, test::LEFT, false));
+                place.mouseDrag(test::mouse(place, *beside, *head, test::LEFT, true));
+                place.mouseUp(test::mouse(place, *beside, *head, test::LEFT, true));
+            }
+            const Vector3 walked = session.setup().project.listener.position;
+            report.expect(head && beside && std::fabs(walked.x - heard_at.position.x - 1.0) < 1e-6 &&
+                              std::fabs(walked.y - heard_at.position.y + 1.0) < 1e-6 && walked.z == heard_at.position.z,
+                          "the listener's head dragged a metre on and a metre right across the floor");
+
+            // composing in it keeps the room as one step
+            const PlacePreset& hall = places::PRESETS[4];
+            const juce::Point<float> offered_hall = creator->place_point(4);
+            creator->mouseUp(test::mouse(*creator, offered_hall, offered_hall, test::LEFT, false));
             creator->done().onClick();
             view.settle(); // the next frame
-            const bool composed = view.room_creator() == nullptr;
+            const bool composed = view.room_creator() == nullptr && session.setup().project.room.size == hall.size;
+            const bool one_step = view.undo() && session.setup().project.room == before;
+
+            // its cross drops everything done in it, the listener where it was
             view.build_room();
+            const Pose heard_before = session.setup().project.listener;
+            ui::RoomCreator& again = *view.room_creator();
+            again.mouseUp(test::mouse(again, offered_hall, offered_hall, test::LEFT, false));
+            again.face(RoomFace::floor).on_step(1);
+            session.move_listener({{2.0, 2.0, heard_before.position.z}, heard_before.yaw});
             ui::Modal* dialog = nullptr;
             for (juce::Component* child : view.getChildren())
                 if (auto* found = dynamic_cast<ui::Modal*>(child))
@@ -469,8 +497,11 @@ int main()
             if (dialog != nullptr)
                 dialog->on_close();
             view.settle();
-            report.expect(composed && dialog != nullptr && view.room_creator() == nullptr,
-                          "composing in this room, or its dialog's cross: the creator closed at the next frame");
+            report.expect(composed && one_step && dialog != nullptr && view.room_creator() == nullptr &&
+                              session.setup().project.room == before &&
+                              session.setup().project.listener == heard_before,
+                          "composing in this room: kept, one step undone; its dialog's cross: all of it dropped, the "
+                          "listener back; the creator closed at the next frame either way");
         }
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

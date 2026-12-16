@@ -125,6 +125,14 @@ std::optional<RoomFace> PlaceView::handle_at(juce::Point<float> point) const
     return nearest;
 }
 
+std::optional<juce::Point<float>> PlaceView::listener_point() const { return camera().project(listener_.position); }
+
+bool PlaceView::on_listener(juce::Point<float> point) const
+{
+    const auto head = listener_point();
+    return head && head->getDistanceFrom(point) <= room_creator::HANDLE_GRAB;
+}
+
 void PlaceView::paint_handles(juce::Graphics& g, const RoomCamera& view) const
 {
     for (std::size_t f = 0; f < mesh_.faces.size(); ++f)
@@ -222,18 +230,25 @@ void PlaceView::paint(juce::Graphics& g)
         g.setColour(juce::Colour(colours::SIGNAL));
         if (const auto ahead = view.project(nose))
             g.drawLine({*head, *ahead}, borders::RING);
-        g.fillEllipse(juce::Rectangle<float>(2.0f * room_creator::HEAD, 2.0f * room_creator::HEAD).withCentre(*head));
+        const auto dot = juce::Rectangle<float>(2.0f * room_creator::HEAD, 2.0f * room_creator::HEAD).withCentre(*head);
+        g.fillEllipse(dot);
+        if (listener_hovered_ || moving_listener_) // grabbed, or under the mouse
+            g.drawEllipse(dot.expanded(room_creator::HANDLE_LINE * 2.0f), room_creator::HANDLE_LINE);
     }
     paint_handles(g, view);
 }
 
 void PlaceView::mouseMove(const juce::MouseEvent& e)
 {
-    const auto under = handle_at(e.position);
-    setMouseCursor(under ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor);
-    if (under != hovered_)
+    const bool listener = on_listener(e.position);
+    const auto under = listener ? std::nullopt : handle_at(e.position);
+    setMouseCursor(listener ? juce::MouseCursor::PointingHandCursor
+                   : under  ? juce::MouseCursor::UpDownLeftRightResizeCursor
+                            : juce::MouseCursor::DraggingHandCursor);
+    if (under != hovered_ || listener != listener_hovered_)
     {
         hovered_ = under;
+        listener_hovered_ = listener;
         repaint();
     }
 }
@@ -241,6 +256,7 @@ void PlaceView::mouseMove(const juce::MouseEvent& e)
 void PlaceView::mouseExit(const juce::MouseEvent&)
 {
     hovered_.reset();
+    listener_hovered_ = false;
     repaint();
 }
 
@@ -249,6 +265,12 @@ void PlaceView::mouseDown(const juce::MouseEvent& e)
     azimuth_at_press_ = azimuth_;
     elevation_at_press_ = elevation_;
     StudioSession* session = audio_.session();
+    if (session != nullptr && on_listener(e.position))
+    {
+        moving_listener_ = true;
+        repaint();
+        return;
+    }
     const auto grabbed = handle_at(e.position);
     if (session == nullptr || !grabbed)
         return;
@@ -271,6 +293,19 @@ void PlaceView::mouseDown(const juce::MouseEvent& e)
 
 void PlaceView::mouseDrag(const juce::MouseEvent& e)
 {
+    if (moving_listener_)
+    {
+        StudioSession* session = audio_.session();
+        const auto on_floor = camera().on_plane(e.position, listener_.position.z);
+        if (session == nullptr || !on_floor)
+            return;
+        Pose moved = listener_;
+        moved.position = {on_floor->x, on_floor->y, listener_.position.z};
+        listener_ = RoomEditor::inside(moved, size_);
+        session->move_listener(listener_);
+        repaint();
+        return;
+    }
     if (dragged_)
     {
         StudioSession* session = audio_.session();
@@ -296,6 +331,12 @@ void PlaceView::mouseDrag(const juce::MouseEvent& e)
 
 void PlaceView::mouseUp(const juce::MouseEvent& e)
 {
+    if (moving_listener_)
+    {
+        moving_listener_ = false;
+        repaint();
+        return;
+    }
     if (dragged_)
     {
         if (StudioSession* session = audio_.session())

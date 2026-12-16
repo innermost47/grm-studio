@@ -260,6 +260,24 @@ public:
     // changes it makes (session/composition_history.hpp)
     void begin_gesture() { history_.begin_gesture(composition()); }
     void end_gesture() { history_.end_gesture(composition()); }
+    // a draft (session/composition_history.hpp): kept as one step, or dropped and what it changed brought back, the
+    // listener where it was too
+    void begin_draft()
+    {
+        if (!history_.in_draft())
+            draft_listener_ = setup_.project.listener;
+        history_.begin_draft(composition());
+    }
+    void keep_draft() { history_.keep_draft(composition()); }
+    bool drop_draft()
+    {
+        Composition before = composition();
+        if (!history_.drop_draft(before))
+            return false;
+        compose(before);
+        move_listener(draft_listener_);
+        return true;
+    }
     bool can_undo() const { return history_.can_undo(); }
     bool can_redo() const { return history_.can_redo(); }
 
@@ -996,5 +1014,6 @@ private:
     Listening listening_;
     CompositionHistory history_;
     Vector3 origin_{}; // where the room's axes start in the place (models/composition.hpp)
+    Pose draft_listener_{}; // where the listener was when the draft began
 };
 } // namespace grms

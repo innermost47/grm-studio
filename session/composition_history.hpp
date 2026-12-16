@@ -5,13 +5,15 @@
 // variants, parts and the hits of the roll alike, each change of the composition (models/composition.hpp) one step,
 // a gesture (a hit dragged) one step however many changes it makes. Which cards are selected, whether the selection
 // loops and which cards are folded are not changes: they make no step, and stay as they are when a step is undone or
-// redone.
+// redone. A draft (what a dialog builds, the room's: ticket 36) is undone step by step while it lasts, never further
+// than where it began; kept, it is one step; dropped, it leaves no trace (what could be redone before it put back).
 #pragma once
 
 #include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "constants/parts.hpp"
 #include "kit/history.hpp"
@@ -47,7 +49,42 @@ public:
     }
     bool in_gesture() const { return gesture_.has_value(); }
 
-    bool can_undo() const { return history_.can_undo(); }
+    // a draft begins on `now` (a gesture going on ended first; one already begun goes on)
+    void begin_draft(const Composition& now)
+    {
+        end_gesture(now);
+        if (draft_)
+            return;
+        draft_ = now;
+        draft_depth_ = history_.depth();
+        draft_redos_ = history_.redos();
+    }
+    // the draft kept as one step, from where it began to `now`
+    void keep_draft(const Composition& now)
+    {
+        end_gesture(now);
+        if (!draft_)
+            return;
+        history_.back_to(draft_depth_);
+        const Composition before = std::move(*draft_);
+        draft_.reset();
+        record(before, now);
+    }
+    // the draft dropped: `current` as it was where it began, the history as it was then
+    bool drop_draft(Composition& current)
+    {
+        if (!draft_)
+            return false;
+        gesture_.reset();
+        history_.back_to(draft_depth_);
+        history_.set_redos(std::move(draft_redos_));
+        current = std::move(*draft_);
+        draft_.reset();
+        return true;
+    }
+    bool in_draft() const { return draft_.has_value(); }
+
+    bool can_undo() const { return history_.can_undo() && !(draft_ && history_.depth() <= draft_depth_); }
     bool can_redo() const { return history_.can_redo(); }
 
     // `current` as it was before the last step, or after the step last undone (a gesture going on ended first); its
@@ -77,6 +114,8 @@ private:
     bool step(Composition& current, bool (History<Composition>::*move)(Composition&))
     {
         end_gesture(current);
+        if (move == &History<Composition>::undo && !can_undo()) // a draft is not undone past where it began
+            return false;
         const Conductor chosen = current.conductor;
         const std::vector<handpan::PlacedHandPan> shown = current.hand_pans;
         if (!(history_.*move)(current))
@@ -96,5 +135,8 @@ private:
 
     History<Composition> history_;
     std::optional<Composition> gesture_;
+    std::optional<Composition> draft_;
+    std::size_t draft_depth_ = 0;
+    std::vector<Composition> draft_redos_;
 };
 } // namespace grms

@@ -397,11 +397,23 @@ void StudioView::build_room()
         refresh();
         top_bar_.repaint();
     };
-    // closed at the next vertical blank, once the click that asks it has returned (its button is inside what goes)
-    const auto close = [this] { room_built_ = true; };
-    creator_->on_done = close;
+    // a draft: composing in the room keeps it as one step, the cross drops it (Anthony, 16/12/2026); closed at the next
+    // vertical blank, once the click that asks it has returned (its button is inside what goes)
+    if (StudioSession* session = audio_.session())
+        session->begin_draft();
+    const auto close = [this](bool keep) {
+        if (StudioSession* session = audio_.session())
+        {
+            if (keep)
+                session->keep_draft();
+            else if (session->drop_draft())
+                refresh();
+        }
+        room_built_ = true;
+    };
+    creator_->on_done = [close] { close(true); };
     building_ = std::make_unique<Modal>("Build the room", *creator_, room_creator::CONTENT_HEIGHT, room_creator::WIDTH);
-    building_->on_close = close;
+    building_->on_close = [close] { close(false); };
     addAndMakeVisible(*building_);
     building_->setBounds(getLocalBounds());
 }

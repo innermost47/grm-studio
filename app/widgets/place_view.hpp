@@ -7,7 +7,8 @@
 // instruments where they stand with their shadows, the listener's head. A click on a face picks it. A handle on each
 // wall and the ceiling, always drawn: dragged, the face moves out or in by the steps of the room's measures
 // (app/room/room_steps.hpp), its measure told, what is inside left where it stands (session/room/room_editor.hpp),
-// one step of the history; the eyes keep their framing until it is let go.
+// one step of the history; the eyes keep their framing until it is let go. The listener's head dragged across the
+// floor, kept inside the room.
 #pragma once
 
 #include <cstddef>
@@ -47,6 +48,9 @@ public:
     // where a face's handle is drawn (none for the floor, or behind the eyes), the handle under a point
     std::optional<juce::Point<float>> handle_point(RoomFace face) const;
     std::optional<RoomFace> handle_at(juce::Point<float> point) const;
+    // where the listener's head is drawn, and whether a point grabs it
+    std::optional<juce::Point<float>> listener_point() const;
+    bool on_listener(juce::Point<float> point) const;
 
     void paint(juce::Graphics& g) override;
     void mouseMove(const juce::MouseEvent& e) override;
@@ -75,5 +79,6 @@ private:
     std::optional<RoomFace> hovered_, dragged_; // the handle under the mouse, the one dragged
     double length_at_press_ = 0.0;              // m: the measure across the face dragged, at the press
     juce::Point<float> per_metre_;              // px: the screen's way out of the face dragged, for a metre
+    bool listener_hovered_ = false, moving_listener_ = false;
 };
 } // namespace grms::ui

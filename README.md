@@ -14,8 +14,20 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
 
 ![The studio: a D Kurd hand pan in an 8 m studio, seen from the listener, the conductor's cards below](docs/images/studio.png)
 
-- **The room is the home.** A project starts by choosing a room, not an empty track. Instruments stand in it; the
-  listener is an object you pick up and move.
+- **The room is the home.** A project starts by building its room, not with an empty track: as the cathedral
+  builders built for the sound first, the place comes before the instruments, and the music after them. A large
+  dialog opens on every new project with a studio ready for those who want to compose at once, and other places to
+  start from (a rehearsal room, a vocal booth, a live room, a hall). The place is seen from outside, as a doll's
+  house you turn round: drag a wall or the ceiling by its handle (or step its length, width and height in place),
+  choose each face's material, drawn in the colour of what it absorbs, from straw (it reflects) to blue (it absorbs),
+  and read the volume and the reverberation time it makes. Every change is heard at once and can be undone; the
+  dialog's cross drops all of it. Drag the listener where you will sit. The room's text in the top bar opens it again.
+  Caves, outdoors, sounds of the place (water, fire, wind, generated, not recorded), a 3D model of a real place, its
+  audience, microphones and speakers come in later versions.
+
+![Building the room: the place seen from outside, the front wall's handle pulled to 10 m, its faces in the colour of what they absorb, the places offered on the right](docs/images/studio_room.png)
+
+- **The listener is an object** you pick up and move, in the room and while building it.
 - **Seen from the listener.** The room is drawn in perspective from where you sit: what you see is what you hear.
   Turn the head, and the view and the sound turn together.
 - **What glows is the physics.** Rings follow the level an instrument really radiates; a link between two
@@ -72,7 +84,9 @@ card; a project is saved and opened again. The studio is being built from the GR
    without a click); the design system (done); the real-time budget (measured, then solved on each machine at
    start-up: the paths go to the most energetic reflections, on several cores); the session, the room seen from the
    listener, sympathy through the room's air, parts, the transport, the conductor's cards and the hand pan roll
-   the variants of a card, the saved project and one history for the whole studio (done).
+   the variants of a card, the saved project and one history for the whole studio, and the room built at the start
+   of each project (done; a first version, to grow with caves, outdoors, sounds of the place, a loaded 3D model, the
+   audience, microphones and speakers).
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

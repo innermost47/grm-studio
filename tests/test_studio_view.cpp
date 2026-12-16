@@ -30,6 +30,7 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/widgets/modal.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/places.hpp"
@@ -418,8 +419,18 @@ int main()
                           "the room built: a place offered taken whole, a measure stepped, a face's material stepped "
                           "and picked, a face clicked in the view picked; each a step undone");
             creator->done().onClick();
-            view.advance(now);
-            report.expect(view.room_creator() == nullptr, "composing in this room: the creator closed");
+            view.settle(); // the next frame
+            const bool composed = view.room_creator() == nullptr;
+            view.build_room();
+            ui::Modal* dialog = nullptr;
+            for (juce::Component* child : view.getChildren())
+                if (auto* found = dynamic_cast<ui::Modal*>(child))
+                    dialog = found;
+            if (dialog != nullptr)
+                dialog->on_close();
+            view.settle();
+            report.expect(composed && dialog != nullptr && view.room_creator() == nullptr,
+                          "composing in this room, or its dialog's cross: the creator closed at the next frame");
         }
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

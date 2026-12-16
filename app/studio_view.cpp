@@ -150,10 +150,15 @@ void StudioView::refresh()
     top_bar_.repaint();
 }
 
-void StudioView::advance(double seconds)
+void StudioView::settle()
 {
     if (room_built_)
         close_room();
+}
+
+void StudioView::advance(double seconds)
+{
+    settle();
     top_bar_.advance(seconds);
     room_.advance(seconds);
     roll_panel_.roll().advance(seconds);

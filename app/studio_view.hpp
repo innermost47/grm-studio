@@ -47,6 +47,8 @@ public:
 
     // a frame of the display at `seconds`, for a view drawn without one (each part follows the display by itself)
     void advance(double seconds);
+    // what waits for the next frame done (the room creator closed once its click has returned)
+    void settle();
 
     // the part hand pan `instrument` plays on variant `variant` of section `section` composed: the view dives into it
     void compose(std::size_t instrument, int section, int variant = 0);
@@ -134,6 +136,7 @@ private:
     std::unique_ptr<Modal> choosing_;
     std::unique_ptr<RoomCreator> creator_;
     std::unique_ptr<Modal> building_;
-    bool room_built_ = false; // the room creator closed at the next advance()
+    bool room_built_ = false; // the room creator closed at the next frame (settle())
+    juce::VBlankAttachment frames_{this, [this] { settle(); }};
 };
 } // namespace grms::ui

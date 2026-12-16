@@ -37,7 +37,6 @@ namespace
 {
 constexpr double RATE = 48000.0;
 constexpr int BLOCK = 128;
-constexpr double FRAME = 1.0 / 60.0;
 
 Section section(const char* name, int part)
 {

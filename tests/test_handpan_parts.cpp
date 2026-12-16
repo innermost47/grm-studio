@@ -100,7 +100,7 @@ int main()
     bool hands_kept = true, counts = true, lifts = true, aimed = true;
     for (int g = 0; g < GROOVES; ++g)
     {
-        const Groove groove = draw(random, SIGNATURES[g % std::size(SIGNATURES)], 1 + g % 3);
+        const Groove groove = draw(random, SIGNATURES[static_cast<std::size_t>(g) % std::size(SIGNATURES)], 1 + g % 3);
         const std::vector<PartGesture> studio = PatternCompiler::compile(groove.studio, KURD, INSTRUMENT);
         const std::vector<grmh::ScheduledStrike> reference =
             grmh::PatternCompiler::compile(groove.reference, KURD, grmh::PlayerHands{});

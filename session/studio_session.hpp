@@ -73,6 +73,7 @@
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
 #include "session/conductor/song_compiler.hpp"
+#include "session/parts/ghost_choices.hpp"
 #include "session/parts/ghost_notes.hpp"
 #include "session/players/handpan_performer.hpp"
 #include "session/sympathy/air_sympathy.hpp"
@@ -272,8 +273,9 @@ public:
     }
 
     // who plays, changed (session/players/stand_editor.hpp), each change a step of the history: a hand pan of `notes`
-    // added to `player`'s stand (its index, none when refused: admit() says why)
-    std::optional<std::size_t> add_hand_pan(std::size_t player, const std::vector<int>& notes)
+    // added to `player`'s stand (its index, none when refused: admit() says why); `notes` taken by value, as they may
+    // be another hand pan's, which the change moves
+    std::optional<std::size_t> add_hand_pan(std::size_t player, std::vector<int> notes)
     {
         if (!admit(player, catalogue::HAND_PAN, points_of(notes.size())).admitted())
             return std::nullopt;
@@ -469,6 +471,17 @@ public:
                             limbs_of(i)});
         }
         return handpan::PartRehearsal::hands(pans, told, pattern.hits.size(), player, setup_.project.tempo);
+    }
+
+    // whether the roll of `composed` shows `other` (session/parts/ghost_choices.hpp), and the composer's choice of it:
+    // how it is shown, no step of the history, nothing heard changes
+    bool ghost_shown(std::size_t composed, std::size_t other) const
+    {
+        return GhostChoices::shown(setup_.project.players, setup_.project.hand_pans, composed, other);
+    }
+    void show_ghost(std::size_t composed, std::size_t other, bool shown)
+    {
+        GhostChoices::set(setup_.project.hand_pans, composed, other, shown);
     }
 
     // what every instrument plays in section `section`'s variant `variant`, as the roll shows it under a part

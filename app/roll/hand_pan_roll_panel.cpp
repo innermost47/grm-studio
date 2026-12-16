@@ -14,7 +14,8 @@
 
 namespace grms::ui
 {
-HandPanRollPanel::HandPanRollPanel(StudioAudio& audio) : audio_(audio), header_(audio), roll_(audio)
+HandPanRollPanel::HandPanRollPanel(StudioAudio& audio)
+    : audio_(audio), header_(audio), roll_(audio), navigator_(audio)
 {
     addAndMakeVisible(header_);
     addAndMakeVisible(roll_);
@@ -33,6 +34,15 @@ HandPanRollPanel::HandPanRollPanel(StudioAudio& audio) : audio_(audio), header_(
         told();
     };
     toolbar_.on_command = [this](RollToolbar::Command c) { command(c); };
+    navigator_.on_compose = [this](std::size_t instrument, int section, int variant) {
+        if (on_compose)
+            on_compose(instrument, section, variant);
+    };
+    navigator_.on_ghosts = [this] { show_ghosts(); };
+    navigation_.setViewedComponent(&navigator_, false);
+    navigation_.setScrollBarsShown(true, false);
+    navigation_.setScrollBarThickness(spacing::MD);
+    addAndMakeVisible(navigation_);
 }
 
 void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
@@ -90,8 +100,9 @@ void HandPanRollPanel::show_ghosts()
     if (session == nullptr || section_ < 0)
         return;
     std::vector<GhostNote> others = session->ghost_notes(section_, variant_);
-    std::erase_if(others, [this](const GhostNote& note) { return note.instrument == instrument_; });
+    std::erase_if(others, [&](const GhostNote& note) { return !session->ghost_shown(instrument_, note.instrument); });
     roll_.set_ghosts(std::move(others));
+    navigator_.show(instrument_, section_, variant_);
 }
 
 void HandPanRollPanel::listen()
@@ -143,7 +154,13 @@ void HandPanRollPanel::command(RollToolbar::Command command)
     }
 }
 
-void HandPanRollPanel::paint(juce::Graphics& g) { g.fillAll(juce::Colour(colours::PANEL)); }
+void HandPanRollPanel::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(colours::PANEL));
+    g.setColour(juce::Colour(colours::LINE)); // the navigator's edge
+    g.drawVerticalLine(navigation_.getRight(), static_cast<float>(navigation_.getY()),
+                       static_cast<float>(navigation_.getBottom()));
+}
 
 void HandPanRollPanel::resized()
 {
@@ -152,6 +169,8 @@ void HandPanRollPanel::resized()
     const juce::Rectangle<int> footer = area.removeFromBottom(roll::FOOTER);
     const int width = std::min(RollToolbar::preferred_width(), footer.getWidth());
     toolbar_.setBounds(footer.withSizeKeepingCentre(width, dimensions::BUTTON_HEIGHT));
+    navigation_.setBounds(area.removeFromLeft(roll::NAVIGATOR));
+    navigator_.setSize(roll::NAVIGATOR - spacing::MD, navigator_.preferred_height());
     roll_.setBounds(area.reduced(spacing::XL, 0));
 }
 } // namespace grms::ui

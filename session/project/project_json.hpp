@@ -26,6 +26,7 @@
 #include "constants/transport.hpp"
 #include "kit/json_error.hpp"
 #include "kit/json_value.hpp"
+#include "models/ghost_choice.hpp"
 #include "models/studio_project.hpp"
 #include "session/players/stand_installer.hpp"
 #include "session/players/stand_names.hpp"
@@ -120,6 +121,8 @@ private:
     static constexpr Names<Handedness> HANDEDNESS{
         {{Handedness::right_handed, "right_handed"}, {Handedness::left_handed, "left_handed"}}};
     static constexpr Names<Posture> POSTURES{{{Posture::seated, "seated"}, {Posture::standing, "standing"}}};
+    static constexpr std::array<std::pair<GhostChoice, const char*>, 3> GHOSTS{
+        {{GhostChoice::nearby, "nearby"}, {GhostChoice::shown, "shown"}, {GhostChoice::hidden, "hidden"}}};
     static constexpr std::array<std::pair<HandChoice, const char*>, 3> HANDS{
         {{HandChoice::automatic, "automatic"}, {HandChoice::left, "left"}, {HandChoice::right, "right"}}};
     static constexpr std::array<std::pair<handpan::HitKind, const char*>, 4> KINDS{
@@ -198,6 +201,9 @@ private:
                            .set("bars", whole(part.pattern.bars))
                            .set("hits", std::move(hits)));
         }
+        JsonValue others = JsonValue::array();
+        for (const GhostChoice choice : pan.others)
+            others.push(name(choice, GHOSTS));
         return JsonValue::object()
             .set("name", JsonValue::of(pan.name))
             .set("notes", std::move(notes))
@@ -208,7 +214,8 @@ private:
             .set("mistuning_amount", JsonValue::of(pan.settings.mistuning_amount))
             .set("pose", of(pan.pose))
             .set("player", whole(static_cast<long long>(pan.player)))
-            .set("parts", std::move(parts));
+            .set("parts", std::move(parts))
+            .set("others", std::move(others));
     }
 
     static JsonValue of(const Section& section)
@@ -316,13 +323,18 @@ private:
         const JsonValue* found = object.find(key);
         if (found == nullptr)
             return fallback;
-        return inside(key, [&] {
-            const std::string& spelled = found->as_text();
-            for (const auto& [known, spelling] : names)
-                if (spelled == spelling)
-                    return known;
-            throw JsonError(": \"" + spelled + "\" is not one of its names");
-        });
+        return inside(key, [&] { return spelled(*found, names); });
+    }
+
+    // the value `names` spells as `value`
+    template <typename E, std::size_t N>
+    static E spelled(const JsonValue& value, const std::array<std::pair<E, const char*>, N>& names)
+    {
+        const std::string& spelling = value.as_text();
+        for (const auto& [known, spelled_as] : names)
+            if (spelling == spelled_as)
+                return known;
+        throw JsonError(": \"" + spelling + "\" is not one of its names");
     }
 
     // an array member's items, each read inside "key[i]" (none when it is missing)
@@ -468,6 +480,7 @@ private:
         const auto fields = static_cast<int>(settings.notes.size());
         read.parts = list<handpan::HandPanPart>(object, "parts",
                                                 [&](const JsonValue& item) { return part(item, fields); });
+        read.others = list<GhostChoice>(object, "others", [](const JsonValue& item) { return spelled(item, GHOSTS); });
         return read;
     }
 

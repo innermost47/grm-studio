@@ -39,4 +39,9 @@ inline constexpr const char* FIRST_ROOM_NAME = "Studio";
 inline constexpr Vector3 FIRST_ROOM_SIZE{8.0, 6.0, 2.8};
 inline constexpr Pose FIRST_LISTENER{{6.0, 3.0, 1.2}, 180.0};
 inline constexpr Pose FIRST_PLAYER{{4.0, 3.4, 0.0}, 0.0};
+
+// m on the floor from a player within which another's instrument is shown on their roll at first
+// (session/parts/ghost_choices.hpp): the far bound of the close phase of social distance, 4 to 7 feet, where people
+// work together (E. T. Hall, The Hidden Dimension, 1966, ch. X). A choice: the composer ticks the others
+inline constexpr double NEARBY = 2.1;
 } // namespace grms::session

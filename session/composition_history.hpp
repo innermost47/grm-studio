@@ -63,6 +63,8 @@ private:
         c.conductor.selected_first = c.conductor.selected_last = -1;
         for (Section& section : c.conductor.sections)
             section.folded = false;
+        for (handpan::PlacedHandPan& pan : c.hand_pans)
+            pan.others.clear();
         return c;
     }
 
@@ -76,6 +78,7 @@ private:
     {
         end_gesture(current);
         const Conductor chosen = current.conductor;
+        const std::vector<handpan::PlacedHandPan> shown = current.hand_pans;
         if (!(history_.*move)(current))
             return false;
         Conductor& c = current.conductor;
@@ -85,6 +88,9 @@ private:
         c.selected_last = chosen.selected_first <= last ? std::min(chosen.selected_last, last) : -1;
         for (std::size_t s = 0; s < c.sections.size(); ++s) // a card folded stays so, by its place in the row
             c.sections[s].folded = s < chosen.sections.size() && chosen.sections[s].folded;
+        if (current.hand_pans.size() == shown.size()) // what each roll shows of the others stays so
+            for (std::size_t i = 0; i < shown.size(); ++i)
+                current.hand_pans[i].others = shown[i].others;
         return true;
     }
 

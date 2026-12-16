@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "models/ghost_choice.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "models/handpan/settings.hpp"
 #include "models/pose.hpp"
@@ -22,6 +23,7 @@ struct PlacedHandPan
     Pose pose;
     std::size_t player = 0;
     std::vector<HandPanPart> parts;
+    std::vector<GhostChoice> others; // what its roll shows of each other instrument, by index (missing: nearby)
 
     bool operator==(const PlacedHandPan&) const = default;
 };

@@ -28,6 +28,7 @@
 #include "models/vector3.hpp"
 #include "modules/players/stand_planner.hpp"
 #include "session/conductor/conductor_editor.hpp"
+#include "session/parts/ghost_choices.hpp"
 #include "session/players/stand_installer.hpp"
 #include "session/players/stand_names.hpp"
 
@@ -75,6 +76,7 @@ public:
         if (instrument < c.parts.size())
             c.parts.erase(c.parts.begin() + static_cast<std::ptrdiff_t>(instrument));
         ConductorEditor::remove_instrument(c.conductor, instrument);
+        GhostChoices::forget(c.hand_pans, instrument);
     }
 
     // hand pan `instrument` given to `player`, installed in their stand; false when their body cannot play it there

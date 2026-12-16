@@ -17,7 +17,8 @@
 // each gesture's guides shown while it lasts. The master card shows each repeat in the piece's order, a click on it
 // places the playhead, and the card playing rings the letter of its repeat; a card folded narrows, no step undone.
 // Over each instrument in the room, what it plays (its card and part while the piece plays, its scale stopped); the
-// instrument picked the same everywhere, picked on a card's row or in the room.
+// instrument picked the same everywhere, picked on a card's row or in the room. Beside the roll, its navigator: a box
+// shows the other's notes under the part or hides them, a card is composed, another instrument too (and picked).
 #include <array>
 #include <cmath>
 #include <vector>
@@ -322,6 +323,26 @@ int main()
         report.expect(row_picked && view.stand().picked() == 0 && view.panel().picked() == 0 && room.picked() == 0 &&
                           view.conductor().master().picked() == 0,
                       "the instrument picked the same everywhere: on a card's row, then in the room");
+
+        // the navigator beside the roll: the other's notes ticked away and back, another card, another instrument
+        session.set_parts(1, {groove});
+        strip.card(0)->on_part(1, 1); // the second hand pan plays the groove on the intro
+        view.compose(0, 0);
+        ui::RollNavigator& navigator = panel.navigator();
+        const bool at_first = session.ghost_shown(0, 1);
+        const bool heard_first = !panel.roll().ghosts().empty();
+        navigator.click(navigator.box_point(1));
+        const bool ticked = session.ghost_shown(0, 1) != at_first && panel.roll().ghosts().empty() == heard_first;
+        navigator.click(navigator.box_point(1));
+        const bool unticked = session.ghost_shown(0, 1) == at_first && !panel.roll().ghosts().empty() == heard_first;
+        navigator.click(navigator.card_point(1));
+        const bool carded = panel.section() == 1 && panel.instrument() == 0;
+        navigator.click(navigator.instrument_point(1));
+        report.expect(heard_first == at_first && ticked && unticked && carded && panel.instrument() == 1 &&
+                          panel.section() == 1 && view.stand().picked() == 1,
+                      "the navigator: the other's notes shown or hidden by its box, another card composed, another "
+                      "instrument composed and picked");
+        panel.leave();
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return report.finish();

@@ -79,6 +79,13 @@ inline constexpr int CHOICE_WIDTH = 96;
 inline constexpr int SWITCH_WIDTH = 132;
 inline constexpr int SOLO_WIDTH = 84;
 inline constexpr int NAME_WIDTH = 220;
+// the column left of the roll (app/roll/roll_navigator.hpp): the cards, the players and their instruments
+inline constexpr int NAVIGATOR = 208;
+inline constexpr int NAV_ROW = 26;      // a card, a player, an instrument
+inline constexpr int NAV_HEADING = 28;  // CARDS, PLAYERS
+inline constexpr int NAV_LETTER = 20;   // a variant's letter, on its card's row
+inline constexpr int NAV_CHECK = 14;    // the box ticked to show an instrument's notes
+inline constexpr float NAV_DOT = 8.0f;  // its colour on the roll
 inline constexpr int BAR_BADGE = 22;
 inline constexpr float LED_PLAYING = 10.0f, LED_BEAT = 7.0f, LED_STEP = 4.0f;
 } // namespace grms::ui::roll

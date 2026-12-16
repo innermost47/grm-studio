@@ -59,6 +59,9 @@ StudioView::StudioView(StudioAudio& audio)
     };
     roll_panel_.on_changed = [this] { conductor_.refresh(); };
     roll_panel_.on_history = [this](bool again) { again ? redo() : undo(); };
+    roll_panel_.on_compose = [this](std::size_t instrument, int section, int variant) {
+        compose(instrument, section, variant);
+    };
     roll_panel_.on_leave = [this] {
         conductor_.strip().set_composing(std::nullopt);
         conductor_.refresh();
@@ -74,6 +77,7 @@ void StudioView::compose(std::size_t instrument, int section, int variant)
     if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
     roll_panel_.compose(instrument, section, variant);
+    stand_.pick(instrument); // the instrument composed is the one picked everywhere
     conductor_.strip().set_composing(instrument);
     conductor_.refresh();
     room_.dive(instrument);

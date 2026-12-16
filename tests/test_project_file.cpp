@@ -53,6 +53,7 @@ StudioProject a_project()
     celtic.settings.notes = {50, 57, 60, 62, 64, 65, 67, 69, 72};
     celtic.pose = {{2.0, 1.1, 0.8}, -90.0, 0.0, 0.0};
     celtic.player = 1;
+    kurd.others = {GhostChoice::nearby, GhostChoice::hidden}; // what its roll shows of the celtic
     p.hand_pans = {kurd, celtic};
     Section intro;
     intro.name = "Intro";

@@ -29,11 +29,11 @@ void RoomView::refresh()
         repaint();
         return;
     }
-    listener_ = session->setup().listener;
-    for (std::size_t i = 0; i < session->setup().hand_pans.size(); ++i)
+    listener_ = session->setup().project.listener;
+    for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
         if (const auto model = session->hand_pan(i))
         {
-            poses_.push_back(session->setup().hand_pans[i].pose);
+            poses_.push_back(session->setup().project.hand_pans[i].pose);
             figures_.emplace_back(model->sound(), poses_.back());
         }
     glow_db_.resize(figures_.size(), room_view::RADIATED_FLOOR_DB);
@@ -143,7 +143,7 @@ void RoomView::paint(juce::Graphics& g)
 
 void RoomView::paint_room(juce::Graphics& g, const RoomCamera& view) const
 {
-    const Vector3 size = audio_.session()->setup().room.size;
+    const Vector3 size = audio_.session()->setup().project.room.size;
     const juce::Colour line = juce::Colour(colours::LINE).withAlpha(room_view::LINE_ALPHA);
     g.setColour(line);
     const auto draw = [&](const Vector3& a, const Vector3& b, float width) {
@@ -178,7 +178,7 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
             continue;
         const juce::String name = "HAND PAN";
         const juce::String detail =
-            juce::String(handpan::ScaleFinder::name(session->setup().hand_pans[i].settings.notes));
+            juce::String(handpan::ScaleFinder::name(session->setup().project.hand_pans[i].settings.notes));
         const juce::Font title = Typefaces::get().heading(typography::SMALL);
         const juce::Font body = Typefaces::get().body(typography::CAPTION);
         const float width = std::max(juce::GlyphArrangement::getStringWidth(title, name),
@@ -310,7 +310,7 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
     const auto on_floor = camera().on_plane(event.position, pose.position.z);
     if (!on_floor)
         return;
-    const Vector3 size = session->setup().room.size;
+    const Vector3 size = session->setup().project.room.size;
     pose.position.x = std::clamp(on_floor->x, room_view::WALL_MARGIN, size.x - room_view::WALL_MARGIN);
     pose.position.y = std::clamp(on_floor->y, room_view::WALL_MARGIN, size.y - room_view::WALL_MARGIN);
     session->move_instrument(i, pose);

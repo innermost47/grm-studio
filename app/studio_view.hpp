@@ -3,13 +3,14 @@
 //
 // The studio's window content (the validated mockup, 10/12/2026): the bar along the top, the room seen from the
 // listener, the conductor under it (the transport and the cards of the piece), the column of the instrument picked;
-// the sound card's settings in a modal. The keys 1 to 9 strike the
+// the sound card's settings and the studio's questions in a modal. The keys 1 to 9 strike the
 // hand pan's fields, the ding first. A part is composed by diving into its instrument (ticket 14): a hand pan
 // double-clicked in the room, or a card's row double-clicked; the view glides to the player's place and the hand pan
 // roll fades in over the room (app/roll/hand_pan_roll_panel.hpp), the card looped, until it is left.
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -17,6 +18,7 @@
 
 #include "app/audio/studio_audio.hpp"
 #include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/widgets/choice_dialog.hpp"
 #include "app/widgets/conductor_panel.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/modal.hpp"
@@ -49,6 +51,13 @@ public:
     int conductor_height() const { return conductor_height_; }
     HandPanRollPanel& roll_panel() { return roll_panel_; }
 
+    // a question in a modal over the view (one at a time: a new one closes the last, unanswered); `answered` gets
+    // the place of the answer clicked in `answers`, or -1 when the modal is closed, once the modal is gone
+    void ask(const juce::String& title, const juce::String& message, const juce::StringArray& answers,
+             std::function<void(int)> answered);
+    // the question open, or null (tests)
+    ChoiceDialog* question() { return question_.get(); }
+
     void paint(juce::Graphics& g) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
@@ -56,6 +65,7 @@ public:
 private:
     void open_settings();
     void close_settings();
+    void answer(int answer);
     // how deep the view is in an instrument: the roll fades in over the room, and is gone once out
     void show_depth(double depth);
 
@@ -69,5 +79,9 @@ private:
     HandPanRollPanel roll_panel_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> device_selector_;
     std::unique_ptr<Modal> settings_;
+    std::unique_ptr<ChoiceDialog> question_;
+    std::unique_ptr<Modal> asked_;
+    std::function<void(int)> answered_;
+    int asked_count_ = 0; // which question an answer queued is for
 };
 } // namespace grms::ui

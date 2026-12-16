@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -49,6 +50,10 @@ public:
 
     // message thread: a session opened at once at this rate and block, without a device (tools)
     void open_now(double sample_rate, int block);
+
+    // message thread: `project` opened in place of the session playing, on the same machine (rate, block, threads);
+    // at once without a device, else as a session opens (on_session tells when, status() why it could not)
+    void open_project(const StudioProject& project);
 
     // what the sound card's callback runs: `samples` of each output (the session, or silence), the levels kept
     void process(float* const* outputs, int output_count, int samples);
@@ -88,6 +93,7 @@ private:
     juce::AudioDeviceManager devices_;
     bool with_device_;
     StudioSetup setup_; // the next session's
+    std::optional<StudioProject> requested_; // message thread: the project asked for the next session
 
     // swapped under both locks: the audio thread plays it when it can take lock_ at once, MIDI inputs send to it
     // under midi_lock_ (never lock_: the audio thread would lose a block)

@@ -99,7 +99,7 @@ int main()
         roll.on_changed = [&] { ++changes; };
         roll.show(0, 0);
         Clock clock{audio, roll};
-        const auto hits = [&]() -> const std::vector<PatternHit>& { return session.setup().hand_pans[0].parts[0].pattern.hits; };
+        const auto hits = [&]() -> const std::vector<PatternHit>& { return session.setup().project.hand_pans[0].parts[0].pattern.hits; };
 
         click(roll, roll.field_point(0, 5));
         report.expect(hits().size() == 1 && hits()[0].step == 0 && hits()[0].field == 5 &&
@@ -136,7 +136,7 @@ int main()
 
         click(roll, roll.field_point(6, 2));
         click(roll, roll.field_point(6, 7));
-        report.expect(hits().size() == 3 && handpan::PatternEditor::hits_at(session.setup().hand_pans[0].parts[0].pattern, 6) == 2,
+        report.expect(hits().size() == 3 && handpan::PatternEditor::hits_at(session.setup().project.hand_pans[0].parts[0].pattern, 6) == 2,
                       "a third hit at a step: refused (two hands)");
 
         roll.keyPressed(juce::KeyPress('a', juce::ModifierKeys::commandModifier, 0));
@@ -148,7 +148,7 @@ int main()
         report.expect(hits().empty(), "Ctrl + Shift + Z: emptied again");
         roll.undo();
 
-        std::vector<handpan::HandPanPart> parts = session.setup().hand_pans[0].parts;
+        std::vector<handpan::HandPanPart> parts = session.setup().project.hand_pans[0].parts;
         handpan::PatternEditor::set_bars(parts[0].pattern, 2);
         session.set_parts(0, parts);
         clock.run(FRAME);
@@ -195,7 +195,7 @@ int main()
         clock.run(FRAME);
         report.expect(roll.hands().size() == 2 && roll.hands()[0] == Hand::right && roll.hands()[1] == Hand::left,
                       "each hit drawn in the hand its player strikes it with");
-        parts = session.setup().hand_pans[0].parts;
+        parts = session.setup().project.hand_pans[0].parts;
         parts[0].pattern.hits = {{0, 1, 0.0, 0.0, 0.5, HandChoice::right}, {1, 1, 0.0, 0.0, 0.5, HandChoice::right}};
         session.set_parts(0, parts);
         session.set_tempo(240.0);

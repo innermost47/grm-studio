@@ -75,14 +75,14 @@ void TopBar::paint(juce::Graphics& g)
     if (StudioSession* session = audio_.session())
     {
         const StudioSetup& setup = session->setup();
-        const RoomAcoustics acoustics(setup.room, setup.air);
+        const RoomAcoustics acoustics(setup.project.room, setup.project.air);
         double t60 = 0.0;
         for (const double band : rooms::MID_BANDS)
             t60 += acoustics.reverb_time(band) / static_cast<double>(rooms::MID_BANDS.size());
         const juce::String times = juce::String::fromUTF8(" \xc3\x97 ");
-        const juce::String room = juce::String(setup.room_name) + ", " + number(setup.room.size.x) + times +
-                                  number(setup.room.size.y) + times + number(setup.room.size.z) + " m" + dot + "T60 " + juce::String(t60, 2) + " s" +
-                                  dot + (setup.head == ListenerHead::kemar ? "KEMAR" : "KU100");
+        const juce::String room = juce::String(setup.project.room_name) + ", " + number(setup.project.room.size.x) + times +
+                                  number(setup.project.room.size.y) + times + number(setup.project.room.size.z) + " m" + dot + "T60 " + juce::String(t60, 2) + " s" +
+                                  dot + (setup.project.head == ListenerHead::kemar ? "KEMAR" : "KU100");
         g.drawText(room, area, juce::Justification::centredLeft);
         const juce::String spent = "audio " + juce::String(static_cast<int>(std::lround(100.0f * shown_load_))) +
                                    " %" + dot + juce::String(shown_xruns_) + " xruns" + dot +

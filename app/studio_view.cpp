@@ -4,11 +4,13 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/room_view.hpp"
+#include "constants/ui/sizes.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
@@ -48,7 +50,7 @@ StudioView::StudioView(StudioAudio& audio)
 void StudioView::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
     roll_panel_.compose(instrument, section, variant);
     conductor_.strip().set_composing(instrument);
@@ -59,9 +61,9 @@ void StudioView::compose(std::size_t instrument, int section, int variant)
 void StudioView::open_instrument(std::size_t instrument)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
-    Conductor c = session->setup().conductor;
+    Conductor c = session->setup().project.conductor;
     if (c.sections.empty())
     {
         Section first;
@@ -131,16 +133,18 @@ void StudioView::resized()
     roll_panel_.setBounds(area);
     if (settings_ != nullptr)
         settings_->setBounds(getLocalBounds());
+    if (asked_ != nullptr)
+        asked_->setBounds(getLocalBounds());
 }
 
 bool StudioView::keyPressed(const juce::KeyPress& key)
 {
     StudioSession* session = audio_.session();
     const juce::juce_wchar c = key.getTextCharacter();
-    if (session == nullptr || session->setup().hand_pans.empty() || c < '1' || c > '9')
+    if (session == nullptr || session->setup().project.hand_pans.empty() || c < '1' || c > '9')
         return false;
     const auto field = static_cast<std::size_t>(c - '1');
-    const std::vector<int>& notes = session->setup().hand_pans.front().settings.notes;
+    const std::vector<int>& notes = session->setup().project.hand_pans.front().settings.notes;
     if (field >= notes.size())
         return false;
     audio_.play(0, notes[field], room_view::STRIKE_VELOCITY);
@@ -161,6 +165,39 @@ void StudioView::open_settings()
     };
     addAndMakeVisible(*settings_);
     settings_->setBounds(getLocalBounds());
+}
+
+void StudioView::ask(const juce::String& title, const juce::String& message, const juce::StringArray& answers,
+                     std::function<void(int)> answered)
+{
+    if (asked_ != nullptr)
+        answer(-1);
+    answered_ = std::move(answered);
+    question_ = std::make_unique<ChoiceDialog>(message, answers);
+    const int width = dimensions::MODAL_WIDTH - dimensions::MODAL_SIDE - 2 * dimensions::MODAL_PADDING;
+    asked_ = std::make_unique<Modal>(title, *question_, question_->preferred_height(width));
+    // answered after the click has returned (its button is inside what goes), only once, and only this question
+    const auto later = [view = juce::Component::SafePointer<StudioView>(this), asked = ++asked_count_](int answer) {
+        juce::MessageManager::callAsync([view, asked, answer] {
+            if (view != nullptr && view->asked_count_ == asked)
+                view->answer(answer);
+        });
+    };
+    question_->on_answer = later;
+    asked_->on_close = [later] { later(-1); };
+    addAndMakeVisible(*asked_);
+    asked_->setBounds(getLocalBounds());
+}
+
+void StudioView::answer(int answer)
+{
+    if (asked_ == nullptr)
+        return;
+    asked_.reset();
+    question_.reset();
+    grabKeyboardFocus();
+    if (const std::function<void(int)> answered = std::exchange(answered_, {}))
+        answered(answer);
 }
 
 void StudioView::close_settings()

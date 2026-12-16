@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The design system's components on one page, for Anthony to look at: knobs in a panel, buttons, icon buttons,
-// switches, a list, a level meter caught after a loud passage, and a modal. Rendered by
+// switches, a list, the menus, a level meter caught after a loud passage, and a question in a modal. Rendered by
 // tools/render_design_system.cpp, checked by its test.
 #pragma once
 
@@ -12,7 +12,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/style/studio_look_and_feel.hpp"
-#include "app/style/typefaces.hpp"
+#include "app/widgets/choice_dialog.hpp"
 #include "app/widgets/icon_button.hpp"
 #include "app/widgets/knob.hpp"
 #include "app/widgets/modal.hpp"
@@ -20,17 +20,22 @@
 #include "app/widgets/peak_meter.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/sizes.hpp"
-#include "constants/ui/typography.hpp"
+#include "tools/menu_sample.hpp"
 
 namespace grms::tools
 {
 class ComponentsSheet : public juce::Component
 {
 public:
-    static constexpr int WIDTH = 1180, HEIGHT = 380, MARGIN = 40, MODAL_CONTENT_HEIGHT = 96;
+    static constexpr int WIDTH = 1180, HEIGHT = 660, MARGIN = 40;
+    static constexpr int MODAL_CONTENT_WIDTH =
+        ui::dimensions::MODAL_WIDTH - ui::dimensions::MODAL_SIDE - 2 * ui::dimensions::MODAL_PADDING;
 
     ComponentsSheet()
-        : instrument_("Hand pan - D Kurd"), modal_("Export the arrangement", modal_content_, MODAL_CONTENT_HEIGHT)
+        : instrument_("Hand pan - D Kurd"),
+          question_("\"Song\" has changes that are not saved: they are lost unless it is.",
+                    {"Save", "Don't save", "Cancel"}),
+          modal_("Save the changes?", question_, question_.preferred_height(MODAL_CONTENT_WIDTH))
     {
         setLookAndFeel(&look_);
 
@@ -87,15 +92,7 @@ public:
         meter_.feed({0.12f, 0.2f}, 0.6);
         addAndMakeVisible(meter_);
 
-        modal_text_.setText("The arrangement is rendered offline through the listener's head, in the room as it is "
-                            "set.",
-                            juce::dontSendNotification);
-        modal_text_.setJustificationType(juce::Justification::topLeft);
-        modal_text_.setFont(ui::Typefaces::get().body(ui::typography::BODY));
-        modal_go_.setButtonText("Export");
-        modal_go_.setToggleState(true, juce::dontSendNotification);
-        modal_content_.addAndMakeVisible(modal_text_);
-        modal_content_.addAndMakeVisible(modal_go_);
+        addAndMakeVisible(menu_);
         addAndMakeVisible(modal_);
 
         setSize(WIDTH, HEIGHT);
@@ -138,13 +135,13 @@ public:
         y += dimensions::BUTTON_HEIGHT + spacing::XL;
         room_.setBounds(MARGIN, y, 220, dimensions::BUTTON_HEIGHT);
 
+        y += dimensions::BUTTON_HEIGHT + spacing::XXL;
+        menu_.setBounds(MARGIN, y, tools::MenuSample::WIDTH, tools::MenuSample::height());
+
         meter_.setBounds(instrument_.getRight() + spacing::XXL, MARGIN, PeakMeter::preferred_width(), 300);
 
         modal_.setBounds(meter_.getRight() + spacing::XXL, MARGIN, WIDTH - MARGIN - meter_.getRight() - spacing::XXL,
                          HEIGHT - 2 * MARGIN);
-        auto content = modal_content_.getLocalBounds();
-        modal_go_.setBounds(content.removeFromBottom(dimensions::BUTTON_HEIGHT).removeFromRight(110));
-        modal_text_.setBounds(content);
     }
 
 private:
@@ -156,9 +153,8 @@ private:
     juce::ToggleButton link_, metronome_;
     juce::ComboBox room_;
     ui::PeakMeter meter_;
-    juce::Component modal_content_;
-    juce::Label modal_text_;
-    juce::TextButton modal_go_;
+    tools::MenuSample menu_;
+    ui::ChoiceDialog question_;
     ui::Modal modal_;
 };
 } // namespace grms::tools

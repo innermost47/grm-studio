@@ -206,8 +206,9 @@ void StudioLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, in
 }
 
 void StudioLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool separator,
-                                          bool active, bool highlighted, bool ticked, bool, const juce::String& text,
-                                          const juce::String&, const juce::Drawable*, const juce::Colour*)
+                                          bool active, bool highlighted, bool ticked, bool sub_menu,
+                                          const juce::String& text, const juce::String& shortcut,
+                                          const juce::Drawable*, const juce::Colour*)
 {
     if (separator)
     {
@@ -224,8 +225,62 @@ void StudioLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectang
     const float alpha = active ? 1.0f : opacity::DISABLED;
     g.setColour(juce::Colour(accent ? colours::ACCENT : colours::TEXT).withMultipliedAlpha(alpha));
     g.setFont(getPopupMenuFont());
-    g.drawText(text, area.reduced(spacing::LG, 0), juce::Justification::centredLeft, true);
+    auto line = area.reduced(spacing::LG, 0);
+    if (sub_menu) // a chevron pointing to the menu it opens
+    {
+        const auto tip = line.removeFromRight(spacing::LG).toFloat().getCentre();
+        juce::Path chevron;
+        chevron.startNewSubPath(tip.x - dimensions::MENU_CHEVRON / 2.0f, tip.y - dimensions::MENU_CHEVRON);
+        chevron.lineTo(tip.x + dimensions::MENU_CHEVRON / 2.0f, tip.y);
+        chevron.lineTo(tip.x - dimensions::MENU_CHEVRON / 2.0f, tip.y + dimensions::MENU_CHEVRON);
+        g.strokePath(chevron, juce::PathStrokeType(borders::RING));
+    }
+    g.drawText(text, line, juce::Justification::centredLeft, true);
+    if (shortcut.isNotEmpty())
+    {
+        g.setColour(juce::Colour(colours::TEXT_DIM).withMultipliedAlpha(alpha));
+        g.drawText(shortcut, line, juce::Justification::centredRight, true);
+    }
 }
 
 juce::Font StudioLookAndFeel::getPopupMenuFont() { return Typefaces::get().body(typography::BODY); }
+
+void StudioLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool separator, int, int& width,
+                                                  int& height)
+{
+    height = separator ? spacing::MD : dimensions::MENU_ITEM;
+    // the text and its shortcut (as JUCE measures them), a margin on each side, room for a chevron
+    width = juce::roundToInt(std::ceil(juce::GlyphArrangement::getStringWidth(getPopupMenuFont(), text))) +
+            2 * spacing::LG + spacing::XXL;
+}
+
+int StudioLookAndFeel::getDefaultMenuBarHeight() { return dimensions::MENU_BAR; }
+
+void StudioLookAndFeel::drawMenuBarBackground(juce::Graphics& g, int width, int height, bool,
+                                              juce::MenuBarComponent&)
+{
+    g.fillAll(juce::Colour(colours::WINDOW));
+    g.setColour(juce::Colour(colours::LINE));
+    g.fillRect(juce::Rectangle<float>(0.0f, static_cast<float>(height) - borders::HAIRLINE, static_cast<float>(width),
+                                      borders::HAIRLINE));
+}
+
+void StudioLookAndFeel::drawMenuBarItem(juce::Graphics& g, int width, int height, int, const juce::String& text,
+                                        bool over_item, bool open, bool, juce::MenuBarComponent& bar)
+{
+    const auto area = juce::Rectangle<int>(width, height);
+    if (open || over_item)
+    {
+        g.setColour(juce::Colour(colours::RAISED));
+        g.fillRect(area.withTrimmedBottom(1));
+    }
+    g.setColour(juce::Colour(open ? colours::ACCENT : colours::TEXT));
+    g.setFont(getMenuBarFont(bar, 0, text));
+    g.drawText(text, area, juce::Justification::centred, false);
+}
+
+juce::Font StudioLookAndFeel::getMenuBarFont(juce::MenuBarComponent&, int, const juce::String&)
+{
+    return Typefaces::get().body(typography::BODY);
+}
 } // namespace grms::ui

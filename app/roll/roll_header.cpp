@@ -99,10 +99,10 @@ RollHeader::RollHeader(StudioAudio& audio)
     };
     left_handed_.onClick = [this] {
         StudioSession* session = audio_.session();
-        if (session == nullptr || instrument_ >= session->setup().hand_pans.size())
+        if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
             return;
-        const std::size_t player = session->setup().hand_pans[instrument_].player;
-        PlayerHands hands = session->setup().players.at(player);
+        const std::size_t player = session->setup().project.hand_pans[instrument_].player;
+        PlayerHands hands = session->setup().project.players.at(player);
         hands.handedness = left_handed_.getToggleState() ? Handedness::left_handed : Handedness::right_handed;
         session->set_player(player, hands);
         if (on_changed)
@@ -119,10 +119,10 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
     solo_.setToggleState(solo, juce::dontSendNotification);
     parts_.clear(juce::dontSendNotification);
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
-    const handpan::PlacedHandPan& pan = session->setup().hand_pans[instrument];
-    const std::vector<Section>& sections = session->setup().conductor.sections;
+    const handpan::PlacedHandPan& pan = session->setup().project.hand_pans[instrument];
+    const std::vector<Section>& sections = session->setup().project.conductor.sections;
     juce::String card;
     if (section >= 0 && section < static_cast<int>(sections.size()))
     {
@@ -150,7 +150,7 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
                 signature = static_cast<int>(s) + 1;
         signature_.setSelectedId(signature, juce::dontSendNotification);
     }
-    left_handed_.setToggleState(session->setup().players.at(pan.player).handedness == Handedness::left_handed,
+    left_handed_.setToggleState(session->setup().project.players.at(pan.player).handedness == Handedness::left_handed,
                                 juce::dontSendNotification);
 }
 
@@ -175,13 +175,13 @@ void RollHeader::choose_part()
 void RollHeader::set_parts(const std::function<int(std::vector<handpan::HandPanPart>&, Conductor&)>& edit)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
         return;
-    std::vector<handpan::HandPanPart> parts = session->setup().hand_pans[instrument_].parts;
-    Conductor conductor = session->setup().conductor;
+    std::vector<handpan::HandPanPart> parts = session->setup().project.hand_pans[instrument_].parts;
+    Conductor conductor = session->setup().project.conductor;
     const int shown = edit(parts, conductor);
     ConductorEditor::set_part(conductor, section_, instrument_, shown, variant_); // the card plays the part composed
-    if (conductor != session->setup().conductor)
+    if (conductor != session->setup().project.conductor)
         session->set_conductor(conductor);
     session->set_parts(instrument_, parts);
     if (on_changed)

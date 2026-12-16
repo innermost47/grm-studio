@@ -85,11 +85,11 @@ void InstrumentPanel::paint(juce::Graphics& g)
     g.setColour(juce::Colour(colours::LINE));
     g.drawVerticalLine(0, 0.0f, static_cast<float>(getHeight()));
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
         return;
 
     const auto area = getLocalBounds().toFloat().reduced(spacing::XXL);
-    const handpan::PlacedHandPan& pan = session->setup().hand_pans[instrument_];
+    const handpan::PlacedHandPan& pan = session->setup().project.hand_pans[instrument_];
     float y = area.getY();
     g.setColour(juce::Colour(colours::TEXT_DIM));
     g.setFont(Typefaces::get().heading(typography::SMALL));
@@ -107,7 +107,7 @@ void InstrumentPanel::paint(juce::Graphics& g)
     y += typography::HEADING + spacing::XXL;
 
     // where it stands, seen from the listener: ahead of them, to their left, how high, which way it faces
-    const Pose& listener = session->setup().listener;
+    const Pose& listener = session->setup().project.listener;
     const double dx = pan.pose.position.x - listener.position.x, dy = pan.pose.position.y - listener.position.y;
     const double yaw = listener.yaw * angles::RADIANS_PER_DEGREE;
     const double ahead = std::cos(yaw) * dx + std::sin(yaw) * dy, left = -std::sin(yaw) * dx + std::cos(yaw) * dy;

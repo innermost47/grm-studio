@@ -35,9 +35,9 @@ const Pattern& HandPanRoll::pattern() const
 {
     static const Pattern none;
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
         return none;
-    const auto& parts = session->setup().hand_pans[instrument_].parts;
+    const auto& parts = session->setup().project.hand_pans[instrument_].parts;
     return part_ >= 0 && part_ < static_cast<int>(parts.size()) ? parts[static_cast<std::size_t>(part_)].pattern : none;
 }
 
@@ -54,11 +54,11 @@ void HandPanRoll::show(std::size_t instrument, int part)
 bool HandPanRoll::stale() const
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
         return !columns_.empty();
     const StudioSetup& setup = session->setup();
-    const handpan::PlacedHandPan& pan = setup.hand_pans[instrument_];
-    return pattern() != shown_ || setup.tempo != shown_tempo_ || setup.players.at(pan.player) != shown_player_ ||
+    const handpan::PlacedHandPan& pan = setup.project.hand_pans[instrument_];
+    return pattern() != shown_ || setup.project.tempo != shown_tempo_ || setup.project.players.at(pan.player) != shown_player_ ||
            pan.pose != shown_pose_ || columns_.size() != pan.settings.notes.size();
 }
 
@@ -69,12 +69,12 @@ void HandPanRoll::reload()
     names_.clear();
     hands_.assign(shown_.hits.size(), std::nullopt);
     StudioSession* session = audio_.session();
-    if (session != nullptr && instrument_ < session->setup().hand_pans.size())
+    if (session != nullptr && instrument_ < session->setup().project.hand_pans.size())
     {
         const StudioSetup& setup = session->setup();
-        const handpan::PlacedHandPan& pan = setup.hand_pans[instrument_];
-        shown_tempo_ = setup.tempo;
-        shown_player_ = setup.players.at(pan.player);
+        const handpan::PlacedHandPan& pan = setup.project.hand_pans[instrument_];
+        shown_tempo_ = setup.project.tempo;
+        shown_player_ = setup.project.players.at(pan.player);
         shown_pose_ = pan.pose;
         columns_ = RollLayout::columns(pan.settings.notes, shown_player_.handedness);
         for (const int note : pan.settings.notes)
@@ -92,9 +92,9 @@ void HandPanRoll::reload()
 void HandPanRoll::apply(const Pattern& changed)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || part_ < 0 || instrument_ >= session->setup().hand_pans.size())
+    if (session == nullptr || part_ < 0 || instrument_ >= session->setup().project.hand_pans.size())
         return;
-    std::vector<handpan::HandPanPart> parts = session->setup().hand_pans[instrument_].parts;
+    std::vector<handpan::HandPanPart> parts = session->setup().project.hand_pans[instrument_].parts;
     if (part_ >= static_cast<int>(parts.size()))
         return;
     parts[static_cast<std::size_t>(part_)].pattern = changed;
@@ -390,7 +390,7 @@ void HandPanRoll::hear(const PatternHit& hit)
 {
     StudioSession* session = audio_.session();
     if (session == nullptr || session->transport().shown_playing() || hit.field < 0 ||
-        hit.field >= static_cast<int>(session->setup().hand_pans.at(instrument_).settings.notes.size()))
+        hit.field >= static_cast<int>(session->setup().project.hand_pans.at(instrument_).settings.notes.size()))
         return;
     if (heard_note_) // the finger of the hit heard before lifted first
         session->play({instrument_, 0, *heard_note_, 0, TouchKind::lift});
@@ -400,7 +400,7 @@ void HandPanRoll::hear(const PatternHit& hit)
     PatternHit heard = hit;
     heard.step = 0;
     alone.hits = {heard};
-    const std::vector<int>& notes = session->setup().hand_pans[instrument_].settings.notes;
+    const std::vector<int>& notes = session->setup().project.hand_pans[instrument_].settings.notes;
     for (const PartGesture& g : handpan::PatternCompiler::compile(alone, notes, instrument_, false))
         if (g.gesture.kind != TouchKind::lift)
             session->play(g.gesture);
@@ -408,7 +408,7 @@ void HandPanRoll::hear(const PatternHit& hit)
     {
         heard_note_ = notes[static_cast<std::size_t>(hit.field)];
         heard_until_ = last_frame_ + std::max(1, hit.length) * shown_.step_beats() * transport::SECONDS_PER_MINUTE /
-                                         std::max(1.0, session->setup().tempo);
+                                         std::max(1.0, session->setup().project.tempo);
     }
 }
 

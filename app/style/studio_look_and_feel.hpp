@@ -38,6 +38,15 @@ public:
                            const juce::String& shortcut, const juce::Drawable* icon,
                            const juce::Colour* text_colour) override;
     juce::Font getPopupMenuFont() override;
+    void getIdealPopupMenuItemSize(const juce::String& text, bool separator, int standard_height, int& width,
+                                   int& height) override;
+
+    int getDefaultMenuBarHeight() override;
+    void drawMenuBarBackground(juce::Graphics& g, int width, int height, bool over_bar,
+                               juce::MenuBarComponent& bar) override;
+    void drawMenuBarItem(juce::Graphics& g, int width, int height, int index, const juce::String& text, bool over_item,
+                         bool open, bool over_bar, juce::MenuBarComponent& bar) override;
+    juce::Font getMenuBarFont(juce::MenuBarComponent& bar, int index, const juce::String& text) override;
 
     // a raised surface: filled, washed with the text colour under the mouse or held down, outlined by `outline`, all
     // at `alpha` (a control that cannot be used is faint)

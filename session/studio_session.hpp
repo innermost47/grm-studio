@@ -76,16 +76,16 @@ public:
     // the heads under `heads` (HeadFiles); `on_helper_start` runs first on each helper thread (its priority)
     StudioSession(const std::filesystem::path& heads, StudioSetup setup, std::function<void()> on_helper_start = {})
         : setup_(std::move(setup)), head_(read_head(heads, setup_)),
-          designer_(head_, setup_.room, setup_.air, setup_.sample_rate),
+          designer_(head_, setup_.project.room, setup_.project.air, setup_.sample_rate),
           costs_(CostProbe::measure(designer_, setup_.block, setup_.threads)),
           workers_(setup_.threads > 1 ? setup_.threads - 1 : 0, 0.0, std::move(on_helper_start)),
           scene_solver_(HeadFiles(heads)),
           scene_worker_(scene_solver_)
     {
         std::vector<InstrumentVoice*> voices;
-        for (const handpan::PlacedHandPan& placed : setup_.hand_pans)
+        for (const handpan::PlacedHandPan& placed : setup_.project.hand_pans)
         {
-            if (placed.player >= setup_.players.size())
+            if (placed.player >= setup_.project.players.size())
                 throw std::invalid_argument("a hand pan of the session is played by no player of it");
             auto voice = std::make_unique<HandpanVoice>();
             voice->request({placed.settings, setup_.sample_rate});
@@ -99,19 +99,19 @@ public:
                 throw std::runtime_error("a hand pan of the session could not be solved");
         }
         std::vector<InstrumentPlayer*> players;
-        for (std::size_t p = 0; p < setup_.players.size(); ++p)
+        for (std::size_t p = 0; p < setup_.project.players.size(); ++p)
         {
             std::vector<std::size_t> played;
             std::vector<HandpanVoice*> pans;
-            for (std::size_t i = 0; i < setup_.hand_pans.size(); ++i)
-                if (setup_.hand_pans[i].player == p)
+            for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
+                if (setup_.project.hand_pans[i].player == p)
                 {
                     played.push_back(i);
                     pans.push_back(hand_pans_[i].get());
                 }
             if (pans.size() > static_cast<std::size_t>(handpan::MAX_PANS_PER_PLAYER))
                 throw std::invalid_argument("a player of the session plays more hand pans than two hands can");
-            performers_.push_back(std::make_unique<HandpanPerformer>(played, pans, setup_.players[p]));
+            performers_.push_back(std::make_unique<HandpanPerformer>(played, pans, setup_.project.players[p]));
             players.push_back(performers_.back().get());
         }
         for (std::size_t p = 0; p < performers_.size(); ++p)
@@ -120,7 +120,7 @@ public:
                        setup_.block, &workers_);
         design_sympathy();
         request_scene();
-        graph_.transport().set_tempo(setup_.tempo);
+        graph_.transport().set_tempo(setup_.project.tempo);
         play_piece();
     }
 
@@ -142,14 +142,14 @@ public:
     // who `player` is, from the next block on
     void set_player(std::size_t player, const PlayerHands& hands)
     {
-        setup_.players.at(player) = hands;
+        setup_.project.players.at(player) = hands;
         performers_.at(player)->set_hands(hands);
     }
 
     // the piece the conductor directs, every instrument playing it from the next block on
     void set_conductor(const Conductor& conductor)
     {
-        setup_.conductor = conductor;
+        setup_.project.conductor = conductor;
         play_piece();
     }
 
@@ -157,7 +157,7 @@ public:
     // same section where it went, the clock left where it is; Listening::PIECE: the piece again)
     void set_conductor(const Conductor& conductor, int listened)
     {
-        setup_.conductor = conductor;
+        setup_.project.conductor = conductor;
         listening_.section = listened;
         play_piece();
     }
@@ -165,8 +165,8 @@ public:
     // what is composed: the conductor and every hand pan's parts
     Composition composition() const
     {
-        Composition composition{setup_.conductor, {}};
-        for (const handpan::PlacedHandPan& pan : setup_.hand_pans)
+        Composition composition{setup_.project.conductor, {}};
+        for (const handpan::PlacedHandPan& pan : setup_.project.hand_pans)
             composition.parts.push_back(pan.parts);
         return composition;
     }
@@ -174,16 +174,16 @@ public:
     // what is composed, all of it at once (the parts of the hand pans it names), played from the next block on
     void set_composition(const Composition& composition)
     {
-        setup_.conductor = composition.conductor;
-        for (std::size_t i = 0; i < setup_.hand_pans.size() && i < composition.parts.size(); ++i)
-            setup_.hand_pans[i].parts = composition.parts[i];
+        setup_.project.conductor = composition.conductor;
+        for (std::size_t i = 0; i < setup_.project.hand_pans.size() && i < composition.parts.size(); ++i)
+            setup_.project.hand_pans[i].parts = composition.parts[i];
         play_piece();
     }
 
     // the parts composed for hand pan `instrument`, the piece played with them from the next block on
     void set_parts(std::size_t instrument, const std::vector<handpan::HandPanPart>& parts)
     {
-        setup_.hand_pans.at(instrument).parts = parts;
+        setup_.project.hand_pans.at(instrument).parts = parts;
         play_piece();
     }
 
@@ -207,7 +207,7 @@ public:
     // the conductor as the session plays it: the user's, or one section of it looped while it is listened to
     Conductor played_conductor() const
     {
-        Conductor played = setup_.conductor;
+        Conductor played = setup_.project.conductor;
         const int section = listening_.section;
         if (section >= 0 && section < static_cast<int>(played.sections.size()))
         {
@@ -227,7 +227,7 @@ public:
     // play that part then
     double part_beat(std::size_t instrument, int part, double beat) const
     {
-        const std::vector<handpan::HandPanPart>& parts = setup_.hand_pans.at(instrument).parts;
+        const std::vector<handpan::HandPanPart>& parts = setup_.project.hand_pans.at(instrument).parts;
         if (part < 0 || part >= static_cast<int>(parts.size()) || !heard(instrument))
             return -1.0;
         const double length = parts[static_cast<std::size_t>(part)].pattern.length_beats();
@@ -243,12 +243,12 @@ public:
     // and looped when no section plays it. None for a hit refused; all none before the models
     std::vector<std::optional<Hand>> rehearse(std::size_t instrument, int part) const
     {
-        const handpan::PlacedHandPan& pan = setup_.hand_pans.at(instrument);
+        const handpan::PlacedHandPan& pan = setup_.project.hand_pans.at(instrument);
         if (part < 0 || part >= static_cast<int>(pan.parts.size()))
             return {};
         const handpan::Pattern& pattern = pan.parts[static_cast<std::size_t>(part)].pattern;
-        const PlayerHands& player = setup_.players.at(pan.player);
-        const std::vector<Section>& sections = setup_.conductor.sections;
+        const PlayerHands& player = setup_.project.players.at(pan.player);
+        const std::vector<Section>& sections = setup_.project.conductor.sections;
         int section = Listening::PIECE, variant = 0;
         const auto playing = [&](int s, int v) {
             return s >= 0 && s < static_cast<int>(sections.size()) &&
@@ -271,7 +271,7 @@ public:
             return std::vector<std::optional<Hand>>(pattern.hits.size());
         if (section == Listening::PIECE)
             return handpan::PartRehearsal::hands(pattern, model->sound(), player,
-                                                 HandpanTargets::of(model->sound(), pan.pose), setup_.tempo);
+                                                 HandpanTargets::of(model->sound(), pan.pose), setup_.project.tempo);
 
         Conductor once; // the section once, in the variant that plays the part
         once.sections = {sections[static_cast<std::size_t>(section)]};
@@ -281,19 +281,19 @@ public:
         std::vector<std::shared_ptr<const handpan::HandpanModel>> models; // alive through the rehearsal
         std::vector<handpan::RehearsedPan> pans;
         std::size_t told = 0;
-        for (std::size_t i = 0; i < setup_.hand_pans.size(); ++i)
+        for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
         {
-            if (setup_.hand_pans[i].player != pan.player || (i != instrument && !heard(i)))
+            if (setup_.project.hand_pans[i].player != pan.player || (i != instrument && !heard(i)))
                 continue;
             models.push_back(hand_pan(i));
             if (models.back() == nullptr)
                 return std::vector<std::optional<Hand>>(pattern.hits.size());
             if (i == instrument)
                 told = pans.size();
-            pans.push_back({&models.back()->sound(), HandpanTargets::of(models.back()->sound(), setup_.hand_pans[i].pose),
+            pans.push_back({&models.back()->sound(), HandpanTargets::of(models.back()->sound(), setup_.project.hand_pans[i].pose),
                             songs[i]});
         }
-        return handpan::PartRehearsal::hands(pans, told, pattern.hits.size(), player, setup_.tempo);
+        return handpan::PartRehearsal::hands(pans, told, pattern.hits.size(), player, setup_.project.tempo);
     }
 
     // every instrument playing what the session listens to (the piece or a section looped; the instrument alone heard)
@@ -315,19 +315,19 @@ public:
     void set_tempo(double bpm)
     {
         graph_.transport().set_tempo(bpm);
-        setup_.tempo = graph_.transport().tempo();
+        setup_.project.tempo = graph_.transport().tempo();
     }
 
     void move_listener(const Pose& listener)
     {
-        setup_.listener = listener;
+        setup_.project.listener = listener;
         request_scene();
     }
 
     void move_instrument(std::size_t instrument, const Pose& pose)
     {
-        setup_.hand_pans.at(instrument).pose = pose;
-        tell_reach(setup_.hand_pans[instrument].player);
+        setup_.project.hand_pans.at(instrument).pose = pose;
+        tell_reach(setup_.project.hand_pans[instrument].player);
         design_sympathy();
         request_scene();
     }
@@ -337,7 +337,7 @@ public:
     {
         std::vector<InstrumentPlacement> placed;
         for (std::size_t i = 0; i < hand_pans_.size(); ++i)
-            placed.push_back({setup_.hand_pans[i].pose, hand_pans_[i]->points()});
+            placed.push_back({setup_.project.hand_pans[i].pose, hand_pans_[i]->points()});
         return placed;
     }
 
@@ -360,10 +360,10 @@ private:
     // each hand pan's parts compiled once, as the song compiler lays them (their lifts not looped)
     std::vector<std::vector<CompiledPart>> compiled_parts() const
     {
-        std::vector<std::vector<CompiledPart>> parts(setup_.hand_pans.size());
+        std::vector<std::vector<CompiledPart>> parts(setup_.project.hand_pans.size());
         for (std::size_t i = 0; i < parts.size(); ++i)
-            for (const handpan::HandPanPart& part : setup_.hand_pans[i].parts)
-                parts[i].push_back({handpan::PatternCompiler::compile(part.pattern, setup_.hand_pans[i].settings.notes,
+            for (const handpan::HandPanPart& part : setup_.project.hand_pans[i].parts)
+                parts[i].push_back({handpan::PatternCompiler::compile(part.pattern, setup_.project.hand_pans[i].settings.notes,
                                                                       i, false),
                                     part.pattern.length_beats()});
         return parts;
@@ -373,13 +373,13 @@ private:
     bool heard(std::size_t instrument) const
     {
         const int solo = listening_.solo;
-        return solo < 0 || solo >= static_cast<int>(setup_.hand_pans.size()) ||
+        return solo < 0 || solo >= static_cast<int>(setup_.project.hand_pans.size()) ||
                static_cast<std::size_t>(solo) == instrument;
     }
 
     static HrirSet read_head(const std::filesystem::path& heads, const StudioSetup& setup)
     {
-        const std::optional<std::filesystem::path> file = HeadFiles(heads).at(setup.head, setup.sample_rate);
+        const std::optional<std::filesystem::path> file = HeadFiles(heads).at(setup.project.head, setup.sample_rate);
         if (!file)
             throw std::invalid_argument("the head is not measured at this sample rate");
         return SofaReader::load(*file);
@@ -389,12 +389,12 @@ private:
     void tell_reach(std::size_t player)
     {
         PlayerReach reach;
-        for (std::size_t i = 0; i < setup_.hand_pans.size(); ++i)
-            if (setup_.hand_pans[i].player == player)
+        for (std::size_t i = 0; i < setup_.project.hand_pans.size(); ++i)
+            if (setup_.project.hand_pans[i].player == player)
             {
                 const std::shared_ptr<const handpan::HandpanModel> model = hand_pans_[i]->model();
                 reach.instruments.push_back(model != nullptr
-                                                ? HandpanTargets::of(model->sound(), setup_.hand_pans[i].pose)
+                                                ? HandpanTargets::of(model->sound(), setup_.project.hand_pans[i].pose)
                                                 : std::vector<TouchTarget>{});
             }
         performers_.at(player)->set_reach(reach);
@@ -408,17 +408,17 @@ private:
             modes.push_back(voice->resonances());
         const std::vector<InstrumentPlacement> placed = instruments();
         graph_.set_sympathy(
-            AirSympathy::design(placed, modes, AirDensity::of(setup_.air), SoundSpeed::of(setup_.air)));
+            AirSympathy::design(placed, modes, AirDensity::of(setup_.project.air), SoundSpeed::of(setup_.project.air)));
     }
 
     // the scene as it stands now, asked of the scene solver
     void request_scene()
     {
-        SceneRequest request{setup_.room,
-                             setup_.air,
-                             setup_.head,
+        SceneRequest request{setup_.project.room,
+                             setup_.project.air,
+                             setup_.project.head,
                              setup_.sample_rate,
-                             setup_.listener,
+                             setup_.project.listener,
                              InstrumentPoints::in_room(instruments()),
                              setup_.path_budget,
                              SceneTime{costs_, setup_.scene_share}};

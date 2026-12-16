@@ -34,7 +34,7 @@ TransportBar::TransportBar(StudioAudio& audio)
     loop_.onClick = [this] {
         if (StudioSession* session = audio_.session())
         {
-            Conductor c = session->setup().conductor;
+            Conductor c = session->setup().project.conductor;
             ConductorEditor::set_loop(c, !c.loop);
             session->set_conductor(c);
             refresh();
@@ -60,8 +60,8 @@ void TransportBar::refresh()
 {
     if (StudioSession* session = audio_.session())
     {
-        tempo_.slider().setValue(session->setup().tempo, juce::dontSendNotification);
-        loop_.setToggleState(session->setup().conductor.loop, juce::dontSendNotification);
+        tempo_.slider().setValue(session->setup().project.tempo, juce::dontSendNotification);
+        loop_.setToggleState(session->setup().project.conductor.loop, juce::dontSendNotification);
     }
     repaint();
 }
@@ -73,7 +73,7 @@ void TransportBar::advance(double)
         return;
     const Transport& transport = session->transport();
     play_.setToggleState(transport.shown_playing(), juce::dontSendNotification);
-    const Conductor& c = session->setup().conductor;
+    const Conductor& c = session->setup().project.conductor;
     const std::vector<SectionSpan> spans = SongCompiler::spans(c);
     const double beat = transport.shown_beat();
     const double place = SongCompiler::song_place(c, spans, beat);

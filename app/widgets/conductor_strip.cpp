@@ -69,7 +69,7 @@ SectionCard* ConductorStrip::card(int section)
 void ConductorStrip::refresh()
 {
     StudioSession* session = audio_.session();
-    const std::size_t count = session != nullptr ? session->setup().conductor.sections.size() : 0;
+    const std::size_t count = session != nullptr ? session->setup().project.conductor.sections.size() : 0;
     while (cards_.size() > count)
         cards_.pop_back();
     while (cards_.size() < count)
@@ -83,7 +83,7 @@ void ConductorStrip::refresh()
     if (session != nullptr)
     {
         const StudioSetup& setup = session->setup();
-        const Conductor& c = setup.conductor;
+        const Conductor& c = setup.project.conductor;
         const int listened = composing_ ? session->listening().section : Listening::PIECE;
         shown_.resize(count, 0);
         if (listened >= 0 && listened < static_cast<int>(count))
@@ -98,9 +98,9 @@ void ConductorStrip::refresh()
             int& shown = shown_[i];
             shown = std::clamp(shown, 0, section.variant_count() - 1);
             std::vector<SectionCard::Row> rows;
-            for (std::size_t p = 0; p < setup.hand_pans.size(); ++p)
+            for (std::size_t p = 0; p < setup.project.hand_pans.size(); ++p)
             {
-                const handpan::PlacedHandPan& pan = setup.hand_pans[p];
+                const handpan::PlacedHandPan& pan = setup.project.hand_pans[p];
                 SectionCard::Row row{InstrumentName::of(pan, p), {}, nullptr, static_cast<int>(pan.settings.notes.size())};
                 const int part = section.part_of(p, shown);
                 if (part >= 0 && part < static_cast<int>(pan.parts.size()))
@@ -208,11 +208,11 @@ void ConductorStrip::show_variant(int section, int variant)
 void ConductorStrip::step_part(int section, std::size_t instrument, int step)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
         return;
-    const int parts = static_cast<int>(session->setup().hand_pans[instrument].parts.size());
+    const int parts = static_cast<int>(session->setup().project.hand_pans[instrument].parts.size());
     const int variant = shown_variant(section);
-    const int now = session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
+    const int now = session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
     // the choices: a rest, then each part
     const auto to = static_cast<int>(stepped(static_cast<std::size_t>(parts) + 1, static_cast<std::size_t>(now + 1), step)) - 1;
     edit([&](Conductor& c) { ConductorEditor::set_part(c, section, instrument, to, variant); });
@@ -221,10 +221,10 @@ void ConductorStrip::step_part(int section, std::size_t instrument, int step)
 void ConductorStrip::compose_row(int section, std::size_t instrument)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size() || section < 0 ||
-        section >= static_cast<int>(session->setup().conductor.sections.size()))
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size() || section < 0 ||
+        section >= static_cast<int>(session->setup().project.conductor.sections.size()))
         return;
-    const Section& played = session->setup().conductor.sections[static_cast<std::size_t>(section)];
+    const Section& played = session->setup().project.conductor.sections[static_cast<std::size_t>(section)];
     const int variant = std::clamp(shown_variant(section), 0, played.variant_count() - 1);
     if (played.part_of(instrument, variant) < 0)
         edit_composition([&](Composition& c) {
@@ -262,7 +262,7 @@ void ConductorStrip::resized()
 void ConductorStrip::layout()
 {
     StudioSession* session = audio_.session();
-    const std::size_t rows = session != nullptr ? session->setup().hand_pans.size() : 0;
+    const std::size_t rows = session != nullptr ? session->setup().project.hand_pans.size() : 0;
     const int height = SectionCard::preferred_height(rows);
     const int step = conductor::CARD_WIDTH + spacing::MD;
     int slot = 0;
@@ -373,7 +373,7 @@ void ConductorStrip::edit(const std::function<void(Conductor&)>& change, const s
     StudioSession* session = audio_.session();
     if (session == nullptr)
         return;
-    Conductor c = session->setup().conductor;
+    Conductor c = session->setup().project.conductor;
     change(c);
     const int listened = session->listening().section;
     if (follow && listened != Listening::PIECE)

@@ -33,9 +33,13 @@ inline constexpr int ICON_PADDING = 6;    // between an icon button's edge and i
 inline constexpr int SWITCH_WIDTH = 28;
 inline constexpr int SWITCH_HEIGHT = 16;
 inline constexpr int PANEL_TITLE = 28; // a panel's title bar
+inline constexpr int MENU_BAR = 24;    // the window's menus (File...), where the system does not draw them
+inline constexpr int MENU_ITEM = 26;   // a line of a menu
+inline constexpr float MENU_CHEVRON = 3.0f; // half the height of a sub-menu's chevron
 inline constexpr int MODAL_WIDTH = 620;
 inline constexpr int MODAL_SIDE = 170; // a modal's column of the GRM's equations
 inline constexpr int MODAL_PADDING = 24;
+inline constexpr int DIALOG_BUTTON = 96; // an answer's button in a dialog, at least
 inline constexpr int METER_CHANNEL = 6; // the width of one channel of a level meter
 inline constexpr int METER_LAMP = 4;    // a level meter's clip lamp
 } // namespace grms::ui::dimensions

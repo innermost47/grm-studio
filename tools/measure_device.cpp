@@ -66,7 +66,7 @@ void phase(const char* name, grms::ui::StudioAudio& audio, Gesture gesture)
     {
         if (gesture == Gesture::turn)
             juce::MessageManager::callAsync([&audio] {
-                grms::Pose listener = audio.session()->setup().listener;
+                grms::Pose listener = audio.session()->setup().project.listener;
                 listener.yaw += TURN_DEGREES_PER_SECOND * SLICE_MS / 1000.0;
                 audio.session()->move_listener(listener);
             });

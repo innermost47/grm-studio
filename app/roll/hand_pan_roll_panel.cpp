@@ -36,14 +36,14 @@ HandPanRollPanel::HandPanRollPanel(StudioAudio& audio) : audio_(audio), header_(
 void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().hand_pans.size() || section < 0 ||
-        section >= static_cast<int>(session->setup().conductor.sections.size()))
+    if (session == nullptr || instrument >= session->setup().project.hand_pans.size() || section < 0 ||
+        section >= static_cast<int>(session->setup().project.conductor.sections.size()))
         return;
     instrument_ = instrument;
     section_ = section;
-    variant_ = std::clamp(variant, 0, session->setup().conductor.sections[static_cast<std::size_t>(section)].variant_count() - 1);
+    variant_ = std::clamp(variant, 0, session->setup().project.conductor.sections[static_cast<std::size_t>(section)].variant_count() - 1);
     listen();
-    show_part(session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant_));
+    show_part(session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant_));
     roll_.grabKeyboardFocus();
 }
 
@@ -62,13 +62,13 @@ void HandPanRollPanel::refresh()
     if (session == nullptr || section_ < 0)
         return;
     const int listened = session->listening().section;
-    if (listened < 0 || listened >= static_cast<int>(session->setup().conductor.sections.size()))
+    if (listened < 0 || listened >= static_cast<int>(session->setup().project.conductor.sections.size()))
     {
         leave(); // its card removed
         return;
     }
     section_ = listened; // its card moved
-    const Section& composed = session->setup().conductor.sections[static_cast<std::size_t>(section_)];
+    const Section& composed = session->setup().project.conductor.sections[static_cast<std::size_t>(section_)];
     if (variant_ >= composed.variant_count())
     {
         variant_ = composed.variant_count() - 1; // its variant removed

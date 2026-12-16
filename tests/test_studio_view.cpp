@@ -96,18 +96,18 @@ int main()
         const juce::Point<float> first_row = row_point(0);
         strip.mouseDoubleClick(test::mouse(verse, first_row, first_row, test::LEFT, false, 2));
         ui::HandPanRollPanel& panel = view.roll_panel();
-        const std::vector<handpan::HandPanPart>& parts = session.setup().hand_pans[0].parts;
-        report.expect(parts.size() == 2 && session.setup().conductor.sections[1].part_of(0) == 1 &&
+        const std::vector<handpan::HandPanPart>& parts = session.setup().project.hand_pans[0].parts;
+        report.expect(parts.size() == 2 && session.setup().project.conductor.sections[1].part_of(0) == 1 &&
                           panel.section() == 1 && panel.roll().part() == 1,
                       "a double click on a rest row: a new part played there, composed");
-        report.expect(session.listening() == Listening{1, Listening::TUTTI, 0} && !session.setup().conductor.loop &&
+        report.expect(session.listening() == Listening{1, Listening::TUTTI, 0} && !session.setup().project.conductor.loop &&
                           session.played_conductor().loop,
                       "the card looped with all its instruments, in the variant composed, the conductor unchanged");
         run(0.05);
         report.expect(session.transport().shown_beat() < 1.0, "the card played from its start");
 
         panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({4, 2}); });
-        report.expect(session.setup().hand_pans[0].parts[1].pattern.hits.size() == 1,
+        report.expect(session.setup().project.hand_pans[0].parts[1].pattern.hits.size() == 1,
                       "a hit drawn: in the card's part at once");
         run(6.0); // longer than the piece: the clock runs on, looped on the card
         panel.leave();
@@ -125,17 +125,17 @@ int main()
         report.expect(panel.section() == 2 && session.listening().section == 2 && panel.roll().part() == 0,
                       "while composing, a click on another card composes the instrument's part there");
         outro.on_part(0, 1);
-        report.expect(session.setup().conductor.sections[2].part_of(0) == 1 && panel.roll().part() == 1,
+        report.expect(session.setup().project.conductor.sections[2].part_of(0) == 1 && panel.roll().part() == 1,
                       "a card's part chosen in place: the roll's");
         outro.on_remove();
-        report.expect(session.setup().conductor.sections.size() == 2 && panel.section() == Listening::PIECE &&
+        report.expect(session.setup().project.conductor.sections.size() == 2 && panel.section() == Listening::PIECE &&
                           session.listening() == Listening{},
                       "the card composed removed: the roll left");
 
         strip.card(0)->on_bars(1);
         strip.card(0)->on_repeats(1);
         strip.card(0)->on_signature(1);
-        const Section& intro = session.setup().conductor.sections[0];
+        const Section& intro = session.setup().project.conductor.sections[0];
         report.expect(intro.bars == 2 && intro.repeats == 2 && !(intro.signature == TimeSignature{}),
                       "a card's bars, repeats and signature chosen in place");
 
@@ -151,22 +151,22 @@ int main()
         // a variant of the intro: a copy of its groove, composed alone, played last
         ui::SectionCard& first_card = *strip.card(0);
         first_card.on_add_variant();
-        const Section& varied = session.setup().conductor.sections[0];
+        const Section& varied = session.setup().project.conductor.sections[0];
         const int copy = varied.part_of(0, 1);
         report.expect(varied.variant_count() == 2 && strip.shown_variant(0) == 1 && copy >= 0 &&
-                          session.setup().hand_pans[0].parts[static_cast<std::size_t>(copy)].name == "Groove B",
+                          session.setup().project.hand_pans[0].parts[static_cast<std::size_t>(copy)].name == "Groove B",
                       "a card's variant made: a copy of its parts, shown");
         strip.compose_row(0, 0);
         panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({14, 5}); });
         report.expect(panel.section() == 0 && panel.roll().part() == copy &&
                           session.listening() == Listening{0, Listening::TUTTI, 1} &&
-                          session.setup().hand_pans[0].parts[0].pattern.hits.size() == 2,
+                          session.setup().project.hand_pans[0].parts[0].pattern.hits.size() == 2,
                       "the variant composed: its copy changed alone, it alone looped");
         strip.card(0)->on_order(1, 1);
-        report.expect(session.setup().conductor.sections[0].variant_at(1) == 1,
+        report.expect(session.setup().project.conductor.sections[0].variant_at(1) == 1,
                       "the variant a repeat plays chosen on the card");
         strip.card(0)->on_remove_variant(1);
-        report.expect(session.setup().conductor.sections[0].variant_count() == 1 && session.listening().variant == 0 &&
+        report.expect(session.setup().project.conductor.sections[0].variant_count() == 1 && session.listening().variant == 0 &&
                           panel.roll().part() == 0,
                       "the variant composed removed: the roll back on A");
         panel.leave();

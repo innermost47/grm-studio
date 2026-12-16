@@ -91,12 +91,17 @@ void StudioAudio::audioDeviceAboutToStart(juce::AudioIODevice* device)
 
 void StudioAudio::open_for(double sample_rate, int block)
 {
-    if (opening_ || (session_ != nullptr && session_->setup().sample_rate == sample_rate &&
+    if (opening_ || (!requested_ && session_ != nullptr && session_->setup().sample_rate == sample_rate &&
                      session_->setup().block == block))
         return;
     if (opener_.joinable())
         opener_.join();
-    if (session_ != nullptr) // the room, the instruments, their parts and the piece as they are now
+    if (requested_) // the project asked for
+    {
+        setup_.project = std::move(*requested_);
+        requested_.reset();
+    }
+    else if (session_ != nullptr) // the room, the instruments, their parts and the piece as they are now
         setup_ = session_->setup();
     setup_.sample_rate = sample_rate;
     setup_.block = block;
@@ -160,6 +165,21 @@ void StudioAudio::install(std::unique_ptr<StudioSession> made)
     made.reset(); // the old session, once the audio thread has let it go
     if (on_session)
         on_session();
+}
+
+void StudioAudio::open_project(const StudioProject& project)
+{
+    if (!with_device_)
+    {
+        setup_.project = project;
+        if (session_ != nullptr)
+            open_now(session_->setup().sample_rate, session_->setup().block);
+        return;
+    }
+    requested_ = project;
+    // opened now with the device, else when it starts (audioDeviceAboutToStart), or once the session opening is in
+    if (juce::AudioIODevice* device = devices_.getCurrentAudioDevice())
+        open_for(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
 }
 
 void StudioAudio::open_now(double sample_rate, int block)

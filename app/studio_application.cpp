@@ -6,6 +6,8 @@
 #include <thread>
 
 #include "constants/handpan/scales.hpp"
+#include "constants/project.hpp"
+#include "constants/ui/commands.hpp"
 #include "constants/session.hpp"
 #include "constants/ui/conductor.hpp"
 #include "models/section.hpp"
@@ -17,32 +19,59 @@ namespace grms::ui
 StudioSetup StudioApplication::first_setup()
 {
     StudioSetup setup;
-    setup.room_name = session::FIRST_ROOM_NAME;
-    setup.room = RoomFinishes::finished(session::FIRST_ROOM_SIZE, RoomFinish::studio);
+    setup.project.room_name = session::FIRST_ROOM_NAME;
+    setup.project.room = RoomFinishes::finished(session::FIRST_ROOM_SIZE, RoomFinish::studio);
     // half the hardware threads (the other half are their twins on the same cores), eight at most
     setup.threads = std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, session::THREADS_MAX);
-    setup.listener = session::FIRST_LISTENER;
+    setup.project.listener = session::FIRST_LISTENER;
     handpan::PlacedHandPan pan;
     pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     pan.pose = session::FIRST_HAND_PAN;
-    setup.hand_pans.push_back(pan);
+    setup.project.hand_pans.push_back(pan);
     Section first; // one card to start from
     first.name = "A";
     first.bars = conductor::SECTION_BARS_DEFAULT;
-    setup.conductor.sections.push_back(first);
+    setup.project.conductor.sections.push_back(first);
     return setup;
 }
 
-void StudioApplication::initialise(const juce::String&)
+void StudioApplication::initialise(const juce::String& command_line)
 {
     preferences_ = std::make_unique<StudioPreferences>(StudioPreferences::user_file());
     look_ = std::make_unique<StudioLookAndFeel>();
     juce::LookAndFeel::setDefaultLookAndFeel(look_.get());
-    audio_ = std::make_unique<StudioAudio>(first_setup());
+    const StudioSetup first = first_setup();
+    audio_ = std::make_unique<StudioAudio>(first);
     window_ = std::make_unique<StudioWindow>(*audio_, preferences_->window_state());
     if (const int height = preferences_->conductor_height(); height > 0)
         window_->view().set_conductor_height(height);
-    audio_->on_session = [this] { window_->view().refresh(); };
+    document_ = std::make_unique<ProjectDocument>(
+        *audio_, *preferences_, first.project,
+        [this](const juce::String& title, const juce::String& message, const juce::StringArray& answers,
+               std::function<void(int)> answered) {
+            window_->view().ask(title, message, answers, std::move(answered));
+        },
+        [this](bool save, const juce::File& near, std::function<void(const juce::File&)> chosen) {
+            choose(save, near, std::move(chosen));
+        });
+    audio_->on_session = [this] {
+        document_->session_opened();
+        window_->view().refresh();
+    };
+    commands_.registerAllCommandsForTarget(this);
+    window_->addKeyListener(commands_.getKeyMappings());
+    menu_ = std::make_unique<StudioMenu>(commands_, *document_);
+    document_->on_changed = [this] { menu_->menuItemsChanged(); };
+    window_->show(*menu_, [this] {
+        return document_->name() + (document_->modified() ? "*" : "") + " - " + getApplicationName();
+    });
+
+    // the project named, else the one the studio was left on, if it is still there
+    juce::File project = named_project(command_line);
+    if (project == juce::File() && document_->recent().getNumFiles() > 0)
+        project = document_->recent().getFile(0);
+    if (project.existsAsFile())
+        document_->open(project);
 }
 
 void StudioApplication::shutdown()
@@ -53,9 +82,98 @@ void StudioApplication::shutdown()
         preferences_->set_conductor_height(window_->view().conductor_height());
     }
     window_.reset();
+    menu_.reset();
+    document_.reset();
+    chooser_.reset();
     audio_.reset();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     look_.reset();
     preferences_.reset();
+}
+
+void StudioApplication::systemRequestedQuit()
+{
+    if (document_ == nullptr)
+    {
+        quit();
+        return;
+    }
+    document_->close_then([] { quit(); });
+}
+
+void StudioApplication::anotherInstanceStarted(const juce::String& command_line)
+{
+    if (const juce::File project = named_project(command_line); project.existsAsFile() && document_ != nullptr)
+        document_->open(project);
+}
+
+juce::File StudioApplication::named_project(const juce::String& command_line)
+{
+    const juce::String named = command_line.trim().unquoted();
+    if (named.isEmpty() || !juce::File::isAbsolutePath(named))
+        return {};
+    return juce::File(named);
+}
+
+void StudioApplication::choose(bool save, const juce::File& near, std::function<void(const juce::File&)> chosen)
+{
+    chooser_ = std::make_unique<juce::FileChooser>(save ? "Save the project" : "Open a project", near,
+                                                   juce::String("*") + project::EXTENSION);
+    const int flags = juce::FileBrowserComponent::canSelectFiles |
+                      (save ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
+                            : juce::FileBrowserComponent::openMode);
+    chooser_->launchAsync(flags, [chosen = std::move(chosen)](const juce::FileChooser& chooser) {
+        chosen(chooser.getResult());
+    });
+}
+
+void StudioApplication::getAllCommands(juce::Array<juce::CommandID>& all)
+{
+    juce::JUCEApplication::getAllCommands(all);
+    all.addArray({commands::NEW_PROJECT, commands::OPEN_PROJECT, commands::SAVE_PROJECT, commands::SAVE_PROJECT_AS});
+}
+
+void StudioApplication::getCommandInfo(juce::CommandID command, juce::ApplicationCommandInfo& info)
+{
+    const auto cmd = juce::ModifierKeys::commandModifier;
+    const bool ready = document_ != nullptr && audio_ != nullptr && audio_->session() != nullptr &&
+                       !document_->opening();
+    switch (command)
+    {
+    case commands::NEW_PROJECT:
+        info.setInfo("New", "A new project", commands::PROJECT_CATEGORY, 0);
+        info.addDefaultKeypress('n', cmd);
+        info.setActive(ready);
+        return;
+    case commands::OPEN_PROJECT:
+        info.setInfo("Open...", "Open a project", commands::PROJECT_CATEGORY, 0);
+        info.addDefaultKeypress('o', cmd);
+        info.setActive(ready);
+        return;
+    case commands::SAVE_PROJECT:
+        info.setInfo("Save", "Save the project", commands::PROJECT_CATEGORY, 0);
+        info.addDefaultKeypress('s', cmd);
+        info.setActive(ready);
+        return;
+    case commands::SAVE_PROJECT_AS:
+        info.setInfo("Save As...", "Save the project in another file", commands::PROJECT_CATEGORY, 0);
+        info.addDefaultKeypress('s', cmd | juce::ModifierKeys::shiftModifier);
+        info.setActive(ready);
+        return;
+    default:
+        juce::JUCEApplication::getCommandInfo(command, info);
+    }
+}
+
+bool StudioApplication::perform(const InvocationInfo& info)
+{
+    switch (info.commandID)
+    {
+    case commands::NEW_PROJECT: document_->create(); return true;
+    case commands::OPEN_PROJECT: document_->open(); return true;
+    case commands::SAVE_PROJECT: document_->save(); return true;
+    case commands::SAVE_PROJECT_AS: document_->save_as(); return true;
+    default: return juce::JUCEApplication::perform(info);
+    }
 }
 } // namespace grms::ui

@@ -82,15 +82,15 @@ int main()
 {
     test::TestReport report("studio_session");
     StudioSetup setup;
-    setup.room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
+    setup.project.room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
     setup.sample_rate = RATE;
     setup.block = BLOCK;
     setup.threads = 2;
-    setup.listener = {{4.5, 3.0, 1.2}, 180.0};
+    setup.project.listener = {{4.5, 3.0, 1.2}, 180.0};
     handpan::PlacedHandPan pan;
     pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     pan.pose = {{3.0, 3.0, 0.8}};
-    setup.hand_pans.push_back(pan);
+    setup.project.hand_pans.push_back(pan);
 
     StudioSession session(GRMS_SADIE2_DIR, setup);
     report.expect(session.costs().sample_rate == RATE && session.costs().block == BLOCK &&
@@ -131,7 +131,7 @@ int main()
     const double entered = clock_after(1);
     const bool looped = session.part_beat(0, 0, 2.0) == 2.0 && session.part_beat(0, 0, 9.5) == 1.5 &&
                         session.played_conductor().loop && session.played_conductor().selected_first == 1 &&
-                        !session.setup().conductor.loop;
+                        !session.setup().project.conductor.loop;
     session.transport().stop();
     clock_after(1);
     session.listen({});
@@ -180,7 +180,7 @@ int main()
     const auto celtic_notes = notes_of<handpan::SCALE_NOTES>(handpan::SCALES[1]);
     celtic.settings.notes.assign(celtic_notes.begin(), celtic_notes.end());
     celtic.pose = {{3.0, 2.2, 0.8}};
-    two.hand_pans.push_back(celtic);
+    two.project.hand_pans.push_back(celtic);
     StudioSession both(GRMS_SADIE2_DIR, two);
     both.wait_idle();
     report.expect(both.scene() != nullptr && both.scene()->sources.size() == 20 && !both.scene_error(),
@@ -228,7 +228,7 @@ int main()
     try
     {
         StudioSetup orphan = two;
-        orphan.hand_pans[1].player = 1;
+        orphan.project.hand_pans[1].player = 1;
         StudioSession wrong(GRMS_SADIE2_DIR, orphan);
     }
     catch (const std::invalid_argument&)

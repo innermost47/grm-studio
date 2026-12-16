@@ -38,4 +38,12 @@ void StudioPreferences::set_conductor_height(int height)
     file_.setValue(preferences::CONDUCTOR_HEIGHT, height);
     file_.saveIfNeeded();
 }
+
+juce::String StudioPreferences::recent_projects() { return file_.getValue(preferences::RECENT_PROJECTS); }
+
+void StudioPreferences::set_recent_projects(const juce::String& recent)
+{
+    file_.setValue(preferences::RECENT_PROJECTS, recent);
+    file_.saveIfNeeded();
+}
 } // namespace grms::ui

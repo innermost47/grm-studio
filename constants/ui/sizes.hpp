@@ -43,4 +43,5 @@ inline constexpr int DIALOG_BUTTON = 96; // an answer's button in a dialog, at l
 inline constexpr int METER_CHANNEL = 6; // the width of one channel of a level meter
 inline constexpr int METER_LAMP = 4;    // a level meter's clip lamp
 inline constexpr int LEVEL_AREA = 150;  // the level at the ears under the instrument picked, at most
+inline constexpr int NAME_PENCIL = 12;  // the pencil after a name that can be renamed
 } // namespace grms::ui::dimensions

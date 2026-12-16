@@ -17,13 +17,11 @@
 namespace grms::ui
 {
 SectionCard::SectionCard()
-    : duplicate_("Duplicate this section", Icon::duplicate), remove_("Remove this section", Icon::remove),
+    : name_(Typefaces::get().strong(typography::BODY), "Double-click or click the pencil to rename"),
+      duplicate_("Duplicate this section", Icon::duplicate), remove_("Remove this section", Icon::remove),
       bars_("Bars: scroll, or click either side"), signature_("Signature: scroll, or click either side"),
       repeats_("Repeats: scroll, or click either side")
 {
-    name_.setFont(Typefaces::get().strong(typography::BODY));
-    name_.setColour(juce::Label::textColourId, juce::Colour(colours::TEXT));
-    name_.setEditable(false, true, false);
     name_.onTextChange = [this] {
         if (on_rename)
             on_rename(name_.getText());

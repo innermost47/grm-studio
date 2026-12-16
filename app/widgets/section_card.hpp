@@ -22,6 +22,7 @@
 
 #include "app/widgets/choice_stepper.hpp"
 #include "app/widgets/icon_button.hpp"
+#include "app/widgets/name_label.hpp"
 #include "app/widgets/repeat_order.hpp"
 #include "app/widgets/variant_tabs.hpp"
 #include "models/handpan/pattern.hpp"
@@ -76,7 +77,7 @@ public:
     void resized() override;
 
 private:
-    juce::Label name_;
+    NameLabel name_;
     IconButton duplicate_, remove_;
     ChoiceStepper bars_, signature_, repeats_;
     VariantTabs variants_;

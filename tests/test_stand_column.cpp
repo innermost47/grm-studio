@@ -8,7 +8,7 @@
 // height raised only off the lap, and with the whole stand from the player's card. On a machine that hears one hand
 // pan: the button that adds one disabled, the reason written; a project of two opened there, the dialog that chooses
 // which it plays (app/widgets/load_chooser.hpp): the load of the boxes ticked, the button disabled above the machine,
-// the instruments played as ticked.
+// the instruments played as ticked. Every name that can be renamed: a pencil after it, a click on it renames.
 #include <cstddef>
 #include <vector>
 
@@ -17,6 +17,8 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/widgets/name_label.hpp"
+#include "support/mouse_events.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/studio_layout.hpp"
@@ -59,6 +61,25 @@ int main()
                           first.rows[0].picked && !stand.card(0)->remove_button().isEnabled(),
                       "a card per player: their name, a row per instrument with its scale, the one picked; the last "
                       "player cannot be taken away");
+
+        // every name that can be renamed shows a pencil right after it; a click on it renames
+        for (ui::NameLabel* name : {&stand.card(0)->name(), &stand.card(0)->name(0)})
+        {
+            const juce::Rectangle<float> pencil = name->pencil();
+            const float text = juce::GlyphArrangement::getStringWidth(name->getFont(), name->getText());
+            report.expect(pencil.getX() > text && pencil.getRight() <= static_cast<float>(name->getWidth()),
+                          "a pencil right after the name " + name->getText().toStdString());
+        }
+        ui::NameLabel& player_name = stand.card(0)->name();
+        const juce::Point<float> on_pencil = player_name.pencil().getCentre();
+        player_name.mouseUp(test::mouse(player_name, on_pencil, on_pencil, test::LEFT, false));
+        const bool editing = player_name.isBeingEdited();
+        if (auto* editor = player_name.getCurrentTextEditor())
+            editor->setText("Anthony's drummer", false);
+        player_name.hideEditor(false);
+        report.expect(editing && project.players[0].name == "Anthony's drummer",
+                      "a click on the pencil renames the player");
+        view.undo();
 
         stand.add_player().onClick();
         ui::PlayerCard& second = *stand.card(1);

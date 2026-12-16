@@ -21,6 +21,7 @@
 
 #include "app/widgets/choice_stepper.hpp"
 #include "app/widgets/icon_button.hpp"
+#include "app/widgets/name_label.hpp"
 
 namespace grms::ui
 {
@@ -72,6 +73,8 @@ public:
     juce::TextButton& add_button() { return add_; }
     ChoiceStepper& posture() { return posture_; }
     ChoiceStepper& stand() { return stand_; }
+    NameLabel& name() { return name_; }
+    NameLabel& name(std::size_t row) { return *names_.at(row); }
     // row `row`'s scale and the button that takes its instrument away
     ChoiceStepper& scale(std::size_t row) { return *scales_.at(row); }
     IconButton& remove_button(std::size_t row) { return *removes_.at(row); }
@@ -85,11 +88,11 @@ private:
     std::optional<std::size_t> row_at(int y) const;
     juce::Rectangle<int> row_area(std::size_t row) const;
 
-    juce::Label name_;
+    NameLabel name_;
     ChoiceStepper posture_;
     ChoiceStepper stand_;
     IconButton remove_;
-    std::vector<std::unique_ptr<juce::Label>> names_;
+    std::vector<std::unique_ptr<NameLabel>> names_;
     std::vector<std::unique_ptr<ChoiceStepper>> scales_;
     std::vector<std::unique_ptr<IconButton>> removes_;
     juce::TextButton add_;

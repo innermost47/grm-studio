@@ -14,24 +14,12 @@
 
 namespace grms::ui
 {
-namespace
-{
-void style_name(juce::Label& label, const juce::Font& font)
-{
-    label.setFont(font);
-    label.setColour(juce::Label::textColourId, juce::Colour(colours::TEXT));
-    label.setEditable(false, true, false);
-    label.setMinimumHorizontalScale(1.0f);
-}
-} // namespace
-
 PlayerCard::PlayerCard()
-    : posture_("Seated or standing: scroll, or click either side"),
+    : name_(Typefaces::get().strong(typography::BODY), "Double-click or click the pencil to rename"),
+      posture_("Seated or standing: scroll, or click either side"),
       stand_("The whole stand lower or higher: scroll, or click either side"),
       remove_("Take this player away", Icon::remove)
 {
-    style_name(name_, Typefaces::get().strong(typography::BODY));
-    name_.setTooltip("Double-click to rename");
     name_.onTextChange = [this] {
         if (on_rename)
             on_rename(name_.getText());
@@ -88,9 +76,8 @@ void PlayerCard::show(Shown shown)
     while (names_.size() < shown_.rows.size())
     {
         const std::size_t row = names_.size();
-        auto name = std::make_unique<juce::Label>();
-        style_name(*name, Typefaces::get().body(typography::BODY));
-        name->setTooltip("Click to pick, double-click to rename");
+        auto name = std::make_unique<NameLabel>(Typefaces::get().body(typography::BODY),
+                                                "Click to pick, double-click or click the pencil to rename");
         name->addMouseListener(this, false); // a click picks the row
         name->onTextChange = [this, row, label = name.get()] {
             if (on_rename_instrument)

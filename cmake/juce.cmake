@@ -65,6 +65,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/equations_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/icon_button.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/knob.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/name_label.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/modal.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/part_miniature.cpp

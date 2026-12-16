@@ -31,6 +31,7 @@
 #include "instruments/handpan/part_rehearsal.hpp"
 #include "instruments/handpan/pattern_compiler.hpp"
 #include "kit/realtime_workers.hpp"
+#include "kit/vector_math.hpp"
 #include "modules/players/stand_planner.hpp"
 #include "modules/propagation/air_density.hpp"
 #include "modules/propagation/sound_speed.hpp"
@@ -534,10 +535,21 @@ public:
 
     // the room built (session/room/room_editor.hpp), each change a step of the history, heard once the scene solver has
     // designed it again: its size (held; the players and the listener kept inside), a face's material, a finish, its
-    // name, or all of them from a place offered (constants/places.hpp)
+    // name, or all of them from a place offered (constants/places.hpp); a wall or the ceiling moved, what is inside
+    // left where it stands in the place (the listener too)
     void resize_room(const Vector3& size)
     {
         edit_stand([&](Composition& c) { RoomEditor::resize(c, size); });
+    }
+    void move_room_face(RoomFace face, double by)
+    {
+        const Vector3 shift = edit_stand([&](Composition& c) { return RoomEditor::move_face(c, face, by); });
+        if (!(shift == Vector3{}))
+        {
+            Pose listener = setup_.project.listener;
+            listener.position = VectorMath::add(listener.position, shift);
+            move_listener(RoomEditor::inside(listener, setup_.project.room.size));
+        }
     }
     void set_room_face(RoomFace face, SurfaceMaterialId material)
     {

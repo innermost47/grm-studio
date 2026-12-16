@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "app/room/material_tint.hpp"
+#include "app/room/room_steps.hpp"
 #include "app/style/typefaces.hpp"
 #include "app/widgets/button_width.hpp"
 #include "app/widgets/room_text.hpp"
@@ -19,6 +20,7 @@
 #include "constants/ui/room_creator.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
+#include "kit/vector_math.hpp"
 #include "models/room_finish.hpp"
 #include "scene/room/room_acoustics.hpp"
 #include "scene/room/room_finishes.hpp"
@@ -50,17 +52,6 @@ const std::vector<SurfaceMaterialId>& by_absorption()
     return order;
 }
 
-// a length stepped: by the step of its size (finer in a small place)
-double stepped_length(double length, int step)
-{
-    std::size_t band = 0;
-    while (band + 1 < room_creator::STEPS.size() && length >= room_creator::STEP_LIMITS[band] - 1e-9)
-        ++band;
-    const double size = room_creator::STEPS[band];
-    return std::round((length + step * size) / size) * size;
-}
-
-double& axis_of(Vector3& v, std::size_t axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
 } // namespace
 
 RoomCreator::RoomCreator(StudioAudio& audio)
@@ -76,6 +67,7 @@ RoomCreator::RoomCreator(StudioAudio& audio)
 {
     addAndMakeVisible(view_);
     addAndMakeVisible(name_);
+    view_.on_room = [this] { changed(); };
     view_.on_face = [this](RoomFace face) { pick(face); };
     name_.onTextChange = [this] {
         if (StudioSession* session = audio_.session())
@@ -91,7 +83,7 @@ RoomCreator::RoomCreator(StudioAudio& audio)
             if (session == nullptr)
                 return;
             Vector3 size = session->setup().project.room.size;
-            axis_of(size, axis) = stepped_length(axis_of(size, axis), step);
+            VectorMath::component(size, axis) = RoomSteps::stepped(VectorMath::component(size, axis), step);
             session->resize_room(size);
             changed();
         };
@@ -145,9 +137,9 @@ void RoomCreator::refresh()
         return;
     const StudioProject& project = session->setup().project;
     name_.setText(juce::String(project.room_name), juce::dontSendNotification);
-    Vector3 size = project.room.size;
+    const Vector3& size = project.room.size;
     for (std::size_t axis = 0; axis < measures_.size(); ++axis)
-        measures_[axis].show(RoomText::metres(axis_of(size, axis)));
+        measures_[axis].show(RoomText::metres(VectorMath::component(size, axis)));
     juce::String finish = "Own";
     for (std::size_t f = 0; f < FINISHES.size(); ++f)
         if (RoomFinishes::finished(project.room.size, FINISHES[f]).faces == project.room.faces)

@@ -59,6 +59,15 @@ public:
 
     static double area(const RoomPolygon& face) { return 0.5 * VectorMath::length(newell(face)); } // m2
 
+    // the mean of the face's corners (its middle, for a convex face)
+    static Vector3 centre(const RoomPolygon& face)
+    {
+        Vector3 sum{};
+        for (const Vector3& corner : face.corners)
+            sum = VectorMath::add(sum, corner);
+        return face.corners.empty() ? sum : VectorMath::scale(sum, 1.0 / static_cast<double>(face.corners.size()));
+    }
+
     // the face's unit normal, into the place
     static Vector3 normal(const RoomPolygon& face) { return VectorMath::unit(newell(face)); }
 

@@ -39,7 +39,10 @@
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/stand.hpp"
 #include "constants/ui/studio_layout.hpp"
+#include "app/room/room_camera.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
+#include "kit/vector_math.hpp"
+#include "scene/geometry/room_meshes.hpp"
 #include "instruments/handpan/scale_finder.hpp"
 #include "models/conductor.hpp"
 #include "models/handpan/hand_pan_part.hpp"
@@ -47,6 +50,8 @@
 #include "models/repeat_span.hpp"
 #include "models/place_preset.hpp"
 #include "models/room_face.hpp"
+#include "models/room_mesh.hpp"
+#include "models/room_polygon.hpp"
 #include "models/section.hpp"
 #include "models/shoebox_room.hpp"
 #include "session/conductor/song_compiler.hpp"
@@ -413,11 +418,46 @@ int main()
             if (seen)
                 place.mouseUp(test::mouse(place, on, on, test::LEFT, false));
             const bool clicked = seen && creator->picked() == seen;
-            const bool undone = session.undo() && session.undo() && session.undo() &&
+            const bool undone = view.undo() && view.undo() && view.undo() &&
                                 session.setup().project.room == before;
             report.expect(started && longer > booth.size.x && faced && clicked && undone,
                           "the room built: a place offered taken whole, a measure stepped, a face's material stepped "
                           "and picked, a face clicked in the view picked; each a step undone");
+            // a handle dragged two metres out of its face: the room longer by them, one step; the back wall's carries
+            // what is inside along (it stays where it stands in the place)
+            const auto pull = [&](RoomFace face, double metres) {
+                const ui::RoomCamera eyes = place.camera();
+                const RoomMesh mesh = RoomMeshes::of(session.setup().project.room);
+                const RoomPolygon& wall = mesh.faces[static_cast<std::size_t>(face)];
+                const Vector3 centre = RoomMeshes::centre(wall);
+                const auto from = place.handle_point(face);
+                const auto to = eyes.project(
+                    VectorMath::subtract(centre, VectorMath::scale(RoomMeshes::normal(wall), metres)));
+                if (!from || !to)
+                    return false;
+                place.mouseDown(test::mouse(place, *from, *from, test::LEFT, false));
+                place.mouseDrag(test::mouse(place, *to, *from, test::LEFT, true));
+                place.mouseUp(test::mouse(place, *to, *from, test::LEFT, true));
+                return true;
+            };
+            const Vector3 sized = session.setup().project.room.size;
+            const double player_x = session.setup().project.players[0].place.position.x;
+            const bool pulled = pull(RoomFace::front, 2.0);
+            const Vector3 longer_room = session.setup().project.room.size;
+            const bool front_out = pulled && std::fabs(longer_room.x - sized.x - 2.0) < 0.15 &&
+                                   longer_room.y == sized.y && creator->picked() == RoomFace::front &&
+                                   session.setup().project.players[0].place.position.x == player_x;
+            const bool undone_once = view.undo() && session.setup().project.room.size == sized;
+            const bool back_pulled = pull(RoomFace::back, 2.0);
+            const double grown = session.setup().project.room.size.x - sized.x;
+            const bool back_out = back_pulled && grown > 1.8 &&
+                                  std::fabs(session.setup().project.players[0].place.position.x - player_x - grown) <
+                                      1e-9;
+            const bool back_undone = view.undo() && session.setup().project.room.size == sized;
+            report.expect(front_out && undone_once && back_out && back_undone,
+                          "a wall's handle dragged two metres out: the room longer by them, one step undone; the back "
+                          "wall's carries the players along (they stay where they stood in the place)");
+
             creator->done().onClick();
             view.settle(); // the next frame
             const bool composed = view.room_creator() == nullptr;

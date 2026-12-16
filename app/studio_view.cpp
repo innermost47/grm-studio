@@ -147,6 +147,8 @@ void StudioView::refresh()
     stand_.refresh();
     show_picked(stand_.picked());
     roll_panel_.refresh();
+    if (creator_ != nullptr) // the room as it now is (undone, redone)
+        creator_->refresh();
     top_bar_.repaint();
 }
 

@@ -2,7 +2,10 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The room built while composing (session/room/room_editor.hpp): its size held between the smallest room and the
-// largest, the players kept inside with their stands, a face's material, a finish that keeps the size.
+// largest, the players kept inside with their stands, a face's material, a finish that keeps the size; a face moved by
+// its handle: the far walls and the ceiling grow the room as they are, the walls at the axes' origin move what is
+// inside along with the axes (so it stays where it stands), the floor stays.
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -101,5 +104,34 @@ int main()
     for (const PlacePreset& place : places::PRESETS)
         offered = offered && RoomEditor::held(place.size) == place.size;
     report.expect(offered, "every place offered within the sizes a shoebox can take");
+
+    // a face moved by its handle
+    Composition front = corner_player();
+    const Vector3 none = RoomEditor::move_face(front, RoomFace::front, 2.0);
+    report.expect(front.room.size == Vector3{10.0, 6.0, 2.8} && none == Vector3{} && front.players == before.players &&
+                      front.hand_pans == before.hand_pans,
+                  "the front wall moved out: the room 2 m longer, no one moved");
+    Composition back = corner_player();
+    const Vector3 shift = RoomEditor::move_face(back, RoomFace::back, 2.0);
+    const Pose& carried = back.players[0].place;
+    const Pose& carried_pan = back.hand_pans[0].pose;
+    report.expect(back.room.size == Vector3{10.0, 6.0, 2.8} && shift == Vector3{2.0, 0.0, 0.0} &&
+                      std::fabs(carried.position.x - 9.0) < CLOSE && carried.position.y == 5.0 &&
+                      std::fabs(carried_pan.position.x - pan_before.position.x - 2.0) < CLOSE,
+                  "the back wall moved out: the room 2 m longer, the player and their hand pan 2 m on along x "
+                  "(where they stood in the place)");
+    Composition right = corner_player();
+    const Vector3 in = RoomEditor::move_face(right, RoomFace::right, -10.0);
+    report.expect(right.room.size.y == rooms::SMALLEST_ROOM.y &&
+                      in == Vector3{0.0, rooms::SMALLEST_ROOM.y - 6.0, 0.0} &&
+                      std::fabs(right.players[0].place.position.y -
+                                std::min(5.0 + in.y, rooms::SMALLEST_ROOM.y - margin)) < CLOSE,
+                  "the right wall moved in past the smallest room: held there, the player moved by what it moved "
+                  "and kept inside");
+    Composition up = corner_player();
+    const Vector3 floor_kept = RoomEditor::move_face(up, RoomFace::floor, 1.0);
+    RoomEditor::move_face(up, RoomFace::ceiling, 1.0);
+    report.expect(floor_kept == Vector3{} && up.room.size == Vector3{8.0, 6.0, 3.8} && up.players == before.players,
+                  "the floor stays; the ceiling raised: the room 1 m higher, no one moved");
     return report.finish();
 }

@@ -12,7 +12,8 @@
 // hand pans: the dialog that chooses which (renders/studio_load.png). Between them, back at the listener's eyes, the
 // guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan
 // raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png). Then the room built, step one
-// of a project, as it is (renders/studio_room.png) and started from the live room offered (studio_room_live.png).
+// of a project, as it is (renders/studio_room.png), its front wall's handle held two metres out
+// (studio_room_handle.png), and started from the live room offered (studio_room_live.png).
 #include <array>
 #include <string>
 #include <vector>
@@ -25,6 +26,9 @@
 #include "app/roll/hand_pan_roll_panel.hpp"
 #include "app/widgets/room_view.hpp"
 #include "constants/places.hpp"
+#include "kit/vector_math.hpp"
+#include "models/room_mesh.hpp"
+#include "scene/geometry/room_meshes.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/conductor.hpp"
@@ -50,6 +54,7 @@ const juce::Point<float> GUIDE_TURN{-120.0f, 0.0f};  // turning it (30 degrees)
 const juce::Point<float> GUIDE_RAISE{0.0f, -40.0f};  // raising the hand pan
 constexpr std::size_t LIVE_ROOM = 3; // the live room, among the places offered
 static_assert(grms::places::PRESETS[LIVE_ROOM].name == "Live room");
+constexpr double PULLED = 2.0; // m: the front wall's handle held this far out
 constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
@@ -202,6 +207,21 @@ int main()
         grms::ui::RoomCreator* creator = view.room_creator();
         if (creator == nullptr || !capture(view, "studio_room.png"))
             return 1;
+        // the front wall's handle held two metres out, its measure told
+        grms::ui::PlaceView& place = creator->view();
+        const grms::RoomMesh mesh = grms::RoomMeshes::of(session.setup().project.room);
+        const grms::RoomPolygon& front = mesh.faces[static_cast<std::size_t>(grms::RoomFace::front)];
+        const auto held = place.handle_point(grms::RoomFace::front);
+        const auto pulled = place.camera().project(grms::VectorMath::subtract(
+            grms::RoomMeshes::centre(front), grms::VectorMath::scale(grms::RoomMeshes::normal(front), PULLED)));
+        if (!held || !pulled)
+            return 1;
+        place.mouseDown(grms::test::mouse(place, *held, *held, grms::test::LEFT, false));
+        place.mouseDrag(grms::test::mouse(place, *pulled, *held, grms::test::LEFT, true));
+        if (!capture(view, "studio_room_handle.png"))
+            return 1;
+        place.mouseUp(grms::test::mouse(place, *pulled, *held, grms::test::LEFT, true));
+        view.undo();
         const juce::Point<float> live = creator->place_point(LIVE_ROOM);
         creator->mouseUp(grms::test::mouse(*creator, live, live, grms::test::LEFT, false));
         play(DIVE_BLOCKS);

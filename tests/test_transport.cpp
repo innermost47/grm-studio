@@ -4,7 +4,7 @@
 // The song's clock (session/transport.hpp) and a part played along it (session/parts/part_playback.hpp), against GRM
 // Hand Pan v0.2.3 bit for bit: the clock played, paused, stopped and its tempo changed over blocks of every size; the
 // strikes of grooves drawn at random, each at its sample of each block, in the same order (v0.2.3's BlockStrikes). A
-// finger the part holds is lifted when the transport stops or pauses, and when the part changes.
+// finger the part holds is lifted when the transport stops or pauses, when the clock is moved, and when the part changes.
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
@@ -196,5 +196,13 @@ int main()
                       }) &&
                       lifted_on([](Transport&, PartPlayback& playback, const auto& keep) { playback.set(nullptr, keep); }),
                   "a muted note's finger lifted when the transport stops, pauses, or the part changes");
+    double located = -1.0;
+    report.expect(lifted_on([&](Transport& clock, PartPlayback& playback, const auto& keep) {
+                      clock.locate(5.0); // between the strike (beat 0) and its lift (beat 2) of the next loop
+                      const ClockBlock block = clock.advance(RATE, 128);
+                      located = block.playing && block.jumped ? block.start_beat : -1.0;
+                      playback.gather(block, 128, keep);
+                  }) && located == 5.0,
+                  "the clock moved to a beat, still playing: there at the next block, the finger held lifted");
     return report.finish();
 }

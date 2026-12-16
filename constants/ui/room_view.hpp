@@ -30,4 +30,11 @@ inline constexpr double FIELD_DRAWN = 0.6;    // a field drawn at this share of 
 inline constexpr float SHELL_TINT = 0.15f;    // the accent over a silent instrument's body
 inline constexpr float SHELL_GLOW = 0.5f;     // and more of it as it sounds
 inline constexpr float LINE_ALPHA = 0.7f;     // the room's edges and floor lines
+
+// diving into an instrument (ticket 14): the view glides from the listener's eyes to its player's place, this far
+// behind it along its axis, at the listener's height, in this long (eased in and out); its roll fades in over the
+// last part of the way, from this depth on
+inline constexpr double DIVE_DISTANCE = 0.7;  // m
+inline constexpr double DIVE_SECONDS = 0.6;   // s
+inline constexpr double DIVE_FADE_FROM = 0.6; // of the way
 } // namespace grms::ui::room_view

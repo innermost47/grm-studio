@@ -5,7 +5,7 @@
 // a place, duplicated beside themselves, moved (and selected), removed (the selection cleared); bars and repeats held
 // within their bounds; an instrument's part set on a section (the others resting), a removed part forgotten by every
 // section and the later ones moved up; the loop over a selection given in either order; a new section named with the
-// first free rehearsal letter.
+// first free rehearsal letter; a section followed through moves, removals and insertions.
 #include <string>
 #include <vector>
 
@@ -80,5 +80,13 @@ int main()
     ConductorEditor::add(letters, named("C"));
     report.expect(ConductorEditor::next_name(letters) == "B" && ConductorEditor::next_name(Conductor{}) == "A",
                   "a new section named with the first free rehearsal letter");
+    // a section followed through the changes (the one listened to while it is composed): A B C D
+    report.expect(ConductorEditor::after_move(1, 1, 3) == 3 && ConductorEditor::after_move(2, 1, 3) == 1 &&
+                      ConductorEditor::after_move(1, 3, 0) == 2 && ConductorEditor::after_move(0, 2, 3) == 0,
+                  "a section followed when one is moved: itself, or those between shifted by one");
+    report.expect(ConductorEditor::after_remove(2, 2) == -1 && ConductorEditor::after_remove(3, 1) == 2 &&
+                      ConductorEditor::after_remove(0, 1) == 0 && ConductorEditor::after_insert(1, 1) == 2 &&
+                      ConductorEditor::after_insert(0, 1) == 0,
+                  "and when one is removed (gone with it) or put before it");
     return report.finish();
 }

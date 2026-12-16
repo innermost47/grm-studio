@@ -6,7 +6,8 @@
 // (each strike's beat, flam offset, note, velocity, place; where each section lies, which plays at a beat, the place
 // heard in a loop), over pieces drawn at random, played through or looped on a selection. Two instruments: a part
 // shorter than its section loops in it, a longer one is cut at its end, a finger still laid there is lifted at the end,
-// an instrument resting plays nothing; a piece played once is not looped.
+// an instrument resting plays nothing; a piece played once is not looped; where an instrument is in its part at
+// each place of the piece.
 #include <algorithm>
 #include <cstddef>
 #include <random>
@@ -220,6 +221,14 @@ int main()
                   "a two-bar part in a one-bar section: cut at its end, its muted note lifted there, each time");
     report.expect(songs[0].length_beats == 24.0 && songs[1].length_beats == 24.0 && !songs[0].loop,
                   "every instrument's piece as long as the sections, rests included, played once");
+    const std::vector<SectionSpan> two_spans = SongCompiler::spans(two);
+    report.expect(SongCompiler::part_beat(two, two_spans, 6.5, 0, 0, 4.0) == 2.5 &&
+                      SongCompiler::part_beat(two, two_spans, 21.0, 1, 0, 8.0) == 1.0 &&
+                      SongCompiler::part_beat(two, two_spans, 6.5, 1, 0, 8.0) == -1.0 &&
+                      SongCompiler::part_beat(two, two_spans, 6.5, 0, 1, 4.0) == -1.0 &&
+                      SongCompiler::part_beat(two, two_spans, 30.0, 0, 0, 4.0) == -1.0,
+                  "where an instrument is in its part: looped in its section, again at each repeat; -1 resting, in "
+                  "another part, after the piece");
     report.expect(SongCompiler::compile(Conductor{}, both)[0].gestures.empty(), "no section: nothing played");
     return report.finish();
 }

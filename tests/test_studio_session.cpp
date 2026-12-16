@@ -7,16 +7,23 @@
 // and the hand pan still heard; a head not measured at the rate asked is refused. Two hand pans (D Kurd, D Celtic)
 // played by one player (ticket 27): twenty points; a keyboard note only the second has is played on it (the first
 // singing with it through the air, far below), one only the first has on the first; a hand pan no player of the
-// session plays is refused.
+// session plays is refused; one of them alone, the other not heard. A section listened to while it is composed: looped
+// from its start, then the clock left at its start in the piece; the hands a rehearsal tells are the audio thread's: a
+// hit told refused is refused at each loop.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "constants/handpan/scales.hpp"
+#include "instruments/handpan/pattern_editor.hpp"
+#include "models/hand.hpp"
+#include "models/listening.hpp"
 #include "models/gesture.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
@@ -102,6 +109,59 @@ int main()
     report.expect(session.scene() != first && !session.scene_error(), "the listener moved: the scene designed again");
     report.expect(heard(session, handpan::D_KURD[4]) > 0.0f, "and the hand pan still heard");
 
+    handpan::HandPanPart one_bar{"verse", {}};
+    one_bar.pattern.hits = {{0, 0}};
+    Conductor piece;
+    Section intro, verse; // the intro rests; the verse, two bars, plays the part
+    verse.bars = 2;
+    verse.parts = {0};
+    piece.sections = {intro, verse};
+    session.set_parts(0, {one_bar});
+    session.set_conductor(piece);
+    const double in_piece = session.part_beat(0, 0, 5.0);
+    std::vector<float> left(BLOCK), right(BLOCK);
+    const auto clock_after = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b)
+            session.graph().process(left.data(), right.data(), BLOCK);
+        return session.transport().shown_beat();
+    };
+    session.transport().play();
+    const double going = clock_after(100);
+    session.listen({1, Listening::TUTTI});
+    const double entered = clock_after(1);
+    const bool looped = session.part_beat(0, 0, 2.0) == 2.0 && session.part_beat(0, 0, 9.5) == 1.5 &&
+                        session.played_conductor().loop && session.played_conductor().selected_first == 1 &&
+                        !session.setup().conductor.loop;
+    session.transport().stop();
+    clock_after(1);
+    session.listen({});
+    const double left_at = clock_after(1);
+    clock_after(static_cast<int>(RATE / BLOCK)); // a second: the player's hands at rest before what follows
+    report.expect(in_piece == 1.0 && going > 0.0 && entered == 0.0 && looped && left_at == 4.0 &&
+                      session.part_beat(0, 0, 2.0) == -1.0,
+                  "a section listened to: looped from its start (the conductor unchanged); left, the clock at its "
+                  "start in the piece, where it goes on playing");
+
+    // the ding forced on the right hand twice a sixteenth apart at 240 BPM (62.5 ms; a finger needs ~160 ms [H24]):
+    // the rehearsal tells the second refused, and the audio thread refuses it at each loop
+    handpan::HandPanPart fast{"fast", handpan::PatternEditor::blank({4, 4}, 1)};
+    fast.pattern.hits = {{0, 0, 0.0, 0.0, 0.5, HandChoice::right}, {1, 0, 0.0, 0.0, 0.5, HandChoice::right}};
+    session.set_tempo(240.0);
+    session.set_parts(0, {fast});
+    session.listen({1, Listening::TUTTI});
+    const std::vector<std::optional<Hand>> told = session.rehearse(0, 0);
+    const std::uint64_t refused_before = session.refused(0);
+    session.transport().play();
+    const int two_loops = static_cast<int>(2.0 * RATE / BLOCK); // a bar of 4 beats at 240 BPM: 1 s
+    for (int b = 0; b < two_loops; ++b)
+        session.graph().process(left.data(), right.data(), BLOCK);
+    session.transport().stop();
+    report.expect(told == std::vector<std::optional<Hand>>{Hand::right, std::nullopt} &&
+                      session.refused(0) - refused_before == 2,
+                  "the hand of each hit told by rehearsing the part = what the audio thread plays: the refused hit "
+                  "refused at each loop");
+    session.listen({});
+
     bool refused = false;
     try
     {
@@ -134,6 +194,35 @@ int main()
     const std::vector<float> first_only = radiated(both, keyboard(b_flat3), 2);
     report.expect(first_only[0] > 0.0f && first_only[1] < second[1], "one only the first has: played on the first");
     report.expect(both.refused(0) == 0, "nothing refused: the notes far apart in time");
+    Conductor duet;
+    Section together;
+    together.parts = {0, 0};
+    duet.sections = {together};
+    both.set_parts(0, {one_bar});
+    both.set_parts(1, {one_bar});
+    both.set_conductor(duet);
+    const bool tutti = both.part_beat(0, 0, 1.0) == 1.0 && both.part_beat(1, 0, 1.0) == 1.0;
+    both.listen({0, 1});
+    report.expect(tutti && both.part_beat(0, 0, 1.0) == -1.0 && both.part_beat(1, 0, 1.0) == 1.0,
+                  "one instrument alone: the others not heard");
+    both.listen({});
+    handpan::HandPanPart first_hit{"first", handpan::PatternEditor::blank({4, 4}, 1)};
+    first_hit.pattern.hits = {{0, 0, 0.0, 0.0, 0.5, HandChoice::right}};
+    handpan::HandPanPart second_hit{"second", handpan::PatternEditor::blank({4, 4}, 1)};
+    second_hit.pattern.hits = {{1, 0, 0.0, 0.0, 0.5, HandChoice::right}};
+    both.set_tempo(240.0);
+    both.set_parts(0, {first_hit});
+    both.set_parts(1, {second_hit});
+    const bool busy = both.rehearse(1, 0) == std::vector<std::optional<Hand>>{std::nullopt}; // both play together
+    Section rest_first = together;
+    rest_first.parts = {Section::NO_PART, 0};
+    duet.sections = {rest_first, together};
+    both.set_conductor(duet);
+    const bool alone_first = both.rehearse(1, 0) == std::vector<std::optional<Hand>>{Hand::right};
+    both.listen({1, Listening::TUTTI});
+    report.expect(busy && alone_first && both.rehearse(1, 0) == std::vector<std::optional<Hand>>{std::nullopt},
+                  "a player at two hand pans rehearsed in the section: the right hand that just struck one refuses "
+                  "the other's hit, which it plays where the first rests");
 
     bool unplayed = false;
     try

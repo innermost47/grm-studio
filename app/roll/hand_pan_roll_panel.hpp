@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// A hand pan's part composed (ticket 14): the roll (app/roll/hand_pan_roll.hpp) between its header (the part, its
+// bars and signature, the player's strong hand: app/roll/roll_header.hpp) and its commands (app/roll/roll_toolbar.hpp).
+// A part is composed on a card (Anthony, 16/12/2026): the card is looped with all its instruments (or this one alone),
+// the part's changes heard as they are made; the part chosen or made is the one the card plays. Leaving gives the
+// piece back, its clock at the card's start.
+#pragma once
+
+#include <cstddef>
+#include <functional>
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "app/audio/studio_audio.hpp"
+#include "app/roll/hand_pan_roll.hpp"
+#include "app/roll/roll_header.hpp"
+#include "app/roll/roll_toolbar.hpp"
+
+namespace grms::ui
+{
+class HandPanRollPanel : public juce::Component
+{
+public:
+    explicit HandPanRollPanel(StudioAudio& audio);
+
+    // asked to leave (the back button, Escape with nothing selected)
+    std::function<void()> on_leave;
+    // the session's parts or player changed (the cards show them again)
+    std::function<void()> on_changed;
+
+    // the part hand pan `instrument` plays on section `section` composed, the section looped
+    void compose(std::size_t instrument, int section);
+    // the piece played again
+    void leave();
+    // the session opened or changed elsewhere: read again (the card followed where it moved; gone, left)
+    void refresh();
+    // the section composed on (Listening::PIECE: none), the instrument
+    int section() const { return section_; }
+    std::size_t instrument() const { return instrument_; }
+
+    HandPanRoll& roll() { return roll_; }
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+
+private:
+    void command(RollToolbar::Command command);
+    void told();
+    void listen();
+    void show_part(int part);
+    void show_header();
+
+    StudioAudio& audio_;
+    std::size_t instrument_ = 0;
+    int section_ = -1;
+    bool solo_ = false;
+    RollHeader header_;
+    HandPanRoll roll_;
+    RollToolbar toolbar_;
+};
+} // namespace grms::ui

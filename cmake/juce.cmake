@@ -72,8 +72,15 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/instrument_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/section_card.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/choice_stepper.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/split_handle.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/transport_bar.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll_panel.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/roll_header.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/roll_painter.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/roll_toolbar.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
     ${PROJECT_SOURCE_DIR}/app/room/head_dial.cpp
     ${PROJECT_SOURCE_DIR}/app/room/room_camera.cpp

@@ -32,6 +32,17 @@ public:
 
     // called when the view moved the listener or an instrument
     std::function<void()> on_moved;
+    // called when an instrument is double-clicked: to dive into it
+    std::function<void(std::size_t)> on_open;
+    // called at each frame the view glides into or out of an instrument: how deep it is (0 the listener's eyes, 1
+    // the player's place)
+    std::function<void(double)> on_depth;
+
+    // the view glides to instrument `instrument`'s player's place, or back to the listener's eyes (the listener does
+    // not move: what is heard stays where it is heard)
+    void dive(std::size_t instrument);
+    void surface();
+    double depth() const { return depth_; }
 
     // a frame of the display at `seconds` (VBlankAttachment; also for a view drawn without a display): each
     // instrument's glow follows the level it radiated
@@ -41,6 +52,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    void mouseDoubleClick(const juce::MouseEvent& event) override;
 
 private:
     enum class Drag
@@ -52,6 +64,10 @@ private:
     };
 
     RoomCamera camera() const;
+    // where the eyes are: the listener's, gliding to the player's of the instrument dived into
+    Pose eyes() const;
+    // the depth one frame later, `elapsed` seconds on
+    void glide(double elapsed);
     void paint_room(juce::Graphics& g, const RoomCamera& camera) const;
     void paint_labels(juce::Graphics& g, const RoomCamera& camera) const;
     void paint_head(juce::Graphics& g) const;
@@ -69,6 +85,8 @@ private:
     std::vector<HandPanFigure> figures_;
     std::vector<float> glow_db_;       // each instrument's level as lit, falling back after a strike
     double last_frame_ = 0.0;
+    std::size_t dived_ = 0;           // the instrument dived into, or last dived into
+    double depth_ = 0.0, deep_ = 0.0; // how deep the view is, and how deep it glides to (0 or 1)
 
     Drag drag_ = Drag::none;
     std::optional<std::size_t> pressed_; // the instrument under the press

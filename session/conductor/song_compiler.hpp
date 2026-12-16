@@ -61,6 +61,18 @@ public:
         return length > 0.0 ? start + std::fmod(std::max(0.0, beat), length) : beat;
     }
 
+    // the song's beat at which section `section` starts, as the clock plays the piece (from the loop's first section
+    // when it loops); -1 when it is not played
+    static double section_beat(const Conductor& conductor, const std::vector<SectionSpan>& spans, int section)
+    {
+        int first = 0, last = -1;
+        played_range(conductor, first, last);
+        if (section < first || section > last || section >= static_cast<int>(spans.size()))
+            return -1.0;
+        const double origin = conductor.loop ? spans[static_cast<std::size_t>(first)].start : 0.0;
+        return spans[static_cast<std::size_t>(section)].start - origin;
+    }
+
     // the section playing at the place `place` of the piece, -1 before it or after its end
     static int section_at(const std::vector<SectionSpan>& spans, double place)
     {
@@ -68,6 +80,21 @@ public:
             if (place >= spans[i].start && place < spans[i].start + spans[i].length)
                 return static_cast<int>(i);
         return -1;
+    }
+
+    // where instrument `instrument` is in part `part` (`part_length` quarter notes long) at the place `place` of the
+    // piece, as compile lays it (from the section's start, again at each repeat); -1 when it rests there or plays
+    // another part
+    static double part_beat(const Conductor& conductor, const std::vector<SectionSpan>& spans, double place,
+                            std::size_t instrument, int part, double part_length)
+    {
+        const int at = section_at(spans, place);
+        if (at < 0 || part < 0 || part_length <= 0.0 ||
+            conductor.sections[static_cast<std::size_t>(at)].part_of(instrument) != part)
+            return -1.0;
+        const double in_section = place - spans[static_cast<std::size_t>(at)].start;
+        return std::fmod(std::fmod(in_section, conductor.sections[static_cast<std::size_t>(at)].once_beats()),
+                         part_length);
     }
 
     // the piece for each instrument, `parts[i]` instrument i's parts compiled each once, their lifts left where their

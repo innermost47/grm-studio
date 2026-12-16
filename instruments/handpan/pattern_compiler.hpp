@@ -62,7 +62,7 @@ public:
             grace = k > 0 && same_place(hits[order[k - 1]], hits[order[k]]) ? grace + 1 : 0;
             const PatternHit& hit = hits[order[k]];
             const int note = notes[static_cast<std::size_t>(hit.field)];
-            PartGesture played{hit.step * pattern.step_beats(), -grace * parts::FLAM_GAP, {}};
+            PartGesture played{hit.step * pattern.step_beats(), -grace * parts::FLAM_GAP, {}, static_cast<int>(order[k])};
             Gesture& g = played.gesture;
             g.instrument = instrument;
             g.note = note;
@@ -76,6 +76,7 @@ public:
                 g.press = std::clamp(hit.press, 0.0, 1.0);
                 g.held = true;
                 gestures.push_back(lift(pattern, hit, instrument, note, looped));
+                gestures.back().hit = static_cast<int>(order[k]);
             }
             gestures.push_back(played);
         }

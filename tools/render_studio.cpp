@@ -4,7 +4,8 @@
 // The studio's window, saved for Anthony to look at in renders/studio.png at the root (and for the README): the first
 // session (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, given two parts (a groove,
 // a fill) and three sections (the groove, the fill twice, the groove again), the piece played for three seconds, the
-// window drawn as its display would draw it then.
+// window drawn as its display would draw it then (renders/studio.png); then the view dived into the hand pan, its
+// groove composed in the roll while it plays alone (renders/studio_roll.png).
 #include <array>
 #include <vector>
 
@@ -26,6 +27,7 @@ namespace
 constexpr double RATE = 48000.0;
 constexpr int BLOCK = 128;
 constexpr int BLOCKS = 1125;      // three seconds
+constexpr int DIVE_BLOCKS = 375;  // one second: the view dived, the groove playing alone
 constexpr double FRAME = 1.0 / 60.0; // s
 // a groove of one bar: the ding on the beats, two fields between, a muted note, an octave harmonic
 grms::handpan::HandPanPart groove()
@@ -93,6 +95,21 @@ int main()
             }
         }
         if (!grms::tools::capture_png(view, juce::File(GRMS_RENDERS_DIR).getChildFile("studio.png")))
+            return 1;
+
+        // dived into the hand pan, composing its groove while it plays alone
+        view.compose(0, 1);
+        for (int b = 0; b < DIVE_BLOCKS; ++b)
+        {
+            audio.process(outputs.data(), 2, BLOCK);
+            seconds += BLOCK / RATE;
+            if (seconds >= next_frame)
+            {
+                view.advance(seconds);
+                next_frame += FRAME;
+            }
+        }
+        if (!grms::tools::capture_png(view, juce::File(GRMS_RENDERS_DIR).getChildFile("studio_roll.png")))
             return 1;
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

@@ -3,7 +3,7 @@
 //
 // The studio remembers its window from one launch to the next: nothing at the first launch (the window then fills the
 // screen), the state written when it quits read back at the next launch, a state that does not parse refused (the
-// window then fills the screen), the file in the user's settings folder.
+// window then fills the screen), the file in the user's settings folder; the conductor's height as it was dragged.
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/preferences/studio_preferences.hpp"
@@ -28,6 +28,11 @@ int main()
     const juce::String windowed = "200 100 1000 700";
     ui::StudioPreferences(file).set_window_state(windowed);
     report.expect(ui::StudioPreferences(file).window_state() == windowed, "a window left smaller is opened smaller");
+    const bool none = ui::StudioPreferences(file).conductor_height() == 0;
+    ui::StudioPreferences(file).set_conductor_height(340);
+    report.expect(none && ui::StudioPreferences(file).conductor_height() == 340 &&
+                      ui::StudioPreferences(file).window_state() == windowed,
+                  "the conductor's height: none at first, then as it was dragged, the window's state kept");
 
     const juce::ScopedJuceInitialiser_GUI gui;
     juce::ResizableWindow window("probe", false);

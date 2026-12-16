@@ -30,4 +30,12 @@ void StudioPreferences::set_window_state(const juce::String& state)
     file_.setValue(preferences::WINDOW_STATE, state);
     file_.saveIfNeeded();
 }
+
+int StudioPreferences::conductor_height() { return file_.getIntValue(preferences::CONDUCTOR_HEIGHT, 0); }
+
+void StudioPreferences::set_conductor_height(int height)
+{
+    file_.setValue(preferences::CONDUCTOR_HEIGHT, height);
+    file_.saveIfNeeded();
+}
 } // namespace grms::ui

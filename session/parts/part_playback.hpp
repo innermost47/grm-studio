@@ -5,7 +5,7 @@
 // the part looped from the song's start (or played once from it: a piece), each gesture of a block at its sample, floor((beat - start) / beats per
 // sample), in the part's order (the graph orders them by sample, stably). A flam's grace before the part's first beat is
 // played at the end of the loop before. A finger the part holds (a muted note's, a harmonic's) is lifted when the
-// transport stops or pauses, and when the part changes: none stays laid, its hand held, with no lift to come.
+// transport stops or pauses, when the clock jumps, and when the part changes: none stays laid, its hand held, with no lift to come.
 // Nothing allocated.
 #pragma once
 
@@ -39,10 +39,13 @@ public:
         part_ = part;
     }
 
-    // the gestures of `block` (of `samples` samples): emit(sample, gesture); stopped or paused, the fingers held lifted
+    // the gestures of `block` (of `samples` samples): emit(sample, gesture); stopped or paused, or the clock moved
+    // elsewhere, the fingers held lifted (their lifts are not where it goes)
     template <class Emit>
     void gather(const ClockBlock& block, int samples, Emit emit)
     {
+        if (block.jumped)
+            release(emit);
         if (!block.playing || block.beats_per_sample <= 0.0 || samples <= 0)
         {
             release(emit);

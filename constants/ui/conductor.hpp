@@ -9,13 +9,16 @@
 
 namespace grms::ui::conductor
 {
-inline constexpr int PANEL_HEIGHT = 212;
+inline constexpr int PANEL_HEIGHT = 212; // at the first launch, then as the user drags it
+inline constexpr int PANEL_MIN = 120;
 inline constexpr int TRANSPORT_WIDTH = 244;
 inline constexpr int CARD_WIDTH = 184;
 inline constexpr int CARD_HEADER = 48; // its name, then its bars and repeats
 inline constexpr int PART_ROW = 40;    // an instrument: its part's name over its miniature
 inline constexpr int PROGRESS = 3;     // the bar along a card's top that fills as it plays
 inline constexpr int DRAG_THRESHOLD = 4; // px a press must travel before it drags a card
+inline constexpr int STEPPER_ARROW = 10; // px of each arrow of a value chosen in place, shown when the mouse is over it
+inline constexpr float ROW_TINT = 0.12f; // opacity of the accent behind the row composed, or playing the part composed
 
 // the bars and repeats a section's menu offers
 inline constexpr std::array<int, 8> BAR_CHOICES{1, 2, 3, 4, 6, 8, 12, 16};

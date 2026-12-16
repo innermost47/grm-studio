@@ -30,4 +30,8 @@ inline constexpr int SECTION_REPEATS_MAX = 16;
 
 // ---- a flam: the second finger lands this long after the first (each grace this much earlier than the next)
 inline constexpr double FLAM_GAP = 0.03; // s
+
+// ---- a part rehearsed by its player (instruments/handpan/part_rehearsal.hpp), to tell the roll which hand plays each
+// hit: the loop played this many times, the last one told (the first starts with both hands free, as a loop never does)
+inline constexpr int REHEARSAL_PASSES = 2;
 } // namespace grms::parts

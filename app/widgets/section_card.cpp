@@ -3,6 +3,7 @@
 #include "app/widgets/section_card.hpp"
 
 #include "app/style/typefaces.hpp"
+#include "app/widgets/music_text.hpp"
 #include "app/widgets/part_miniature.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
@@ -11,20 +12,10 @@
 
 namespace grms::ui
 {
-namespace
-{
-juce::String bars_and_repeats(const Section& section)
-{
-    const juce::String bars = juce::String(section.bars) + (section.bars == 1 ? " bar" : " bars");
-    const juce::String signature = juce::String(section.signature.numerator) + "/" +
-                                   juce::String(section.signature.denominator);
-    const juce::String times = section.repeats > 1 ? juce::String::fromUTF8("  \xc3\x97") + juce::String(section.repeats)
-                                                   : juce::String();
-    return bars + "  " + signature + times;
-}
-} // namespace
-
-SectionCard::SectionCard() : menu_("Section", Icon::menu)
+SectionCard::SectionCard()
+    : duplicate_("Duplicate this section", Icon::duplicate), remove_("Remove this section", Icon::remove),
+      bars_("Bars: scroll, or click either side"), signature_("Signature: scroll, or click either side"),
+      repeats_("Repeats: scroll, or click either side")
 {
     name_.setFont(Typefaces::get().strong(typography::BODY));
     name_.setColour(juce::Label::textColourId, juce::Colour(colours::TEXT));
@@ -33,20 +24,59 @@ SectionCard::SectionCard() : menu_("Section", Icon::menu)
         if (on_rename)
             on_rename(name_.getText());
     };
-    menu_.onClick = [this] {
-        if (on_menu)
-            on_menu();
+    duplicate_.onClick = [this] {
+        if (on_duplicate)
+            on_duplicate();
     };
-    addAndMakeVisible(name_);
-    addAndMakeVisible(menu_);
+    remove_.onClick = [this] {
+        if (on_remove)
+            on_remove();
+    };
+    bars_.on_step = [this](int step) {
+        if (on_bars)
+            on_bars(step);
+    };
+    signature_.on_step = [this](int step) {
+        if (on_signature)
+            on_signature(step);
+    };
+    repeats_.on_step = [this](int step) {
+        if (on_repeats)
+            on_repeats(step);
+    };
+    for (juce::Component* c :
+         std::initializer_list<juce::Component*>{&name_, &duplicate_, &remove_, &bars_, &signature_, &repeats_})
+        addAndMakeVisible(c);
 }
 
-void SectionCard::show(const Section& section, std::vector<Row> rows, bool selected)
+void SectionCard::show(const Section& section, std::vector<Row> rows, bool selected, bool focused)
 {
     section_ = section;
     rows_ = std::move(rows);
     selected_ = selected;
+    focused_ = focused;
     name_.setText(juce::String(section.name), juce::dontSendNotification);
+    bars_.show(MusicText::bars(section.bars));
+    signature_.show(MusicText::signature(section.signature));
+    repeats_.show(juce::String::fromUTF8("\xc3\x97") + juce::String(section.repeats), section.repeats <= 1);
+    while (parts_.size() > rows_.size())
+        parts_.pop_back();
+    while (parts_.size() < rows_.size())
+    {
+        const std::size_t row = parts_.size();
+        auto part = std::make_unique<ChoiceStepper>("The part played here: scroll, or click either side; "
+                                                    "double-click the row to compose it");
+        part->set_justification(juce::Justification::centredRight);
+        part->on_step = [this, row](int step) {
+            if (on_part)
+                on_part(row, step);
+        };
+        addAndMakeVisible(*part);
+        parts_.push_back(std::move(part));
+    }
+    for (std::size_t r = 0; r < rows_.size(); ++r)
+        parts_[r]->show(rows_[r].pattern != nullptr ? rows_[r].part : juce::String("rest"), rows_[r].pattern == nullptr);
+    resized();
     repaint();
 }
 
@@ -76,8 +106,23 @@ int SectionCard::preferred_height(std::size_t rows)
 void SectionCard::resized()
 {
     auto header = getLocalBounds().removeFromTop(conductor::CARD_HEADER).reduced(spacing::MD, spacing::SM);
-    menu_.setBounds(header.removeFromRight(dimensions::ICON_BUTTON).removeFromTop(dimensions::ICON_BUTTON));
-    name_.setBounds(header.removeFromTop(dimensions::ICON_BUTTON).withTrimmedLeft(-spacing::XS));
+    auto top = header.removeFromTop(dimensions::ICON_BUTTON);
+    remove_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
+    top.removeFromRight(spacing::XS);
+    duplicate_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
+    name_.setBounds(top.withTrimmedLeft(-spacing::XS));
+    header.setX(header.getX() - conductor::STEPPER_ARROW); // the arrows outside the card's text column
+    for (ChoiceStepper* stepper : {&bars_, &signature_, &repeats_})
+        stepper->setBounds(header.removeFromLeft(stepper->preferred_width()));
+
+    auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(spacing::MD, 0);
+    for (std::size_t r = 0; r < parts_.size(); ++r)
+    {
+        auto area = rows.removeFromTop(conductor::PART_ROW);
+        auto label = area.removeFromTop(static_cast<int>(typography::CAPTION) + spacing::SM).withTrimmedTop(spacing::XS);
+        const int width = std::min(parts_[r]->preferred_width(), label.getWidth() / 2 + conductor::STEPPER_ARROW);
+        parts_[r]->setBounds(label.removeFromRight(width).translated(conductor::STEPPER_ARROW, 0));
+    }
 }
 
 void SectionCard::paint(juce::Graphics& g)
@@ -85,8 +130,8 @@ void SectionCard::paint(juce::Graphics& g)
     const auto bounds = getLocalBounds().toFloat().reduced(borders::HAIRLINE / 2.0f);
     g.setColour(juce::Colour(colours::PANEL));
     g.fillRoundedRectangle(bounds, borders::CORNER);
-    g.setColour(juce::Colour(selected_ ? colours::ACCENT : colours::LINE));
-    g.drawRoundedRectangle(bounds, borders::CORNER, borders::HAIRLINE);
+    g.setColour(juce::Colour(selected_ || focused_ ? colours::ACCENT : colours::LINE));
+    g.drawRoundedRectangle(bounds, borders::CORNER, focused_ ? borders::RING : borders::HAIRLINE);
     if (playing_)
     {
         auto track = bounds.withHeight(static_cast<float>(conductor::PROGRESS)).reduced(borders::CORNER, 0.0f);
@@ -94,25 +139,23 @@ void SectionCard::paint(juce::Graphics& g)
         g.fillRect(track.withWidth(track.getWidth() * static_cast<float>(progress_)));
     }
 
-    auto header = getLocalBounds().removeFromTop(conductor::CARD_HEADER).reduced(spacing::MD, spacing::SM);
-    header.removeFromTop(dimensions::ICON_BUTTON);
-    g.setFont(Typefaces::get().body(typography::CAPTION));
-    g.setColour(juce::Colour(colours::TEXT_DIM));
-    g.drawText(bars_and_repeats(section_), header, juce::Justification::centredLeft);
-
     auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(spacing::MD, 0);
-    for (const Row& row : rows_)
+    for (std::size_t r = 0; r < rows_.size(); ++r)
     {
+        const Row& row = rows_[r];
         auto area = rows.removeFromTop(conductor::PART_ROW);
+        if (row.composed)
+        {
+            g.setColour(juce::Colour(colours::ACCENT).withAlpha(conductor::ROW_TINT));
+            g.fillRect(area.expanded(spacing::MD, 0).withTrimmedTop(static_cast<int>(borders::HAIRLINE)));
+        }
         g.setColour(juce::Colour(colours::LINE));
         g.drawHorizontalLine(area.getY(), static_cast<float>(area.getX()), static_cast<float>(area.getRight()));
         auto label = area.removeFromTop(static_cast<int>(typography::CAPTION) + spacing::SM).withTrimmedTop(spacing::XS);
         g.setFont(Typefaces::get().body(typography::CAPTION));
         g.setColour(juce::Colour(colours::TEXT_DIM));
-        g.drawText(row.instrument, label, juce::Justification::centredLeft, true);
-        g.setColour(juce::Colour(row.pattern != nullptr ? colours::TEXT : colours::TEXT_DIM));
-        g.drawText(row.pattern != nullptr ? row.part : juce::String("rest"), label, juce::Justification::centredRight,
-                   true);
+        const int beside = r < parts_.size() ? parts_[r]->getWidth() - conductor::STEPPER_ARROW + spacing::XS : 0;
+        g.drawText(row.instrument, label.withTrimmedRight(beside), juce::Justification::centredLeft, true);
         if (row.pattern != nullptr)
         {
             const int steps = static_cast<int>(section_.once_beats() / row.pattern->step_beats() + 0.5);

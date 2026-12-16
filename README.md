@@ -20,10 +20,18 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
   Turn the head, and the view and the sound turn together.
 - **What glows is the physics.** Rings follow the level an instrument really radiates; a link between two
   instruments lights with the energy their sympathy really exchanges.
-- **Step into an instrument.** Click it and you stand in front of it, with its roll and its **parts** ("verse groove",
-  "fill", "chorus"). Deeper, its tone fields and their modes.
+- **Step into an instrument.** Double-click it, or a card's row, and the view glides to the player's place: its roll
+  opens on the part that card plays, the card looped with all its instruments (or this one alone), every change heard
+  at once. Each hit is drawn in the hand the player strikes it with; a hit no hand can reach in time is drawn crossed
+  out: the instrument says no. Click another card and the roll follows; leave, and the piece plays on from that card.
+  Deeper, later, its tone fields and their modes.
+
+![The hand pan roll: the verse's groove, each hit in the hand that plays it, the verse card outlined below](docs/images/studio_roll.png)
+
 - **The conductor.** A piece is written like a rehearsal sheet: sections (intro, verse, chorus...), each a card saying
-  which part every instrument plays, with a miniature of each part so you need not know them by heart. Repeats and
+  which part every instrument plays, with a miniature of each part so you need not know them by heart. No menu to
+  open: bars, signature, repeats and each instrument's part are chosen in place (scroll, or click either side); drag
+  the bar above the cards to give them more room. Repeats and
   jumps, automation per section or for the whole piece, and moving in the room as an automation of its own.
 - **Live, the same conductor.** Playing live is directing the form, as a band leader cues a band: next section, stay
   on the chorus until my cue, jump to the coda, on the bar.
@@ -34,7 +42,8 @@ colours heated steel takes, from straw to blue.
 ## Status
 
 **Early development.** The application opens a room with a hand pan you can strike, move and hear binaurally, and a
-conductor whose cards (sections) you add, reorder and play; composing parts in the hand pan roll comes next. The studio is being built from the GRM instruments that
+conductor whose cards (sections) you add, reorder and play, and the hand pan roll where the parts are composed, card by
+card. The studio is being built from the GRM instruments that
 already exist, in milestones chosen so that nothing is done twice ([architecture](docs/architecture.md), section 11):
 
 1. **The kit** (done): a lock-free mailbox, the solver worker, measured values and network helpers, calibrations
@@ -45,8 +54,8 @@ already exist, in milestones chosen so that nothing is done twice ([architecture
    (done: image sources and a feedback delay network, heard through measured heads, sources and listener that move
    without a click); the design system (done); the real-time budget (measured, then solved on each machine at
    start-up: the paths go to the most energetic reflections, on several cores); the session, the room seen from the
-   listener, sympathy through the room's air, parts, the transport and the conductor's cards (done); next, the hand
-   pan roll and saving a project.
+   listener, sympathy through the room's air, parts, the transport, the conductor's cards and the hand pan roll
+   (done); next, variations of a card and saving a project.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

@@ -21,6 +21,12 @@ inline constexpr std::uint32_t TEXT_DIM = palette::STEEL_GREY; // captions, seco
 inline constexpr std::uint32_t ACCENT = palette::STRAW;        // values, what is on, what is selected
 inline constexpr std::uint32_t SIGNAL = palette::BLUE;         // what plays: the playhead, a sounding note
 
+// a player's two hands, told apart at a glance (warm the right, cool the left), and what no hand can play (a roll's
+// hit the player refuses: the instrument saying no)
+inline constexpr std::uint32_t RIGHT_HAND = palette::STRAW_LIGHT;
+inline constexpr std::uint32_t LEFT_HAND = palette::BLUE_PALE;
+inline constexpr std::uint32_t REFUSED = palette::BRONZE;
+
 // a level meter's zones (constants/ui/meter.hpp): under the alignment level, up to the permitted maximum, above it,
 // and its clip lamp
 inline constexpr std::uint32_t METER_LOW = palette::BLUE_PALE;

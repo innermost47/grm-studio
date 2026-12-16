@@ -89,6 +89,7 @@ public:
               const PlayerReach* reach, std::int64_t now)
     {
         const Context<Pans> at{pans, player, reach, now};
+        taken_.reset();
         if (gesture.kind == TouchKind::move)
         {
             bend_ = gesture.bend;
@@ -122,6 +123,7 @@ public:
         }
         if (!chosen)
             return pan ? field_of(pans, *pan, gesture.note) < 0 : !has_note(pans, gesture.note);
+        taken_ = chosen->hand;
         if (gesture.kind == TouchKind::rest)
         {
             lift(chosen->pan, chosen->field, at);
@@ -132,6 +134,10 @@ public:
         strike(gesture, *chosen, harmonic, at);
         return true;
     }
+
+    // the hand that took the last strike or laid finger played (the one that strikes, for a harmonic), none when it
+    // was refused or was another gesture
+    std::optional<Hand> taken() const { return taken_; }
 
     // the next sample a finger waits for (a muted note's or a harmonic's, once its hand is ready), if one waits
     std::optional<std::int64_t> next_due() const
@@ -389,5 +395,6 @@ private:
                static_cast<std::size_t>(MAX_PANS_PER_PLAYER)>
         fields_{};
     double bend_ = 0.0, press_ = 0.0; // the expression the held notes follow
+    std::optional<Hand> taken_;      // the hand of the last gesture played, if it took one
 };
 } // namespace grms::handpan

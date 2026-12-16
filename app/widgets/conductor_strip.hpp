@@ -2,16 +2,20 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The conductor's cards in a row (app/widgets/section_card.hpp), the piece read from left to right, and the button that
-// adds a section at the end. A card dragged along the row is moved there; a click selects it (with shift, the cards
-// between too), a click on an instrument's row chooses the part it plays there, or that it rests, or a new part. Its
-// menu sets its bars, signature and repeats, duplicates it, loops it, removes it. Each change is made to the session's
-// conductor (session/conductor/conductor_editor.hpp), which plays it from the next block. The section playing is lit,
-// read every frame.
+// adds a section at the end. No menu to open (Anthony, 16/12/2026): a card dragged along the row is moved there; a
+// click selects it (with shift, the cards between too); its bars, signature, repeats and the part of each row are
+// chosen in place; a double click on a row composes its part there (a new one on a rest). While a part is composed, a
+// click on a card composes the same instrument's part there, a click on a row that instrument's. Each change is made
+// to the session's conductor (session/conductor/conductor_editor.hpp), which plays it from the next block; the section
+// listened to follows its card when cards move. The section playing is lit, read every frame. The cards scroll both
+// ways: more of them than the width holds, or taller (an instrument a row) than the height.
 #pragma once
 
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -28,8 +32,13 @@ class ConductorStrip : public juce::Component
 public:
     explicit ConductorStrip(StudioAudio& audio);
 
-    // called when a part is asked to be composed: (instrument, part)
+    // a part asked to be composed: (instrument, section)
     std::function<void(std::size_t, int)> on_compose;
+    // the conductor or the parts changed from a card
+    std::function<void()> on_changed;
+
+    // the instrument whose part is composed in the section listened to (none: nothing composed)
+    void set_composing(std::optional<std::size_t> instrument);
 
     // the session opened or changed: the cards read it again
     void refresh();
@@ -37,16 +46,24 @@ public:
     // a frame of the display (VBlankAttachment; also for a strip drawn without a display)
     void advance(double seconds);
 
+    // the card of section `section` (tests)
+    SectionCard* card(int section);
+
     void resized() override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
+
+    // the part of `instrument` on section `section` composed, a new one made there on a rest
+    void compose_row(int section, std::size_t instrument);
 
 private:
-    // `change` made to the session's conductor, the cards shown again
-    void edit(const std::function<void(Conductor&)>& change);
-    void card_menu(int card);
-    void part_menu(int card, std::size_t instrument);
+    // `change` made to the session's conductor, the section listened to followed by `follow` (none: it stays), the
+    // cards shown again
+    void edit(const std::function<void(Conductor&)>& change, const std::function<int(int)>& follow = {});
+    void wire(int index);
+    void step_part(int section, std::size_t instrument, int step);
     void layout();
     int card_of(const juce::Component* component) const;
     int slot_at(int x) const;
@@ -56,6 +73,7 @@ private:
     juce::Component content_;
     std::vector<std::unique_ptr<SectionCard>> cards_;
     IconButton add_;
+    std::optional<std::size_t> composing_;
     int pressed_ = -1, target_ = -1, grab_ = 0;
     bool dragging_ = false;
     juce::VBlankAttachment frames_;

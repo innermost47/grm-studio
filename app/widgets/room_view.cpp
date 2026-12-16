@@ -7,6 +7,7 @@
 
 #include "app/room/head_dial.hpp"
 #include "app/style/typefaces.hpp"
+#include "constants/angles.hpp"
 #include "instruments/handpan/scale_finder.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_view.hpp"
@@ -39,12 +40,64 @@ void RoomView::refresh()
     repaint();
 }
 
-RoomCamera RoomView::camera() const { return {listener_, getLocalBounds().toFloat()}; }
+RoomCamera RoomView::camera() const { return {eyes(), getLocalBounds().toFloat()}; }
+
+Pose RoomView::eyes() const
+{
+    if (depth_ <= 0.0 || dived_ >= poses_.size())
+        return listener_;
+    const Pose& pan = poses_[dived_];
+    const double yaw = pan.yaw * angles::RADIANS_PER_DEGREE;
+    Pose player;
+    player.position = {pan.position.x - room_view::DIVE_DISTANCE * std::cos(yaw),
+                       pan.position.y - room_view::DIVE_DISTANCE * std::sin(yaw), listener_.position.z};
+    player.yaw = pan.yaw;
+    const double t = depth_ * depth_ * (3.0 - 2.0 * depth_); // eased in and out
+    const double turn = std::remainder(player.yaw - listener_.yaw, 360.0); // the shorter way round
+    Pose seen;
+    seen.position = {listener_.position.x + t * (player.position.x - listener_.position.x),
+                     listener_.position.y + t * (player.position.y - listener_.position.y),
+                     listener_.position.z + t * (player.position.z - listener_.position.z)};
+    seen.yaw = listener_.yaw + t * turn;
+    return seen;
+}
+
+void RoomView::dive(std::size_t instrument)
+{
+    dived_ = instrument;
+    deep_ = 1.0;
+}
+
+void RoomView::surface() { deep_ = 0.0; }
+
+void RoomView::glide(double elapsed)
+{
+    if (depth_ == deep_)
+        return;
+    const double step = elapsed / room_view::DIVE_SECONDS;
+    depth_ = deep_ > depth_ ? std::min(deep_, depth_ + step) : std::max(deep_, depth_ - step);
+    repaint();
+    if (on_depth)
+        on_depth(depth_);
+}
+
+void RoomView::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    const RoomCamera view = camera();
+    for (std::size_t i = figures_.size(); i-- > 0;)
+        if (figures_[i].under(event.position, view))
+        {
+            if (on_open)
+                on_open(i);
+            return;
+        }
+}
 
 void RoomView::advance(double seconds)
 {
     const auto elapsed = static_cast<float>(last_frame_ > 0.0 ? seconds - last_frame_ : 0.0);
     last_frame_ = seconds;
+    glide(elapsed);
     StudioSession* session = audio_.session();
     if (session == nullptr)
         return;

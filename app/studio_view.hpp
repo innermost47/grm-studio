@@ -4,19 +4,25 @@
 // The studio's window content (the validated mockup, 10/12/2026): the bar along the top, the room seen from the
 // listener, the conductor under it (the transport and the cards of the piece), the column of the instrument picked;
 // the sound card's settings in a modal. The keys 1 to 9 strike the
-// hand pan's fields, the ding first.
+// hand pan's fields, the ding first. A part is composed by diving into its instrument (ticket 14): a hand pan
+// double-clicked in the room, or a card's row double-clicked; the view glides to the player's place and the hand pan
+// roll fades in over the room (app/roll/hand_pan_roll_panel.hpp), the card looped, until it is left.
 #pragma once
 
+#include <cstddef>
 #include <memory>
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
+#include "app/roll/hand_pan_roll_panel.hpp"
 #include "app/widgets/conductor_panel.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/modal.hpp"
 #include "app/widgets/room_view.hpp"
+#include "app/widgets/split_handle.hpp"
+#include "constants/ui/conductor.hpp"
 #include "app/widgets/top_bar.hpp"
 
 namespace grms::ui
@@ -32,6 +38,17 @@ public:
     // a frame of the display at `seconds`, for a view drawn without one (each part follows the display by itself)
     void advance(double seconds);
 
+    // the part hand pan `instrument` plays on section `section` composed: the view dives into it
+    void compose(std::size_t instrument, int section);
+    // hand pan `instrument` dived into, composing its part on the card playing, else the one selected, else the
+    // first (made when there is none; a new part on a rest)
+    void open_instrument(std::size_t instrument);
+    ConductorPanel& conductor() { return conductor_; }
+    // the height given to the conductor under the room (dragged by the bar between them; kept within the window)
+    void set_conductor_height(int height);
+    int conductor_height() const { return conductor_height_; }
+    HandPanRollPanel& roll_panel() { return roll_panel_; }
+
     void paint(juce::Graphics& g) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
@@ -39,12 +56,17 @@ public:
 private:
     void open_settings();
     void close_settings();
+    // how deep the view is in an instrument: the roll fades in over the room, and is gone once out
+    void show_depth(double depth);
 
     StudioAudio& audio_;
     TopBar top_bar_;
     RoomView room_;
     ConductorPanel conductor_;
+    SplitHandle split_;
+    int conductor_height_ = conductor::PANEL_HEIGHT, dragged_from_ = 0;
     InstrumentPanel panel_;
+    HandPanRollPanel roll_panel_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> device_selector_;
     std::unique_ptr<Modal> settings_;
 };

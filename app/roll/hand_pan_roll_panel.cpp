@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+#include "app/roll/hand_pan_roll_panel.hpp"
+
+#include <algorithm>
+
+#include "constants/ui/colours.hpp"
+#include "constants/ui/roll.hpp"
+#include "constants/ui/sizes.hpp"
+#include "models/listening.hpp"
+#include "models/section.hpp"
+
+namespace grms::ui
+{
+HandPanRollPanel::HandPanRollPanel(StudioAudio& audio) : audio_(audio), header_(audio), roll_(audio)
+{
+    addAndMakeVisible(header_);
+    addAndMakeVisible(roll_);
+    addAndMakeVisible(toolbar_);
+    header_.on_back = [this] { leave(); };
+    header_.on_part = [this](int part) { show_part(part); };
+    header_.on_solo = [this](bool solo) {
+        solo_ = solo;
+        listen();
+    };
+    header_.on_change = [this](const std::function<void(handpan::Pattern&)>& edit) { roll_.change(edit); };
+    header_.on_changed = [this] { told(); };
+    roll_.on_leave = [this] { leave(); };
+    roll_.on_changed = [this] {
+        show_header();
+        told();
+    };
+    toolbar_.on_command = [this](RollToolbar::Command c) { command(c); };
+}
+
+void HandPanRollPanel::compose(std::size_t instrument, int section)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || instrument >= session->setup().hand_pans.size() || section < 0 ||
+        section >= static_cast<int>(session->setup().conductor.sections.size()))
+        return;
+    instrument_ = instrument;
+    section_ = section;
+    listen();
+    show_part(session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument));
+    roll_.grabKeyboardFocus();
+}
+
+void HandPanRollPanel::leave()
+{
+    section_ = Listening::PIECE;
+    if (StudioSession* session = audio_.session())
+        session->listen({});
+    if (on_leave)
+        on_leave();
+}
+
+void HandPanRollPanel::refresh()
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || section_ < 0)
+        return;
+    const int listened = session->listening().section;
+    if (listened < 0 || listened >= static_cast<int>(session->setup().conductor.sections.size()))
+    {
+        leave(); // its card removed
+        return;
+    }
+    section_ = listened; // its card moved
+    const int part = session->setup().conductor.sections[static_cast<std::size_t>(section_)].part_of(instrument_);
+    if (part != roll_.part())
+        roll_.show(instrument_, part);
+    show_header();
+}
+
+void HandPanRollPanel::listen()
+{
+    if (StudioSession* session = audio_.session())
+        session->listen({section_, solo_ ? static_cast<int>(instrument_) : Listening::TUTTI});
+}
+
+void HandPanRollPanel::show_part(int part)
+{
+    roll_.show(instrument_, part);
+    show_header();
+}
+
+void HandPanRollPanel::show_header() { header_.show(instrument_, section_, roll_.part(), solo_); }
+
+void HandPanRollPanel::told()
+{
+    if (on_changed)
+        on_changed();
+}
+
+void HandPanRollPanel::command(RollToolbar::Command command)
+{
+    switch (command)
+    {
+    case RollToolbar::select_all:
+        roll_.select_all();
+        break;
+    case RollToolbar::copy:
+        roll_.copy();
+        break;
+    case RollToolbar::paste:
+        roll_.paste();
+        break;
+    case RollToolbar::clone:
+        roll_.clone();
+        break;
+    case RollToolbar::clear:
+        roll_.clear();
+        break;
+    case RollToolbar::undo:
+        roll_.undo();
+        break;
+    case RollToolbar::redo:
+    case RollToolbar::count:
+        roll_.redo();
+        break;
+    }
+}
+
+void HandPanRollPanel::paint(juce::Graphics& g) { g.fillAll(juce::Colour(colours::PANEL)); }
+
+void HandPanRollPanel::resized()
+{
+    juce::Rectangle<int> area = getLocalBounds();
+    header_.setBounds(area.removeFromTop(roll::HEADER_HEIGHT));
+    const juce::Rectangle<int> footer = area.removeFromBottom(roll::FOOTER);
+    const int width = std::min(RollToolbar::preferred_width(), footer.getWidth());
+    toolbar_.setBounds(footer.withSizeKeepingCentre(width, dimensions::BUTTON_HEIGHT));
+    roll_.setBounds(area.reduced(spacing::XL, 0));
+}
+} // namespace grms::ui

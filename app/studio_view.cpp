@@ -2,22 +2,98 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/studio_view.hpp"
 
+#include <algorithm>
+#include <optional>
+#include <vector>
+
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/room_view.hpp"
 #include "constants/ui/studio_layout.hpp"
+#include "models/section.hpp"
+#include "session/conductor/conductor_editor.hpp"
+#include "session/conductor/song_compiler.hpp"
 
 namespace grms::ui
 {
-StudioView::StudioView(StudioAudio& audio) : audio_(audio), top_bar_(audio), room_(audio), conductor_(audio), panel_(audio)
+StudioView::StudioView(StudioAudio& audio)
+    : audio_(audio), top_bar_(audio), room_(audio), conductor_(audio), panel_(audio), roll_panel_(audio)
 {
     addAndMakeVisible(top_bar_);
     addAndMakeVisible(room_);
     addAndMakeVisible(conductor_);
     addAndMakeVisible(panel_);
+    addAndMakeVisible(split_);
+    split_.on_start = [this] { dragged_from_ = conductor_height_; };
+    split_.on_drag = [this](int dy) { set_conductor_height(dragged_from_ - dy); };
+    addChildComponent(roll_panel_);
     top_bar_.on_settings = [this] { open_settings(); };
     room_.on_moved = [this] { panel_.refresh(); };
+    room_.on_open = [this](std::size_t instrument) { open_instrument(instrument); };
+    room_.on_depth = [this](double depth) { show_depth(depth); };
+    conductor_.strip().on_compose = [this](std::size_t instrument, int section) { compose(instrument, section); };
+    conductor_.strip().on_changed = [this] { roll_panel_.refresh(); };
+    roll_panel_.on_changed = [this] { conductor_.refresh(); };
+    roll_panel_.on_leave = [this] {
+        conductor_.strip().set_composing(std::nullopt);
+        conductor_.refresh();
+        room_.surface();
+        grabKeyboardFocus();
+    };
     setWantsKeyboardFocus(true);
+}
+
+void StudioView::compose(std::size_t instrument, int section)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+        return;
+    roll_panel_.compose(instrument, section);
+    conductor_.strip().set_composing(instrument);
+    conductor_.refresh();
+    room_.dive(instrument);
+}
+
+void StudioView::open_instrument(std::size_t instrument)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || instrument >= session->setup().hand_pans.size())
+        return;
+    Conductor c = session->setup().conductor;
+    if (c.sections.empty())
+    {
+        Section first;
+        first.name = ConductorEditor::next_name(c);
+        first.bars = conductor::SECTION_BARS_DEFAULT;
+        ConductorEditor::add(c, first);
+        session->set_conductor(c);
+    }
+    // the card playing, else the one selected, else the first
+    const Conductor played = session->played_conductor();
+    const std::vector<SectionSpan> spans = SongCompiler::spans(played);
+    int section = session->transport().shown_playing()
+                      ? SongCompiler::section_at(spans, SongCompiler::song_place(played, spans,
+                                                                                 session->transport().shown_beat()))
+                      : -1;
+    if (section < 0)
+        section = std::max(0, c.selected_first);
+    conductor_.strip().compose_row(section, instrument);
+}
+
+void StudioView::show_depth(double depth)
+{
+    const double shown = std::clamp((depth - room_view::DIVE_FADE_FROM) / (1.0 - room_view::DIVE_FADE_FROM), 0.0, 1.0);
+    roll_panel_.setAlpha(static_cast<float>(shown));
+    roll_panel_.setOpaque(shown >= 1.0); // the room behind it no longer drawn
+    roll_panel_.setVisible(shown > 0.0);
+    if (shown >= 1.0)
+        roll_panel_.roll().grabKeyboardFocus();
+}
+
+void StudioView::set_conductor_height(int height)
+{
+    conductor_height_ = std::max(conductor::PANEL_MIN, height);
+    resized();
 }
 
 void StudioView::refresh()
@@ -25,6 +101,7 @@ void StudioView::refresh()
     room_.refresh();
     conductor_.refresh();
     panel_.refresh();
+    roll_panel_.refresh();
     top_bar_.repaint();
 }
 
@@ -32,6 +109,7 @@ void StudioView::advance(double seconds)
 {
     top_bar_.advance(seconds);
     room_.advance(seconds);
+    roll_panel_.roll().advance(seconds);
     conductor_.advance(seconds);
     panel_.advance(seconds);
 }
@@ -43,8 +121,12 @@ void StudioView::resized()
     auto area = getLocalBounds();
     top_bar_.setBounds(area.removeFromTop(TopBar::preferred_height()));
     panel_.setBounds(area.removeFromRight(layout::SIDE_COLUMN));
-    conductor_.setBounds(area.removeFromBottom(conductor::PANEL_HEIGHT));
+    const int most = std::max(conductor::PANEL_MIN, area.getHeight() - layout::ROOM_MIN);
+    conductor_.setBounds(area.removeFromBottom(std::clamp(conductor_height_, conductor::PANEL_MIN, most)));
+    split_.setBounds(conductor_.getBounds().withHeight(layout::SPLIT_HANDLE).translated(0, -layout::SPLIT_HANDLE / 2));
+    split_.toFront(false); // over the room and over the roll
     room_.setBounds(area);
+    roll_panel_.setBounds(area);
     if (settings_ != nullptr)
         settings_->setBounds(getLocalBounds());
 }

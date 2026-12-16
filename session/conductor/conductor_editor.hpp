@@ -124,6 +124,27 @@ public:
         parts[instrument] = std::max(part, Section::NO_PART);
     }
 
+    // where section `index` is once section `from` is moved to `to`
+    static int after_move(int index, int from, int to)
+    {
+        if (index == from)
+            return to;
+        if (from < index && index <= to)
+            return index - 1;
+        if (to <= index && index < from)
+            return index + 1;
+        return index;
+    }
+
+    // where section `index` is once section `removed` is removed (-1: it was)
+    static int after_remove(int index, int removed)
+    {
+        return index == removed ? -1 : index > removed ? index - 1 : index;
+    }
+
+    // where section `index` is once a section is put at `at`
+    static int after_insert(int index, int at) { return index >= at ? index + 1 : index; }
+
     // part `part` of `instrument` removed: the sections playing it rest, those playing a later one follow it
     static void forget_part(Conductor& conductor, std::size_t instrument, int part)
     {

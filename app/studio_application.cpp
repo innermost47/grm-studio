@@ -40,13 +40,18 @@ void StudioApplication::initialise(const juce::String&)
     juce::LookAndFeel::setDefaultLookAndFeel(look_.get());
     audio_ = std::make_unique<StudioAudio>(first_setup());
     window_ = std::make_unique<StudioWindow>(*audio_, preferences_->window_state());
+    if (const int height = preferences_->conductor_height(); height > 0)
+        window_->view().set_conductor_height(height);
     audio_->on_session = [this] { window_->view().refresh(); };
 }
 
 void StudioApplication::shutdown()
 {
     if (window_ != nullptr)
+    {
         preferences_->set_window_state(window_->getWindowStateAsString());
+        preferences_->set_conductor_height(window_->view().conductor_height());
+    }
     window_.reset();
     audio_.reset();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

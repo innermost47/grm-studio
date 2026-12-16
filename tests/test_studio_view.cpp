@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// Composing on a card (Anthony, 16/12/2026), in the studio's view (app/studio_view.hpp) on the first session opened
+// without a sound card at 48 kHz, blocks of 128: a piece of three cards (the intro and the outro play a groove, the
+// verse rests) playing. A double click on the verse's row makes a new part there and dives into it: the verse looped
+// with all its instruments, its card outlined and its row tinted, the conductor itself unchanged; a hit drawn is in the
+// card at once; leaving, the clock is at the verse's start in the piece, still playing, the part heard there (before,
+// the clock ran on while a part played alone and the piece was over when it was left). While composing, a click on
+// another card composes the part there; a card's part chosen in place is the roll's; the card composed removed, the
+// roll is left. A card's bars, signature and repeats are chosen in place. The hand pan double-clicked in the room
+// composes the card playing. The conductor made taller or shorter by the bar between it and the room, within bounds.
+#include <array>
+#include <cmath>
+#include <vector>
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "app/audio/studio_audio.hpp"
+#include "app/studio_application.hpp"
+#include "app/studio_view.hpp"
+#include "app/style/studio_look_and_feel.hpp"
+#include "constants/ui/conductor.hpp"
+#include "constants/ui/studio_layout.hpp"
+#include "instruments/handpan/pattern_editor.hpp"
+#include "models/conductor.hpp"
+#include "models/handpan/hand_pan_part.hpp"
+#include "models/listening.hpp"
+#include "models/section.hpp"
+#include "support/mouse_events.hpp"
+#include "support/test_report.hpp"
+
+using namespace grms;
+
+namespace
+{
+constexpr double RATE = 48000.0;
+constexpr int BLOCK = 128;
+constexpr double FRAME = 1.0 / 60.0;
+
+Section section(const char* name, int part)
+{
+    Section s;
+    s.name = name;
+    s.parts = {part};
+    return s;
+}
+
+// where row `row` of a card lies, in the card
+juce::Point<float> row_point(std::size_t row)
+{
+    return {static_cast<float>(ui::conductor::CARD_WIDTH) / 2.0f,
+            static_cast<float>(ui::conductor::CARD_HEADER + ui::conductor::PART_ROW * static_cast<int>(row) +
+                               ui::conductor::PART_ROW * 3 / 4)};
+}
+} // namespace
+
+int main()
+{
+    test::TestReport report("studio_view");
+    const juce::ScopedJuceInitialiser_GUI juce;
+    ui::StudioLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    {
+        ui::StudioAudio audio(ui::StudioApplication::first_setup(), false);
+        audio.open_now(RATE, BLOCK);
+        StudioSession& session = *audio.session();
+        session.wait_idle();
+        ui::StudioView view(audio);
+        view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
+        ui::ConductorStrip& strip = view.conductor().strip();
+
+        handpan::HandPanPart groove{"Groove", handpan::PatternEditor::blank({4, 4}, 1)};
+        groove.pattern.hits = {{0, 0}, {8, 3}};
+        session.set_parts(0, {groove});
+        Conductor piece; // a bar each: the intro at 0, the verse at 4, the outro at 8 (quarter notes)
+        piece.sections = {section("Intro", 0), section("Verse", Section::NO_PART), section("Outro", 0)};
+        session.set_conductor(piece);
+        session.transport().play();
+        view.refresh();
+
+        std::array<float, BLOCK> left{}, right{};
+        std::array<float*, 2> outputs{left.data(), right.data()};
+        double now = 0.0;
+        const auto run = [&](double seconds) {
+            for (const double end = now + seconds; now < end; now += BLOCK / RATE)
+            {
+                audio.process(outputs.data(), 2, BLOCK);
+                view.advance(now);
+            }
+        };
+        run(2.0);
+
+        ui::SectionCard& verse = *strip.card(1);
+        const juce::Point<float> first_row = row_point(0);
+        strip.mouseDoubleClick(test::mouse(verse, first_row, first_row, test::LEFT, false, 2));
+        ui::HandPanRollPanel& panel = view.roll_panel();
+        const std::vector<handpan::HandPanPart>& parts = session.setup().hand_pans[0].parts;
+        report.expect(parts.size() == 2 && session.setup().conductor.sections[1].part_of(0) == 1 &&
+                          panel.section() == 1 && panel.roll().part() == 1,
+                      "a double click on a rest row: a new part played there, composed");
+        report.expect(session.listening() == Listening{1, Listening::TUTTI} && !session.setup().conductor.loop &&
+                          session.played_conductor().loop,
+                      "the card looped with all its instruments, the conductor unchanged");
+        run(0.05);
+        report.expect(session.transport().shown_beat() < 1.0, "the card played from its start");
+
+        panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({4, 2}); });
+        report.expect(session.setup().hand_pans[0].parts[1].pattern.hits.size() == 1,
+                      "a hit drawn: in the card's part at once");
+        run(6.0); // longer than the piece: the clock runs on, looped on the card
+        panel.leave();
+        run(0.05);
+        const double back = session.transport().shown_beat();
+        report.expect(session.listening() == Listening{} && back >= 4.0 && back < 4.2 &&
+                          session.transport().shown_playing() && session.part_beat(0, 1, back) >= 0.0,
+                      "left: the clock at the card's start in the piece, still playing, its part heard there");
+
+        view.compose(0, 1);
+        ui::SectionCard& outro = *strip.card(2);
+        const juce::Point<float> body{static_cast<float>(ui::conductor::CARD_WIDTH) / 2.0f, 4.0f};
+        strip.mouseDown(test::mouse(outro, body, body, test::LEFT, false));
+        strip.mouseUp(test::mouse(outro, body, body, test::LEFT, false));
+        report.expect(panel.section() == 2 && session.listening().section == 2 && panel.roll().part() == 0,
+                      "while composing, a click on another card composes the instrument's part there");
+        outro.on_part(0, 1);
+        report.expect(session.setup().conductor.sections[2].part_of(0) == 1 && panel.roll().part() == 1,
+                      "a card's part chosen in place: the roll's");
+        outro.on_remove();
+        report.expect(session.setup().conductor.sections.size() == 2 && panel.section() == Listening::PIECE &&
+                          session.listening() == Listening{},
+                      "the card composed removed: the roll left");
+
+        strip.card(0)->on_bars(1);
+        strip.card(0)->on_repeats(1);
+        strip.card(0)->on_signature(1);
+        const Section& intro = session.setup().conductor.sections[0];
+        report.expect(intro.bars == 2 && intro.repeats == 2 && !(intro.signature == TimeSignature{}),
+                      "a card's bars, repeats and signature chosen in place");
+
+        const int whole = view.getHeight();
+        view.set_conductor_height(whole);
+        const int tallest = view.conductor().getHeight();
+        view.set_conductor_height(1);
+        report.expect(tallest > ui::conductor::PANEL_HEIGHT && tallest < whole - ui::layout::ROOM_MIN + 1 &&
+                          view.conductor().getHeight() == ui::conductor::PANEL_MIN,
+                      "the conductor made taller or shorter, within the room's least height and its own");
+        view.set_conductor_height(ui::conductor::PANEL_HEIGHT);
+
+        session.transport().locate(0.5);
+        run(0.05);
+        view.open_instrument(0);
+        report.expect(panel.section() == 0, "the hand pan double-clicked in the room: the card playing composed");
+        panel.leave();
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    return report.finish();
+}

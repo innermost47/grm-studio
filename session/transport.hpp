@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The song's clock (GRM Hand Pan's Transport, its own clock): played, paused, stopped (back to the start), at a tempo.
+// The song's clock (GRM Hand Pan's Transport, its own clock): played, paused, stopped (back to the start), moved to a
+// beat, at a tempo.
 // Any thread asks; the audio thread advances it, block after block, and leaves where it is for the interface to show.
 #pragma once
 
@@ -20,6 +21,8 @@ public:
     void play() { requested_.store(Request::play); }
     void pause() { requested_.store(Request::pause); }
     void stop() { requested_.store(Request::stop); }
+    // the clock moved to `beat` (quarter notes) at the next block, played or not; whatever play, pause or stop is asked
+    void locate(double beat) { located_.store(std::max(0.0, beat)); }
     void set_tempo(double bpm) { tempo_.store(std::clamp(bpm, transport::TEMPO_MIN, transport::TEMPO_MAX)); }
     double tempo() const { return tempo_.load(); }
 
@@ -35,6 +38,8 @@ public:
         block.tempo = tempo_.load();
         block.playing = playing_;
         block.start_beat = beat_;
+        block.jumped = jumped_;
+        jumped_ = false;
         block.beats_per_sample = sample_rate > 0.0 ? block.tempo / transport::SECONDS_PER_MINUTE / sample_rate : 0.0;
         if (playing_)
             beat_ += block.beats_per_sample * samples;
@@ -69,13 +74,23 @@ private:
         case Request::none:
             break;
         }
+        const double located = located_.exchange(NOWHERE);
+        if (located >= 0.0)
+        {
+            beat_ = located;
+            jumped_ = true;
+        }
     }
+
+    static constexpr double NOWHERE = -1.0;
 
     std::atomic<Request> requested_{Request::none};
     std::atomic<double> tempo_{transport::TEMPO_DEFAULT};
+    std::atomic<double> located_{NOWHERE};
     std::atomic<double> shown_beat_{0.0};
     std::atomic<bool> shown_playing_{false};
     bool playing_ = false; // audio thread
     double beat_ = 0.0;    // audio thread
+    bool jumped_ = false;  // audio thread
 };
 } // namespace grms

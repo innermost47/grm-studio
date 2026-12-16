@@ -58,6 +58,9 @@ int main()
         readable(report, TEXT_DIM, surface, ui::Contrast::TEXT, "dim text");
         readable(report, ACCENT, surface, ui::Contrast::TEXT, "accent, also written (a button on)");
         readable(report, SIGNAL, surface, ui::Contrast::NON_TEXT, "signal");
+        readable(report, RIGHT_HAND, surface, ui::Contrast::NON_TEXT, "right hand");
+        readable(report, LEFT_HAND, surface, ui::Contrast::NON_TEXT, "left hand");
+        readable(report, REFUSED, surface, ui::Contrast::NON_TEXT, "refused");
         for (const std::uint32_t temper : TEMPER)
             readable(report, temper, surface, ui::Contrast::NON_TEXT, "temper series");
     }

@@ -48,6 +48,8 @@ public:
     void resized() override;
 
 private:
+    // what the others play in the card and variant composed, under the part
+    void show_ghosts();
     void command(RollToolbar::Command command);
     void told();
     void listen();

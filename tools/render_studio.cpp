@@ -58,6 +58,16 @@ grms::handpan::HandPanPart groove()
     return part;
 }
 
+// an answer of one bar on another hand pan: four low notes then high ones, heard under the groove composed
+grms::handpan::HandPanPart answer()
+{
+    grms::handpan::HandPanPart part{"Answer", grms::handpan::PatternEditor::blank({4, 4}, 1)};
+    const int fields[] = {8, 7, 1, 6};
+    for (int k = 0; k < 4; ++k)
+        part.pattern.hits.push_back({2 + 4 * k, fields[k], 0.0, 0.0, 0.6});
+    return part;
+}
+
 // a fill of one bar: a run up the fields
 grms::handpan::HandPanPart fill()
 {
@@ -104,6 +114,12 @@ int main()
         session.add_hand_pan(0, kurd);
         const std::size_t second = session.add_player();
         session.add_hand_pan(second, grms::handpan::SCALES[1].notes());
+        // the verse played by all three: the groove, the fill on the second hand pan, an answer on the third (the
+        // roll composing the groove shows the other two under it)
+        session.set_parts(1, {fill()});
+        session.set_parts(2, {answer()});
+        piece.sections[1].variants[0].parts = {0, 0, 0};
+        session.set_conductor(piece);
         session.wait_idle();
         session.transport().play();
         view.refresh();

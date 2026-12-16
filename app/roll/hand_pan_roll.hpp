@@ -7,7 +7,9 @@
 // is struck with are its player's (instruments/handpan/part_rehearsal.hpp, rehearsed again at each change, of the part,
 // the tempo, the player or the place). The wheel scrolls through the bars, a bar a gesture however hard (a touchpad's
 // swipe, a wheel spun in one go, each notch turned slowly: app/roll/wheel_gestures.hpp); while playing the view
-// follows the playhead. What moves is refreshed at the screen's rhythm (VBlankAttachment).
+// follows the playhead. What moves is refreshed at the screen's rhythm (VBlankAttachment). Under the part, faint,
+// what the others play in the card (app/roll/ghost_painter.hpp), a note the hand pan does not have in a gap of its own
+// at its just place among the fields (app/roll/ghost_layout.hpp).
 //
 // Drawing (Anthony, 26/11/2026, 01/12/2026): a click on a field puts a hit there, a drag up or down sets how loud; a
 // hit taken by its body moves the selection (onto a sweet spot it comes close to), by its rim a drag up or down makes
@@ -32,6 +34,7 @@
 #include "app/roll/roll_edits.hpp"
 #include "app/roll/roll_geometry.hpp"
 #include "app/roll/wheel_gestures.hpp"
+#include "models/ghost_note.hpp"
 #include "models/hand.hpp"
 #include "models/handpan/pattern.hpp"
 #include "models/player_hands.hpp"
@@ -50,6 +53,12 @@ public:
     void show(std::size_t instrument, int part);
     std::size_t instrument() const { return instrument_; }
     int part() const { return part_; }
+
+    // what the others play in the card composed, shown under the part (the gaps laid out again when it changes)
+    void set_ghosts(std::vector<GhostNote> ghosts);
+    const std::vector<GhostNote>& ghosts() const { return ghosts_; }
+    // the columns of the notes the hand pan does not have, and where a gap's circle is on a step's line (tests)
+    const std::vector<int>& gaps() const { return gaps_; }
 
     // called after each change the roll makes to the part
     std::function<void()> on_changed;
@@ -141,6 +150,9 @@ private:
     PlayerHands shown_player_;
     Pose shown_pose_;
     std::vector<int> columns_;                 // each field's column
+    std::vector<GhostNote> ghosts_;            // what the others play
+    std::vector<int> pitches_;                 // the fields' notes, then the gaps'
+    std::vector<int> gaps_;                    // each gap's column
     std::vector<std::string> names_;           // each field's note
     std::vector<std::optional<Hand>> hands_;   // each hit's hand (none: refused)
     std::vector<float> glow_;                  // each hit's light

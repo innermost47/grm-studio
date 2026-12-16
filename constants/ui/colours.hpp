@@ -52,6 +52,9 @@ inline constexpr std::array<std::uint32_t, 6> TEMPER{palette::STRAW_LIGHT, palet
                                                      palette::PURPLE,      palette::BLUE,  palette::BLUE_PALE};
 // the series taken far apart first, for things side by side (the parts of the master card: Groove beside Fill)
 inline constexpr std::array<std::size_t, 6> TEMPER_APART{0, 3, 1, 4, 2, 5};
+// the others on a roll, an instrument a colour (the same on every roll): none of the hands', nor the signal's of the
+// line playing; a ring, where the part's own hits are discs and a refused one is crossed
+inline constexpr std::array<std::uint32_t, 3> GHOSTS{palette::PURPLE, palette::STRAW, palette::BRONZE};
 } // namespace grms::ui::colours
 
 namespace grms::ui::opacity

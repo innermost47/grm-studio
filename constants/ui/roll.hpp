@@ -60,6 +60,14 @@ inline constexpr float MARK_BEAT = 0.55f;
 inline constexpr float MARK_OFF_BEAT = 0.3f;
 inline constexpr float MARK_OTHER = 0.0f;
 
+// ---- the others, under the part composed (app/roll/ghost_painter.hpp; Anthony, 16/12/2026): faint, never edited
+inline constexpr float GHOST_FILL = 0.30f;  // the trail of a finger laid
+inline constexpr float GHOST_LINE = 0.70f;  // a note's ring, a stroke without a pitch
+inline constexpr float GHOST_GAP = 0.45f;   // the ring of a gap: a note the hand pan composed does not have
+inline constexpr float GHOST_DASH = 3.0f;   // px of its dashes
+inline constexpr float GHOST_STROKE_MIN = 1.0f; // px of a stroke without a pitch, the softest...
+inline constexpr float GHOST_STROKE_MAX = 3.0f; // ...and the loudest
+
 // ---- the panel: its header, the gutters of the bars' numbers and of the steps' lights, the fields' names, the
 // toolbar, a toolbar's button, the switch of the left-hander, the choices of a header
 inline constexpr int HEADER_HEIGHT = 56;

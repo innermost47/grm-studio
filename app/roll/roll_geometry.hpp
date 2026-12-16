@@ -43,8 +43,8 @@ public:
         return static_cast<int>(std::lround(bottom_ + (height_ - y) / row_height_ - 0.5));
     }
 
-    // the centre of a field's circle on a step's line
-    RollPoint centre(int step, int column) const
+    // the centre of a field's circle on a step's line (between two lines for a step in between)
+    RollPoint centre(double step, int column) const
     {
         const double share = static_cast<double>(column) / reach_;
         return {width_ * 0.5 + column * column_spacing_,

@@ -94,6 +94,7 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_header.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_painter.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/ghost_painter.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_toolbar.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
     ${PROJECT_SOURCE_DIR}/app/room/stand_guides.cpp

@@ -3,10 +3,12 @@
 #include "app/roll/hand_pan_roll_panel.hpp"
 
 #include <algorithm>
+#include <vector>
 
 #include "constants/ui/colours.hpp"
 #include "constants/ui/roll.hpp"
 #include "constants/ui/sizes.hpp"
+#include "models/ghost_note.hpp"
 #include "models/listening.hpp"
 #include "models/section.hpp"
 
@@ -44,6 +46,7 @@ void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
     variant_ = std::clamp(variant, 0, session->setup().project.conductor.sections[static_cast<std::size_t>(section)].variant_count() - 1);
     listen();
     show_part(session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant_));
+    show_ghosts();
     roll_.grabKeyboardFocus();
 }
 
@@ -78,6 +81,17 @@ void HandPanRollPanel::refresh()
     if (part != roll_.part())
         roll_.show(instrument_, part);
     show_header();
+    show_ghosts();
+}
+
+void HandPanRollPanel::show_ghosts()
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || section_ < 0)
+        return;
+    std::vector<GhostNote> others = session->ghost_notes(section_, variant_);
+    std::erase_if(others, [this](const GhostNote& note) { return note.instrument == instrument_; });
+    roll_.set_ghosts(std::move(others));
 }
 
 void HandPanRollPanel::listen()

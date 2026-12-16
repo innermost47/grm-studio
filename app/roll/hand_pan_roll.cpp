@@ -4,7 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <utility>
 
+#include "app/roll/ghost_layout.hpp"
+#include "app/roll/ghost_painter.hpp"
 #include "app/roll/roll_layout.hpp"
 #include "app/roll/roll_painter.hpp"
 #include "constants/handpan/parts.hpp"
@@ -66,6 +70,8 @@ void HandPanRoll::reload()
 {
     shown_ = pattern();
     columns_.clear();
+    gaps_.clear();
+    pitches_.clear();
     names_.clear();
     hands_.assign(shown_.hits.size(), std::nullopt);
     StudioSession* session = audio_.session();
@@ -76,7 +82,10 @@ void HandPanRoll::reload()
         shown_tempo_ = setup.project.tempo;
         shown_player_ = setup.project.players.at(pan.player).hands;
         shown_pose_ = pan.pose;
-        columns_ = RollLayout::columns(pan.settings.notes, shown_player_.handedness);
+        pitches_ = GhostLayout::pitches(pan.settings.notes, ghosts_);
+        const std::vector<int> laid = GhostLayout::columns(pitches_, shown_player_.handedness);
+        columns_.assign(laid.begin(), laid.begin() + static_cast<std::ptrdiff_t>(pan.settings.notes.size()));
+        gaps_.assign(laid.begin() + static_cast<std::ptrdiff_t>(pan.settings.notes.size()), laid.end());
         for (const int note : pan.settings.notes)
             names_.push_back(notes::name_of_midi(note));
         if (part_ >= 0)
@@ -87,6 +96,14 @@ void HandPanRoll::reload()
     edits_.keep_within(shown_);
     scroll_to(target_); // where it glides, not where it is: a change mid-glide never sends it back
     repaint();
+}
+
+void HandPanRoll::set_ghosts(std::vector<GhostNote> ghosts)
+{
+    if (ghosts == ghosts_)
+        return;
+    ghosts_ = std::move(ghosts);
+    reload();
 }
 
 void HandPanRoll::apply(const Pattern& changed)
@@ -109,7 +126,7 @@ void HandPanRoll::apply(const Pattern& changed)
 RollGeometry HandPanRoll::geometry() const
 {
     return RollGeometry(roll_area_.getWidth(), roll_area_.getHeight(), shown_.steps_per_bar(),
-                        RollLayout::reach(columns_), bottom_);
+                        std::max(RollLayout::reach(columns_), RollLayout::reach(gaps_)), bottom_);
 }
 
 void HandPanRoll::scroll_to(double bottom)
@@ -714,12 +731,17 @@ void HandPanRoll::paint(juce::Graphics& g)
     const RollGeometry geo = geometry();
     const StepRange range = geo.visible(shown_.step_count());
     const RollPainter painter(shown_, columns_, hands_, glow_, edits_, shown_step_);
+    std::vector<int> laid = columns_; // the fields' columns, then the gaps'
+    laid.insert(laid.end(), gaps_.begin(), gaps_.end());
+    const GhostPainter ghosts(ghosts_, pitches_, laid, columns_.size(), shown_.step_beats(), shown_.step_count());
     {
         const juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(roll_area_);
         g.setOrigin(roll_area_.getPosition());
         painter.selected_bars(g, geo, static_cast<float>(roll_area_.getWidth()));
         painter.fields(g, geo, range);
+        ghosts.gaps(g, geo, range);
+        ghosts.notes(g, geo, range, static_cast<float>(roll_area_.getWidth()));
         painter.hits(g, geo, range);
         if (drag_ == Drag::rectangle)
         {
@@ -731,5 +753,6 @@ void HandPanRoll::paint(juce::Graphics& g)
     }
     painter.gutters(g, geo, range, left_gutter_.toFloat(), right_gutter_.toFloat(), static_cast<float>(roll_area_.getY()));
     painter.names(g, geo, names_area_.toFloat(), static_cast<float>(roll_area_.getX()), names_);
+    ghosts.gap_names(g, geo, names_area_.toFloat(), static_cast<float>(roll_area_.getX()));
 }
 } // namespace grms::ui

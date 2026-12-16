@@ -9,10 +9,12 @@
 // Delete empties the bar (one step of the studio's history, undone and redone), hits copied then pasted on the same steps of the next bar, a
 // double-click removes, a bar selected from the gutter, Clear; a hit in a field's middle lands on 'D'. The wheel: a bar a swipe,
 // never past the part. The hands are the player's: a side by its hand, a hit forced too soon refused (and shown so);
-// a hit drawn while still is heard; a hit glows when its step plays.
+// a hit drawn while still is heard; a hit glows when its step plays. Under the part, what the others play: a note the
+// D Kurd does not have in a gap of its own, drawn with the others (a pitch it has, none at all), gone with them.
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -218,6 +220,17 @@ int main()
         const float fading = roll.glow(0);
         clock.run(2.0); // out under 1 % after GLOW_SECONDS ln(100) = 4.1 s
         report.expect(fading > 0.0f && fading < 0.1f && roll.glow(0) == 0.0f, "then fades, and goes out");
+
+        // the others: C#4 (not on a D Kurd) in a gap, A3 on its field, a stroke with no pitch; drawn, then gone
+        const juce::Point<float> ding = roll.field_point(0, 0);
+        roll.set_ghosts(
+            {{1, 1, 0.0, 0.0, 0.8, 61.0}, {1, 1, 1.0, 0.5, 0.5, 57.0}, {2, 1, 2.0, 0.0, 0.6, std::nullopt}});
+        const bool gapped = roll.gaps().size() == 1 && roll.ghosts().size() == 3 && roll.field_point(0, 0) == ding;
+        roll.createComponentSnapshot(roll.getLocalBounds()); // drawn, gaps, notes and strokes
+        roll.set_ghosts({});
+        report.expect(gapped && roll.gaps().empty(),
+                      "the others under the part: a note the hand pan lacks in a gap of its own, the ding in its "
+                      "middle; gone with them");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return report.finish();

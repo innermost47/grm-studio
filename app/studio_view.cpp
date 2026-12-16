@@ -38,6 +38,7 @@ StudioView::StudioView(StudioAudio& audio)
     };
     conductor_.strip().on_changed = [this] { roll_panel_.refresh(); };
     roll_panel_.on_changed = [this] { conductor_.refresh(); };
+    roll_panel_.on_history = [this](bool again) { again ? redo() : undo(); };
     roll_panel_.on_leave = [this] {
         conductor_.strip().set_composing(std::nullopt);
         conductor_.refresh();
@@ -137,8 +138,55 @@ void StudioView::resized()
         asked_->setBounds(getLocalBounds());
 }
 
+bool StudioView::undo()
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || !session->undo())
+        return false;
+    refresh();
+    return true;
+}
+
+bool StudioView::redo()
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || !session->redo())
+        return false;
+    refresh();
+    return true;
+}
+
+bool StudioView::edit_cards(const juce::KeyPress& key)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return false;
+    const auto command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    if (key == juce::KeyPress('c', command, 0))
+        return cards_.copy(session->setup().project.conductor);
+    bool done = false;
+    const auto change = [&](const std::function<bool(Composition&)>& edit) {
+        conductor_.strip().edit_composition([&](Composition& c) { done = edit(c); });
+    };
+    if (key == juce::KeyPress('x', command, 0))
+        change([this](Composition& c) { return cards_.cut(c.conductor); });
+    else if (key == juce::KeyPress('v', command, 0))
+        change([this](Composition& c) { return cards_.paste(c); });
+    else if (key == juce::KeyPress('d', command, 0))
+        change([](Composition& c) { return CardClipboard::duplicate(c.conductor); });
+    else if (key == juce::KeyPress('d', command | shift, 0))
+        change([](Composition& c) { return CardClipboard::clone(c); });
+    else if (key == juce::KeyPress(juce::KeyPress::deleteKey) || key == juce::KeyPress(juce::KeyPress::backspaceKey))
+        change([](Composition& c) { return CardClipboard::remove(c.conductor); });
+    else
+        return false;
+    return done;
+}
+
 bool StudioView::keyPressed(const juce::KeyPress& key)
 {
+    if (edit_cards(key))
+        return true;
     StudioSession* session = audio_.session();
     const juce::juce_wchar c = key.getTextCharacter();
     if (session == nullptr || session->setup().project.hand_pans.empty() || c < '1' || c > '9')

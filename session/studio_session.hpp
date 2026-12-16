@@ -60,6 +60,7 @@
 #include "scene/scene_designer.hpp"
 #include "scene/scene_solver.hpp"
 #include "session/audio_graph.hpp"
+#include "session/composition_history.hpp"
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
 #include "session/conductor/song_compiler.hpp"
@@ -149,17 +150,21 @@ public:
     // the piece the conductor directs, every instrument playing it from the next block on
     void set_conductor(const Conductor& conductor)
     {
+        const Composition before = composition();
         setup_.project.conductor = conductor;
         play_piece();
+        history_.changed(before, composition());
     }
 
     // the conductor changed by moving, adding or removing sections: the section listened to is now `listened` (the
     // same section where it went, the clock left where it is; Listening::PIECE: the piece again)
     void set_conductor(const Conductor& conductor, int listened)
     {
+        const Composition before = composition();
         setup_.project.conductor = conductor;
         listening_.section = listened;
         play_piece();
+        history_.changed(before, composition());
     }
 
     // what is composed: the conductor and every hand pan's parts
@@ -174,18 +179,30 @@ public:
     // what is composed, all of it at once (the parts of the hand pans it names), played from the next block on
     void set_composition(const Composition& composition)
     {
-        setup_.project.conductor = composition.conductor;
-        for (std::size_t i = 0; i < setup_.project.hand_pans.size() && i < composition.parts.size(); ++i)
-            setup_.project.hand_pans[i].parts = composition.parts[i];
-        play_piece();
+        const Composition before = this->composition();
+        compose(composition);
+        history_.changed(before, composition);
     }
 
     // the parts composed for hand pan `instrument`, the piece played with them from the next block on
     void set_parts(std::size_t instrument, const std::vector<handpan::HandPanPart>& parts)
     {
+        const Composition before = composition();
         setup_.project.hand_pans.at(instrument).parts = parts;
         play_piece();
+        history_.changed(before, composition());
     }
+
+    // every change to what is composed is a step that can be undone, a gesture between these one step however many
+    // changes it makes (session/composition_history.hpp)
+    void begin_gesture() { history_.begin_gesture(composition()); }
+    void end_gesture() { history_.end_gesture(composition()); }
+    bool can_undo() const { return history_.can_undo(); }
+    bool can_redo() const { return history_.can_redo(); }
+
+    // what was composed before the last step, or after the step last undone; whether there was one
+    bool undo() { return step(&CompositionHistory::undo); }
+    bool redo() { return step(&CompositionHistory::redo); }
 
     // what the session plays from the next block on: the piece, or one section looped (all its instruments, or one
     // alone). Entering a section plays it from its start; leaving it leaves the clock at its start in the piece, so
@@ -357,6 +374,25 @@ public:
     std::optional<std::string> scene_error() const { return scene_worker_.last_error(); }
 
 private:
+    // what is composed set, played from the next block on
+    void compose(const Composition& composition)
+    {
+        setup_.project.conductor = composition.conductor;
+        for (std::size_t i = 0; i < setup_.project.hand_pans.size() && i < composition.parts.size(); ++i)
+            setup_.project.hand_pans[i].parts = composition.parts[i];
+        play_piece();
+    }
+
+    // a step of the history taken, what it brings back composed (not a step itself)
+    bool step(bool (CompositionHistory::*move)(Composition&))
+    {
+        Composition current = composition();
+        if (!(history_.*move)(current))
+            return false;
+        compose(current);
+        return true;
+    }
+
     // each hand pan's parts compiled once, as the song compiler lays them (their lifts not looped)
     std::vector<std::vector<CompiledPart>> compiled_parts() const
     {
@@ -436,5 +472,6 @@ private:
     AudioGraph::SceneWorker scene_worker_;
     AudioGraph graph_;
     Listening listening_;
+    CompositionHistory history_;
 };
 } // namespace grms

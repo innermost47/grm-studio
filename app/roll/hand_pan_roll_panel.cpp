@@ -120,11 +120,11 @@ void HandPanRollPanel::command(RollToolbar::Command command)
         roll_.clear();
         break;
     case RollToolbar::undo:
-        roll_.undo();
-        break;
     case RollToolbar::redo:
+        if (on_history)
+            on_history(command == RollToolbar::redo);
+        break;
     case RollToolbar::count:
-        roll_.redo();
         break;
     }
 }

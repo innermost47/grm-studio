@@ -39,6 +39,10 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
   JSON) and opened again to the last bit. File > New, Open, Open Recent, Save, Save As, with the usual shortcuts
   (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S; Cmd on macOS); the studio asks before changes are lost, and opens on the
   project it was left on.
+- **One history.** Every change to what is composed, a card, a variant, a part or a hit dragged in the roll, is one
+  step of a single history: Ctrl+Z undoes it wherever it was made, Ctrl+Y (or Ctrl+Shift+Z) makes it again. The cards
+  selected are copied, cut, pasted, duplicated (Ctrl+D: the same parts, a change heard in both), cloned (Ctrl+Shift+D:
+  their own copies of the parts) and removed with the usual keys; in the roll the same keys act on the hits.
 - **Live, the same conductor.** Playing live is directing the form, as a band leader cues a band: next section, stay
   on the chorus until my cue, jump to the coda, on the bar.
 
@@ -60,7 +64,7 @@ card; a project is saved and opened again. The studio is being built from the GR
    without a click); the design system (done); the real-time budget (measured, then solved on each machine at
    start-up: the paths go to the most energetic reflections, on several cores); the session, the room seen from the
    listener, sympathy through the room's air, parts, the transport, the conductor's cards and the hand pan roll
-   the variants of a card and the saved project (done); next, undo and copy across the whole studio.
+   the variants of a card, the saved project and one history for the whole studio (done).
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

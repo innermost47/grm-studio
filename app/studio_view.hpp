@@ -3,7 +3,8 @@
 //
 // The studio's window content (the validated mockup, 10/12/2026): the bar along the top, the room seen from the
 // listener, the conductor under it (the transport and the cards of the piece), the column of the instrument picked;
-// the sound card's settings and the studio's questions in a modal. The keys 1 to 9 strike the
+// the sound card's settings and the studio's questions in a modal; one history of what is composed (undo, redo); the
+// cards selected copied, cut, pasted, duplicated, cloned, removed by their usual keys. The keys 1 to 9 strike the
 // hand pan's fields, the ding first. A part is composed by diving into its instrument (ticket 14): a hand pan
 // double-clicked in the room, or a card's row double-clicked; the view glides to the player's place and the hand pan
 // roll fades in over the room (app/roll/hand_pan_roll_panel.hpp), the card looped, until it is left.
@@ -25,6 +26,7 @@
 #include "app/widgets/room_view.hpp"
 #include "app/widgets/split_handle.hpp"
 #include "constants/ui/conductor.hpp"
+#include "session/conductor/card_clipboard.hpp"
 #include "app/widgets/top_bar.hpp"
 
 namespace grms::ui
@@ -51,6 +53,11 @@ public:
     int conductor_height() const { return conductor_height_; }
     HandPanRollPanel& roll_panel() { return roll_panel_; }
 
+    // the step of the studio's history last made undone, or the one last undone made again (every part reads the
+    // session again); whether there was one
+    bool undo();
+    bool redo();
+
     // a question in a modal over the view (one at a time: a new one closes the last, unanswered); `answered` gets
     // the place of the answer clicked in `answers`, or -1 when the modal is closed, once the modal is gone
     void ask(const juce::String& title, const juce::String& message, const juce::StringArray& answers,
@@ -66,6 +73,9 @@ private:
     void open_settings();
     void close_settings();
     void answer(int answer);
+    // the usual edits of the cards selected, when the roll does not have the keyboard (Ctrl+C, X, V, D: duplicate, the
+    // same parts; Ctrl+Shift+D: clone, their own copies; Delete), session/conductor/card_clipboard.hpp
+    bool edit_cards(const juce::KeyPress& key);
     // how deep the view is in an instrument: the roll fades in over the room, and is gone once out
     void show_depth(double depth);
 
@@ -79,6 +89,7 @@ private:
     HandPanRollPanel roll_panel_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> device_selector_;
     std::unique_ptr<Modal> settings_;
+    CardClipboard cards_;
     std::unique_ptr<ChoiceDialog> question_;
     std::unique_ptr<Modal> asked_;
     std::function<void(int)> answered_;

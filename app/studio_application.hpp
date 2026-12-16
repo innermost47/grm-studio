@@ -5,7 +5,7 @@
 // (constants/session.hpp: a hand pan in the 8 m studio), the window, as it was left at the last launch, and the
 // project it was left on (or the one it is asked to open). Its commands, their usual shortcuts and its menus: a new
 // project (Ctrl+N), open (Ctrl+O), save (Ctrl+S), save as (Ctrl+Shift+S), quit (asking first when the project has
-// changes).
+// changes), undo (Ctrl+Z), redo (Ctrl+Y, Ctrl+Shift+Z).
 #pragma once
 
 #include <memory>

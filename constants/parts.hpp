@@ -5,6 +5,8 @@
 // v0.2.3 (constants/sequencer.hpp there), for Anthony's ear to tune, not measurements.
 #pragma once
 
+#include <cstddef>
+
 #include "constants/midi.hpp"
 
 namespace grms::parts
@@ -36,4 +38,7 @@ inline constexpr double FLAM_GAP = 0.03; // s
 // ---- a part rehearsed by its player (instruments/handpan/part_rehearsal.hpp), to tell the roll which hand plays each
 // hit: the loop played this many times, the last one told (the first starts with both hands free, as a loop never does)
 inline constexpr int REHEARSAL_PASSES = 2;
+
+// ---- the changes to what is composed that can be undone (session/composition_history.hpp), the oldest forgotten
+inline constexpr std::size_t EDIT_HISTORY_LIMIT = 200;
 } // namespace grms::parts

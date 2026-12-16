@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The changes to what is composed that can be undone (Anthony, 16/12/2026: one undo for the whole studio): cards,
+// variants, parts and the hits of the roll alike, each change of the composition (models/composition.hpp) one step,
+// a gesture (a hit dragged) one step however many changes it makes. Which cards are selected and whether the
+// selection loops are not changes: they make no step, and stay as they are when a step is undone or redone.
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <utility>
+
+#include "constants/parts.hpp"
+#include "kit/history.hpp"
+#include "models/composition.hpp"
+
+namespace grms
+{
+class CompositionHistory
+{
+public:
+    explicit CompositionHistory(std::size_t limit = parts::EDIT_HISTORY_LIMIT) : history_(limit) {}
+
+    // a change made, from `before` to `after` (within a gesture: the gesture's)
+    void changed(const Composition& before, const Composition& after)
+    {
+        if (!gesture_)
+            record(before, after);
+    }
+
+    // a gesture begins on `now` (one already begun goes on), and ends on `now`: one step
+    void begin_gesture(const Composition& now)
+    {
+        if (!gesture_)
+            gesture_ = now;
+    }
+    void end_gesture(const Composition& now)
+    {
+        if (!gesture_)
+            return;
+        const Composition before = std::move(*gesture_);
+        gesture_.reset();
+        record(before, now);
+    }
+    bool in_gesture() const { return gesture_.has_value(); }
+
+    bool can_undo() const { return history_.can_undo(); }
+    bool can_redo() const { return history_.can_redo(); }
+
+    // `current` as it was before the last step, or after the step last undone (a gesture going on ended first); its
+    // selection and its loop kept
+    bool undo(Composition& current) { return step(current, &History<Composition>::undo); }
+    bool redo(Composition& current) { return step(current, &History<Composition>::redo); }
+
+private:
+    // what is composed, without what is only chosen
+    static Composition content(Composition c)
+    {
+        c.conductor.loop = false;
+        c.conductor.selected_first = c.conductor.selected_last = -1;
+        return c;
+    }
+
+    void record(const Composition& before, const Composition& after)
+    {
+        if (content(before) != content(after))
+            history_.record(before, after);
+    }
+
+    bool step(Composition& current, bool (History<Composition>::*move)(Composition&))
+    {
+        end_gesture(current);
+        const Conductor chosen = current.conductor;
+        if (!(history_.*move)(current))
+            return false;
+        Conductor& c = current.conductor;
+        const int last = static_cast<int>(c.sections.size()) - 1;
+        c.loop = chosen.loop;
+        c.selected_first = chosen.selected_first <= last ? chosen.selected_first : -1;
+        c.selected_last = chosen.selected_first <= last ? std::min(chosen.selected_last, last) : -1;
+        return true;
+    }
+
+    History<Composition> history_;
+    std::optional<Composition> gesture_;
+};
+} // namespace grms

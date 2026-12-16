@@ -63,12 +63,13 @@ public:
     // the variant section `section` shows
     int shown_variant(int section) const;
 
+    // `change` made to what is composed (the conductor and the parts together), the cards shown again
+    void edit_composition(const std::function<void(Composition&)>& change);
+
 private:
     // `change` made to the session's conductor, the section listened to followed by `follow` (none: it stays), the
     // cards shown again
     void edit(const std::function<void(Conductor&)>& change, const std::function<int(int)>& follow = {});
-    // `change` made to what is composed (the conductor and the parts together), the cards shown again
-    void edit_composition(const std::function<void(Composition&)>& change);
     // section `section` shows its variant `variant` (and composes it, while it is the card composed)
     void show_variant(int section, int variant);
     void wire(int index);

@@ -46,7 +46,7 @@ class HandPanRoll : public juce::Component, public juce::TooltipClient
 public:
     explicit HandPanRoll(StudioAudio& audio);
 
-    // hand pan `instrument`'s part `part` composed (another one: nothing selected, nothing to undo)
+    // hand pan `instrument`'s part `part` composed (another one: nothing selected)
     void show(std::size_t instrument, int part);
     std::size_t instrument() const { return instrument_; }
     int part() const { return part_; }
@@ -72,9 +72,7 @@ public:
     void clone();
     void clear();
     void remove_selection();
-    void undo();
-    void redo();
-    // any other change to the part (its bars, its signature), undoable as one
+    // any other change to the part (its bars, its signature), one step of the studio's history
     void change(const std::function<void(handpan::Pattern&)>& edit);
 
     // for tests and tools: the step at the bottom line, the one it glides to, the selection, a hit's light, the hand
@@ -112,7 +110,8 @@ private:
     const handpan::Pattern& pattern() const; // the part's, or an empty one
     void reload();                           // the part, the tempo, the player or the place changed
     bool stale() const;                      // whether they changed since last read
-    void apply(const handpan::Pattern& pattern); // to the session, no history
+    void apply(const handpan::Pattern& pattern); // to the session (each change a step of its history)
+    void gesture(bool begins);                   // a press begins a gesture, its release ends it: one step
     void scroll_to(double bottom);
     int shown_bar() const;
     int playing_step() const; // -1: none
@@ -155,7 +154,7 @@ private:
 
     RollEdits edits_;
     Drag drag_ = Drag::none;
-    handpan::Pattern before_gesture_, drag_base_; // the part before the gesture (undo), the one it computes from
+    handpan::Pattern drag_base_; // the part the gesture began on, the one it computes from
     int anchor_ = -1;                             // the hit the gesture began on
     float down_y_ = 0.0f;
     juce::Rectangle<float> rectangle_; // the selection rectangle, in the roll's area

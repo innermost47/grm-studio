@@ -4,8 +4,8 @@
 // A roll's commands (app/roll/roll_edits.hpp) on a pattern of four bars of 4/4: a bar copied whole and pasted in the
 // bar on screen in place of what it held; hits copied pasted on the same steps of another bar, over it; bars cloned
 // right after themselves, then the bars filled selected so that cloning again goes on; clear empties the selection,
-// or the whole pattern when nothing is selected; every command undone and redone as one change; what is no longer in
-// the pattern forgotten.
+// or the whole pattern when nothing is selected; what is no longer in the pattern forgotten. Undoing is the studio's
+// (tests/test_composition_history.cpp).
 #include <vector>
 
 #include "app/roll/roll_edits.hpp"
@@ -51,10 +51,6 @@ int main()
     report.expect(edits.paste(p, 1) && steps_in(p, 1) == std::vector<int>{16, 20, 24},
                   "bars copied, pasted in the bar on screen in place of what it held (its hit at step 17 gone)");
     report.expect(edits.selected_bars() == std::vector<int>{1}, "the bar pasted selected");
-    edits.undo(p);
-    report.expect(p == four_bars() && edits.selection().empty(), "undone as one change, nothing selected");
-    edits.redo(p);
-    report.expect(steps_in(p, 1) == std::vector<int>{16, 20, 24}, "redone");
 
     p = four_bars();
     edits.reset();
@@ -77,9 +73,7 @@ int main()
     edits.select({0, 3});
     report.expect(edits.clear(p) && p.hits.size() == 2 && edits.selection().empty(), "clear: the selection removed");
     report.expect(edits.clear(p) && p.hits.empty(), "nothing selected: the whole pattern emptied");
-    edits.undo(p);
-    edits.undo(p);
-    report.expect(p == four_bars(), "both undone in turn");
+    p = four_bars();
 
     edits.select({0, 3});
     p.hits.pop_back();

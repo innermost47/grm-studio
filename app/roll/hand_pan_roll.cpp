@@ -365,18 +365,15 @@ void HandPanRoll::remove_selection()
     repaint();
 }
 
-void HandPanRoll::undo()
+void HandPanRoll::gesture(bool begins)
 {
-    Pattern p = shown_;
-    if (edits_.undo(p))
-        apply(p);
-}
-
-void HandPanRoll::redo()
-{
-    Pattern p = shown_;
-    if (edits_.redo(p))
-        apply(p);
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    if (begins)
+        session->begin_gesture();
+    else
+        session->end_gesture();
 }
 
 void HandPanRoll::change(const std::function<void(Pattern&)>& edit)
@@ -542,7 +539,8 @@ void HandPanRoll::mouseDown(const juce::MouseEvent& e)
         select_bar(bar_under(e.position.y), e.mods.isCommandDown());
         return;
     }
-    before_gesture_ = drag_base_ = shown_;
+    drag_base_ = shown_;
+    gesture(true); // what the press and the drag change, one step
     down_y_ = e.position.y;
     const RollPoint point = roll_point(e.position);
     const int hit = hit_under(point);
@@ -658,8 +656,7 @@ void HandPanRoll::mouseUp(const juce::MouseEvent& e)
         }
         edits_.select(inside);
     }
-    if (drag_ != Drag::none)
-        edits_.record(before_gesture_, shown_); // the whole gesture, one change
+    gesture(false);
     drag_ = Drag::none;
     repaint();
 }
@@ -676,7 +673,7 @@ void HandPanRoll::mouseDoubleClick(const juce::MouseEvent& e)
 
 bool HandPanRoll::keyPressed(const juce::KeyPress& key)
 {
-    const auto command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    const auto command = juce::ModifierKeys::commandModifier;
     const struct
     {
         juce::KeyPress key;
@@ -700,10 +697,7 @@ bool HandPanRoll::keyPressed(const juce::KeyPress& key)
         {juce::KeyPress('x', command, 0), [this] { cut(); }},
         {juce::KeyPress('v', command, 0), [this] { paste(); }},
         {juce::KeyPress('d', command, 0), [this] { clone(); }},
-        {juce::KeyPress('z', command, 0), [this] { undo(); }},
-        {juce::KeyPress('z', command | shift, 0), [this] { redo(); }},
-        {juce::KeyPress('y', command, 0), [this] { redo(); }},
-    };
+    }; // undo and redo are the studio's (app/studio_application.hpp)
     for (const auto& s : shortcuts)
         if (key == s.key)
         {

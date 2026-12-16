@@ -6,7 +6,7 @@
 // drive its SequencerView: a click puts a hit (into the session's part at once), a drag up draws it loud, its rim
 // dragged down makes it softer, its body dragged moves it (onto 'D' near the middle), Ctrl + click adds to the
 // selection, Ctrl + drag moves the selection, a rectangle selects, a step takes two hands at most, Ctrl + A then
-// Delete empties the bar, Ctrl + Z and Ctrl + Shift + Z, hits copied then pasted on the same steps of the next bar, a
+// Delete empties the bar (one step of the studio's history, undone and redone), hits copied then pasted on the same steps of the next bar, a
 // double-click removes, a bar selected from the gutter, Clear; a hit in a field's middle lands on 'D'. The wheel: a bar a swipe,
 // never past the part. The hands are the player's: a side by its hand, a hit forced too soon refused (and shown so);
 // a hit drawn while still is heard; a hit glows when its step plays.
@@ -142,11 +142,11 @@ int main()
         roll.keyPressed(juce::KeyPress('a', juce::ModifierKeys::commandModifier, 0));
         roll.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
         report.expect(hits().empty(), "Ctrl + A, Delete: the bar emptied");
-        roll.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0));
-        report.expect(hits().size() == 3, "Ctrl + Z: back");
-        roll.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
-        report.expect(hits().empty(), "Ctrl + Shift + Z: emptied again");
-        roll.undo();
+        const bool studio_s = !roll.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0));
+        report.expect(studio_s && session.undo() && hits().size() == 3,
+                      "Ctrl + Z left to the studio, whose history has the bar emptied as one step: back");
+        report.expect(session.redo() && hits().empty(), "redone: emptied again");
+        session.undo();
 
         std::vector<handpan::HandPanPart> parts = session.setup().project.hand_pans[0].parts;
         handpan::PatternEditor::set_bars(parts[0].pattern, 2);

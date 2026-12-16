@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The studio's menus (in the window, in the system's bar on macOS): File, its commands with their shortcuts (the
-// command manager's, app/studio_application.hpp), and the projects opened last (app/project/project_document.hpp).
+// The studio's menus (in the window, in the system's bar on macOS): File and Edit, their commands with their shortcuts
+// (the command manager's, app/studio_application.hpp), and the projects opened last (app/project/project_document.hpp).
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>

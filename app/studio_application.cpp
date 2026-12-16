@@ -130,7 +130,8 @@ void StudioApplication::choose(bool save, const juce::File& near, std::function<
 void StudioApplication::getAllCommands(juce::Array<juce::CommandID>& all)
 {
     juce::JUCEApplication::getAllCommands(all);
-    all.addArray({commands::NEW_PROJECT, commands::OPEN_PROJECT, commands::SAVE_PROJECT, commands::SAVE_PROJECT_AS});
+    all.addArray({commands::NEW_PROJECT, commands::OPEN_PROJECT, commands::SAVE_PROJECT, commands::SAVE_PROJECT_AS,
+                  commands::UNDO, commands::REDO});
 }
 
 void StudioApplication::getCommandInfo(juce::CommandID command, juce::ApplicationCommandInfo& info)
@@ -160,6 +161,17 @@ void StudioApplication::getCommandInfo(juce::CommandID command, juce::Applicatio
         info.addDefaultKeypress('s', cmd | juce::ModifierKeys::shiftModifier);
         info.setActive(ready);
         return;
+    case commands::UNDO:
+        info.setInfo("Undo", "Undo the last change to what is composed", commands::EDIT_CATEGORY, 0);
+        info.addDefaultKeypress('z', cmd);
+        info.setActive(ready && audio_->session()->can_undo());
+        return;
+    case commands::REDO:
+        info.setInfo("Redo", "Make the change last undone again", commands::EDIT_CATEGORY, 0);
+        info.addDefaultKeypress('y', cmd);
+        info.addDefaultKeypress('z', cmd | juce::ModifierKeys::shiftModifier);
+        info.setActive(ready && audio_->session()->can_redo());
+        return;
     default:
         juce::JUCEApplication::getCommandInfo(command, info);
     }
@@ -173,6 +185,8 @@ bool StudioApplication::perform(const InvocationInfo& info)
     case commands::OPEN_PROJECT: document_->open(); return true;
     case commands::SAVE_PROJECT: document_->save(); return true;
     case commands::SAVE_PROJECT_AS: document_->save_as(); return true;
+    case commands::UNDO: window_->view().undo(); return true;
+    case commands::REDO: window_->view().redo(); return true;
     default: return juce::JUCEApplication::perform(info);
     }
 }

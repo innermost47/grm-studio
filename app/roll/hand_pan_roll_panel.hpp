@@ -29,6 +29,8 @@ public:
     std::function<void()> on_leave;
     // the session's parts or player changed (the cards show them again)
     std::function<void()> on_changed;
+    // the toolbar's Undo (false) or Redo (true): the studio's history (app/studio_view.hpp)
+    std::function<void(bool redo)> on_history;
 
     // the part hand pan `instrument` plays on variant `variant` of section `section` composed, that variant looped
     void compose(std::size_t instrument, int section, int variant = 0);

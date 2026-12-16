@@ -3,7 +3,7 @@
 //
 // What a roll's commands do to the pattern it shows (GRM Hand Pan v0.2.3's SequencerView, its commands without its
 // drawing): the hits selected, the bars selected as wholes (the gutter of their numbers clicked, Ctrl to add one),
-// the clipboard, and the changes that can be undone (a whole gesture is one change, kit/history.hpp). Copy takes bars
+// the clipboard (what is undone is the session's, session/composition_history.hpp). Copy takes bars
 // as they lie, rests included, or hits from the start of their bar; paste puts them in the bar on screen (in each bar
 // selected, when several are), bars in place of what they held, hits over it, so that a bar is pasted bar after bar
 // as the roll scrolls; clone puts them right after themselves, bars selected in turn so that cloning again goes on
@@ -16,9 +16,7 @@
 #include <functional>
 #include <vector>
 
-#include "constants/ui/roll.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
-#include "kit/history.hpp"
 #include "models/handpan/pattern.hpp"
 
 namespace grms::ui
@@ -32,15 +30,11 @@ public:
     const std::vector<int>& selection() const { return selection_; }
     const std::vector<int>& selected_bars() const { return bars_; }
     bool selected(int hit) const { return std::find(selection_.begin(), selection_.end(), hit) != selection_.end(); }
-    bool can_undo() const { return history_.can_undo(); }
-    bool can_redo() const { return history_.can_redo(); }
-
-    // another pattern shown: nothing selected, nothing to undo
+    // another pattern shown: nothing selected
     void reset()
     {
         selection_.clear();
         bars_.clear();
-        history_.clear();
     }
 
     // the pattern changed elsewhere: what no longer is in it forgotten
@@ -169,32 +163,12 @@ public:
         return commit(pattern, [&](Pattern& p) { Editor::remove(p, gone); });
     }
 
-    // a change of its own, undoable as one; whether the pattern changed
-    bool commit(Pattern& pattern, const std::function<void(Pattern&)>& change)
+    // a change of its own; whether the pattern changed
+    static bool commit(Pattern& pattern, const std::function<void(Pattern&)>& change)
     {
         const Pattern before = pattern;
         change(pattern);
-        history_.record(before, pattern);
         return pattern != before;
-    }
-
-    // a gesture ended (a drag, from the pattern it began on): one change
-    void record(const Pattern& before, const Pattern& after) { history_.record(before, after); }
-
-    bool undo(Pattern& pattern)
-    {
-        if (!history_.undo(pattern))
-            return false;
-        deselect();
-        return true;
-    }
-
-    bool redo(Pattern& pattern)
-    {
-        if (!history_.redo(pattern))
-            return false;
-        deselect();
-        return true;
     }
 
 private:
@@ -202,6 +176,5 @@ private:
     std::vector<int> bars_;      // the bars selected as wholes (their hits in the selection), in the order chosen
     std::vector<handpan::PatternHit> clipboard_;
     bool bars_clipboard_ = false; // the clipboard holds whole bars (pasted in place of what a bar holds)
-    History<Pattern> history_{roll::HISTORY_LIMIT};
 };
 } // namespace grms::ui

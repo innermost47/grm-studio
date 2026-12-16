@@ -12,8 +12,12 @@ inline constexpr int NEW_PROJECT = 0x2001;
 inline constexpr int OPEN_PROJECT = 0x2002;
 inline constexpr int SAVE_PROJECT = 0x2003;
 inline constexpr int SAVE_PROJECT_AS = 0x2004;
+inline constexpr int UNDO = 0x2101;
+inline constexpr int REDO = 0x2102;
 
 inline constexpr int RECENT_FIRST = 0x3000;
 inline constexpr const char* FILE_MENU = "File";
+inline constexpr const char* EDIT_MENU = "Edit";
 inline constexpr const char* PROJECT_CATEGORY = "Project";
+inline constexpr const char* EDIT_CATEGORY = "Edit";
 } // namespace grms::ui::commands

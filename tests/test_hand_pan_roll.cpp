@@ -29,6 +29,7 @@
 #include "models/listening.hpp"
 #include "models/section.hpp"
 #include "support/mouse_events.hpp"
+#include "support/simulated_studio.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -90,7 +91,7 @@ int main()
     ui::StudioLookAndFeel look;
     juce::LookAndFeel::setDefaultLookAndFeel(&look);
     {
-        ui::StudioAudio audio(ui::StudioApplication::first_setup(), false);
+        ui::StudioAudio audio(test::simulated_studio(RATE, BLOCK), false);
         audio.open_now(RATE, BLOCK);
         StudioSession& session = *audio.session();
         session.wait_idle();

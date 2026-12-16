@@ -23,6 +23,7 @@
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "support/simulated_machine.hpp"
+#include "support/simulated_studio.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -43,9 +44,7 @@ int main()
     juce::LookAndFeel::setDefaultLookAndFeel(&look);
     StudioSetup two_pans;
     {
-        StudioSetup setup = ui::StudioApplication::first_setup();
-        setup.costs = test::simulated_machine(RATE, BLOCK, setup.threads, 1.0);
-        ui::StudioAudio audio(setup, false);
+        ui::StudioAudio audio(test::simulated_studio(RATE, BLOCK), false);
         audio.open_now(RATE, BLOCK);
         StudioSession& session = *audio.session();
         session.wait_idle();

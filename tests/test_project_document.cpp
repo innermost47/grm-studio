@@ -25,6 +25,7 @@
 #include "constants/ui/studio_layout.hpp"
 #include "models/studio_project.hpp"
 #include "session/project/project_file.hpp"
+#include "support/simulated_studio.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -52,7 +53,7 @@ int main()
     folder.createDirectory();
     {
         const StudioProject first = ui::StudioApplication::first_setup().project;
-        ui::StudioAudio audio(ui::StudioApplication::first_setup(), false);
+        ui::StudioAudio audio(test::simulated_studio(RATE, BLOCK), false);
         audio.open_now(RATE, BLOCK);
         ui::StudioView view(audio);
         view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);

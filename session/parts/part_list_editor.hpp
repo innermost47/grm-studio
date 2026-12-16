@@ -42,16 +42,21 @@ public:
         return static_cast<int>(parts.size()) - 1;
     }
 
-    // part `index` again at the end, named after it; its index, or -1
+    // part `index` again at the end, named after it ("Groove copy"); its index, or -1
     static int duplicate(Parts& parts, int index)
+    {
+        return valid(parts, index) ? copy_as(parts, index, parts[static_cast<std::size_t>(index)].name + " copy") : -1;
+    }
+
+    // part `index` again at the end, named `name` ("Groove B"; "Groove B 2" when taken); its index, or -1
+    static int copy_as(Parts& parts, int index, const std::string& name)
     {
         if (!valid(parts, index))
             return -1;
         handpan::HandPanPart copy = parts[static_cast<std::size_t>(index)];
-        std::string name = copy.name + " copy";
-        for (int n = 2; taken(parts, name); ++n)
-            name = copy.name + " copy " + std::to_string(n);
         copy.name = name;
+        for (int n = 2; taken(parts, copy.name); ++n)
+            copy.name = name + " " + std::to_string(n);
         parts.push_back(copy);
         return static_cast<int>(parts.size()) - 1;
     }

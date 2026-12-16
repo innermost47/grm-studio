@@ -19,6 +19,7 @@
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
+#include "session/conductor/variant_editor.hpp"
 #include "session/parts/part_list_editor.hpp"
 
 namespace grms::ui
@@ -109,10 +110,11 @@ RollHeader::RollHeader(StudioAudio& audio)
     };
 }
 
-void RollHeader::show(std::size_t instrument, int section, int part, bool solo)
+void RollHeader::show(std::size_t instrument, int section, int variant, int part, bool solo)
 {
     instrument_ = instrument;
     section_ = section;
+    variant_ = variant;
     part_ = part;
     solo_.setToggleState(solo, juce::dontSendNotification);
     parts_.clear(juce::dontSendNotification);
@@ -121,10 +123,14 @@ void RollHeader::show(std::size_t instrument, int section, int part, bool solo)
         return;
     const handpan::PlacedHandPan& pan = session->setup().hand_pans[instrument];
     const std::vector<Section>& sections = session->setup().conductor.sections;
-    const juce::String card = section >= 0 && section < static_cast<int>(sections.size())
-                                  ? juce::String(sections[static_cast<std::size_t>(section)].name) +
-                                        juce::String::fromUTF8("  \xc2\xb7  ")
-                                  : juce::String();
+    juce::String card;
+    if (section >= 0 && section < static_cast<int>(sections.size()))
+    {
+        const Section& composed = sections[static_cast<std::size_t>(section)];
+        card = juce::String(composed.name) +
+               (composed.variant_count() > 1 ? " " + juce::String(VariantEditor::letter(variant)) : juce::String()) +
+               juce::String::fromUTF8("  \xc2\xb7  ");
+    }
     title_.setText(card + InstrumentName::of(pan, instrument), juce::dontSendNotification);
     for (std::size_t p = 0; p < pan.parts.size(); ++p)
         parts_.addItem(juce::String(pan.parts[p].name), static_cast<int>(p) + 1);
@@ -174,7 +180,7 @@ void RollHeader::set_parts(const std::function<int(std::vector<handpan::HandPanP
     std::vector<handpan::HandPanPart> parts = session->setup().hand_pans[instrument_].parts;
     Conductor conductor = session->setup().conductor;
     const int shown = edit(parts, conductor);
-    ConductorEditor::set_part(conductor, section_, instrument_, shown); // the card plays the part composed
+    ConductorEditor::set_part(conductor, section_, instrument_, shown, variant_); // the card plays the part composed
     if (conductor != session->setup().conductor)
         session->set_conductor(conductor);
     session->set_parts(instrument_, parts);
@@ -182,7 +188,7 @@ void RollHeader::set_parts(const std::function<int(std::vector<handpan::HandPanP
         on_changed();
     if (on_part)
         on_part(shown);
-    show(instrument_, section_, shown, solo_.getToggleState());
+    show(instrument_, section_, variant_, shown, solo_.getToggleState());
 }
 
 void RollHeader::paint(juce::Graphics& g)

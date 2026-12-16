@@ -9,7 +9,8 @@
 // the clock ran on while a part played alone and the piece was over when it was left). While composing, a click on
 // another card composes the part there; a card's part chosen in place is the roll's; the card composed removed, the
 // roll is left. A card's bars, signature and repeats are chosen in place. The hand pan double-clicked in the room
-// composes the card playing. The conductor made taller or shorter by the bar between it and the room, within bounds.
+// composes the card playing. A card's variant made (a copy of its parts), composed alone, played by a repeat chosen on
+// the card, removed. The conductor made taller or shorter by the bar between it and the room, within bounds.
 #include <array>
 #include <cmath>
 #include <vector>
@@ -42,7 +43,7 @@ Section section(const char* name, int part)
 {
     Section s;
     s.name = name;
-    s.parts = {part};
+    s.variants = {{{part}}};
     return s;
 }
 
@@ -99,9 +100,9 @@ int main()
         report.expect(parts.size() == 2 && session.setup().conductor.sections[1].part_of(0) == 1 &&
                           panel.section() == 1 && panel.roll().part() == 1,
                       "a double click on a rest row: a new part played there, composed");
-        report.expect(session.listening() == Listening{1, Listening::TUTTI} && !session.setup().conductor.loop &&
+        report.expect(session.listening() == Listening{1, Listening::TUTTI, 0} && !session.setup().conductor.loop &&
                           session.played_conductor().loop,
-                      "the card looped with all its instruments, the conductor unchanged");
+                      "the card looped with all its instruments, in the variant composed, the conductor unchanged");
         run(0.05);
         report.expect(session.transport().shown_beat() < 1.0, "the card played from its start");
 
@@ -146,6 +147,29 @@ int main()
                           view.conductor().getHeight() == ui::conductor::PANEL_MIN,
                       "the conductor made taller or shorter, within the room's least height and its own");
         view.set_conductor_height(ui::conductor::PANEL_HEIGHT);
+
+        // a variant of the intro: a copy of its groove, composed alone, played last
+        ui::SectionCard& first_card = *strip.card(0);
+        first_card.on_add_variant();
+        const Section& varied = session.setup().conductor.sections[0];
+        const int copy = varied.part_of(0, 1);
+        report.expect(varied.variant_count() == 2 && strip.shown_variant(0) == 1 && copy >= 0 &&
+                          session.setup().hand_pans[0].parts[static_cast<std::size_t>(copy)].name == "Groove B",
+                      "a card's variant made: a copy of its parts, shown");
+        strip.compose_row(0, 0);
+        panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({14, 5}); });
+        report.expect(panel.section() == 0 && panel.roll().part() == copy &&
+                          session.listening() == Listening{0, Listening::TUTTI, 1} &&
+                          session.setup().hand_pans[0].parts[0].pattern.hits.size() == 2,
+                      "the variant composed: its copy changed alone, it alone looped");
+        strip.card(0)->on_order(1, 1);
+        report.expect(session.setup().conductor.sections[0].variant_at(1) == 1,
+                      "the variant a repeat plays chosen on the card");
+        strip.card(0)->on_remove_variant(1);
+        report.expect(session.setup().conductor.sections[0].variant_count() == 1 && session.listening().variant == 0 &&
+                          panel.roll().part() == 0,
+                      "the variant composed removed: the roll back on A");
+        panel.leave();
 
         session.transport().locate(0.5);
         run(0.05);

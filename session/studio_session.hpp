@@ -32,6 +32,7 @@
 #include "modules/propagation/air_density.hpp"
 #include "modules/propagation/sound_speed.hpp"
 #include "models/compiled_part.hpp"
+#include "models/composition.hpp"
 #include "models/conductor.hpp"
 #include "models/hand.hpp"
 #include "models/handpan/hand_pan_part.hpp"
@@ -161,6 +162,24 @@ public:
         play_piece();
     }
 
+    // what is composed: the conductor and every hand pan's parts
+    Composition composition() const
+    {
+        Composition composition{setup_.conductor, {}};
+        for (const handpan::PlacedHandPan& pan : setup_.hand_pans)
+            composition.parts.push_back(pan.parts);
+        return composition;
+    }
+
+    // what is composed, all of it at once (the parts of the hand pans it names), played from the next block on
+    void set_composition(const Composition& composition)
+    {
+        setup_.conductor = composition.conductor;
+        for (std::size_t i = 0; i < setup_.hand_pans.size() && i < composition.parts.size(); ++i)
+            setup_.hand_pans[i].parts = composition.parts[i];
+        play_piece();
+    }
+
     // the parts composed for hand pan `instrument`, the piece played with them from the next block on
     void set_parts(std::size_t instrument, const std::vector<handpan::HandPanPart>& parts)
     {
@@ -194,6 +213,12 @@ public:
         {
             played.loop = true;
             played.selected_first = played.selected_last = section;
+            Section& looped = played.sections[static_cast<std::size_t>(section)];
+            if (listening_.variant >= 0 && listening_.variant < static_cast<int>(looped.variants.size()))
+            {
+                looped.repeats = 1;
+                looped.order = {listening_.variant};
+            }
         }
         return played;
     }
@@ -213,8 +238,8 @@ public:
     }
 
     // which hand plays each hit of hand pan `instrument`'s part `part`, as its player plays it where it stands, at the
-    // tempo (instruments/handpan/part_rehearsal.hpp): in the section listened to when it plays the part there, else in
-    // the first section that plays it, its player's other hand pans playing what they play there (when heard); alone
+    // tempo (instruments/handpan/part_rehearsal.hpp): in the section and variant listened to when they play the part,
+    // else in the first that play it, its player's other hand pans playing what they play there (when heard); alone
     // and looped when no section plays it. None for a hit refused; all none before the models
     std::vector<std::optional<Hand>> rehearse(std::size_t instrument, int part) const
     {
@@ -224,14 +249,23 @@ public:
         const handpan::Pattern& pattern = pan.parts[static_cast<std::size_t>(part)].pattern;
         const PlayerHands& player = setup_.players.at(pan.player);
         const std::vector<Section>& sections = setup_.conductor.sections;
-        int section = listening_.section;
-        if (section < 0 || section >= static_cast<int>(sections.size()) ||
-            sections[static_cast<std::size_t>(section)].part_of(instrument) != part)
+        int section = Listening::PIECE, variant = 0;
+        const auto playing = [&](int s, int v) {
+            return s >= 0 && s < static_cast<int>(sections.size()) &&
+                   sections[static_cast<std::size_t>(s)].part_of(instrument, v) == part;
+        };
+        if (playing(listening_.section, std::max(0, listening_.variant)))
         {
-            const auto plays = std::find_if(sections.begin(), sections.end(),
-                                            [&](const Section& s) { return s.part_of(instrument) == part; });
-            section = plays != sections.end() ? static_cast<int>(plays - sections.begin()) : Listening::PIECE;
+            section = listening_.section;
+            variant = std::max(0, listening_.variant);
         }
+        for (int s = 0; section < 0 && s < static_cast<int>(sections.size()); ++s)
+            for (int v = 0; section < 0 && v < sections[static_cast<std::size_t>(s)].variant_count(); ++v)
+                if (playing(s, v))
+                {
+                    section = s;
+                    variant = v;
+                }
         const std::shared_ptr<const handpan::HandpanModel> model = hand_pan(instrument);
         if (model == nullptr)
             return std::vector<std::optional<Hand>>(pattern.hits.size());
@@ -239,9 +273,10 @@ public:
             return handpan::PartRehearsal::hands(pattern, model->sound(), player,
                                                  HandpanTargets::of(model->sound(), pan.pose), setup_.tempo);
 
-        Conductor once; // the section once: its repeats play the same
+        Conductor once; // the section once, in the variant that plays the part
         once.sections = {sections[static_cast<std::size_t>(section)]};
         once.sections[0].repeats = 1;
+        once.sections[0].order = {variant};
         const std::vector<CompiledPart> songs = SongCompiler::compile(once, compiled_parts());
         std::vector<std::shared_ptr<const handpan::HandpanModel>> models; // alive through the rehearsal
         std::vector<handpan::RehearsedPan> pans;

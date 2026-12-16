@@ -40,8 +40,9 @@ public:
     // the session's parts or player changed
     std::function<void()> on_changed;
 
-    // hand pan `instrument`'s part `part` on section `section` shown, read from the session; heard alone or not
-    void show(std::size_t instrument, int section, int part, bool solo);
+    // hand pan `instrument`'s part `part` on variant `variant` of section `section` shown, read from the session;
+    // heard alone or not
+    void show(std::size_t instrument, int section, int variant, int part, bool solo);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -52,7 +53,7 @@ private:
 
     StudioAudio& audio_;
     std::size_t instrument_ = 0;
-    int section_ = -1, part_ = -1;
+    int section_ = -1, variant_ = 0, part_ = -1;
     IconButton back_, new_part_, duplicate_, remove_;
     juce::Label title_;
     juce::ComboBox parts_, bars_, signature_;

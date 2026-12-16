@@ -3,8 +3,10 @@
 //
 // A card of the conductor: a section of the piece (models/section.hpp), set with no menu to open (Anthony,
 // 16/12/2026). Its name (a double click renames it), its bars, signature and repeats each chosen in place
-// (app/widgets/choice_stepper.hpp), a button that duplicates it and one that removes it; a row per instrument of the
-// session, the part it plays there chosen in place among its parts (or a rest), over its miniature. The section
+// (app/widgets/choice_stepper.hpp), a button that duplicates it and one that removes it; its variants
+// (app/widgets/variant_tabs.hpp) and the variant each repeat plays (app/widgets/repeat_order.hpp); a row per
+// instrument of the session, the part it plays in the variant shown chosen in place among its parts (or a rest), over
+// its miniature. The section
 // playing is lit, the bar along its top filled as it goes; the sections selected are outlined. While a part is
 // composed, its card is outlined, its row tinted, and the rows of the other cards that play the same part too. The
 // strip it lies in (app/widgets/conductor_strip.hpp) moves it and asks which row a click falls on.
@@ -20,6 +22,8 @@
 
 #include "app/widgets/choice_stepper.hpp"
 #include "app/widgets/icon_button.hpp"
+#include "app/widgets/repeat_order.hpp"
+#include "app/widgets/variant_tabs.hpp"
 #include "models/handpan/pattern.hpp"
 #include "models/section.hpp"
 
@@ -47,9 +51,18 @@ public:
     std::function<void(int)> on_bars, on_signature, on_repeats;
     // a step (-1, +1) asked through the parts row `row` may play
     std::function<void(std::size_t, int)> on_part;
+    // its variants: one to show, a new one, one copied onto a slot, one removed
+    std::function<void(int)> on_show_variant, on_remove_variant;
+    std::function<void()> on_add_variant;
+    std::function<void(int, int)> on_copy_variant;
+    // repeat `repeat` asked to step `step` through the variants
+    std::function<void(int, int)> on_order;
 
-    // `focused`: the card a part of which is composed
-    void show(const Section& section, std::vector<Row> rows, bool selected, bool focused);
+    // `rows` those of variant `shown`; `focused`: the card a part of which is composed
+    void show(const Section& section, int shown, std::vector<Row> rows, bool selected, bool focused);
+
+    VariantTabs& variants() { return variants_; }
+    RepeatOrder& order() { return order_; }
     void set_playing(bool playing, double progress);
 
     // the instrument whose row lies at `y` (in the card), or none
@@ -65,6 +78,8 @@ private:
     juce::Label name_;
     IconButton duplicate_, remove_;
     ChoiceStepper bars_, signature_, repeats_;
+    VariantTabs variants_;
+    RepeatOrder order_;
     std::vector<std::unique_ptr<ChoiceStepper>> parts_;
     Section section_;
     std::vector<Row> rows_;

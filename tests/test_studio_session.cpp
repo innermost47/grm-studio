@@ -114,7 +114,7 @@ int main()
     Conductor piece;
     Section intro, verse; // the intro rests; the verse, two bars, plays the part
     verse.bars = 2;
-    verse.parts = {0};
+    verse.variants = {{{0}}};
     piece.sections = {intro, verse};
     session.set_parts(0, {one_bar});
     session.set_conductor(piece);
@@ -196,7 +196,7 @@ int main()
     report.expect(both.refused(0) == 0, "nothing refused: the notes far apart in time");
     Conductor duet;
     Section together;
-    together.parts = {0, 0};
+    together.variants = {{{0, 0}}};
     duet.sections = {together};
     both.set_parts(0, {one_bar});
     both.set_parts(1, {one_bar});
@@ -215,7 +215,7 @@ int main()
     both.set_parts(1, {second_hit});
     const bool busy = both.rehearse(1, 0) == std::vector<std::optional<Hand>>{std::nullopt}; // both play together
     Section rest_first = together;
-    rest_first.parts = {Section::NO_PART, 0};
+    rest_first.variants = {{{Section::NO_PART, 0}}};
     duet.sections = {rest_first, together};
     both.set_conductor(duet);
     const bool alone_first = both.rehearse(1, 0) == std::vector<std::optional<Hand>>{Hand::right};

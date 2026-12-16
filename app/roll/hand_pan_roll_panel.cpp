@@ -33,7 +33,7 @@ HandPanRollPanel::HandPanRollPanel(StudioAudio& audio) : audio_(audio), header_(
     toolbar_.on_command = [this](RollToolbar::Command c) { command(c); };
 }
 
-void HandPanRollPanel::compose(std::size_t instrument, int section)
+void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
     if (session == nullptr || instrument >= session->setup().hand_pans.size() || section < 0 ||
@@ -41,8 +41,9 @@ void HandPanRollPanel::compose(std::size_t instrument, int section)
         return;
     instrument_ = instrument;
     section_ = section;
+    variant_ = std::clamp(variant, 0, session->setup().conductor.sections[static_cast<std::size_t>(section)].variant_count() - 1);
     listen();
-    show_part(session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument));
+    show_part(session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant_));
     roll_.grabKeyboardFocus();
 }
 
@@ -67,7 +68,13 @@ void HandPanRollPanel::refresh()
         return;
     }
     section_ = listened; // its card moved
-    const int part = session->setup().conductor.sections[static_cast<std::size_t>(section_)].part_of(instrument_);
+    const Section& composed = session->setup().conductor.sections[static_cast<std::size_t>(section_)];
+    if (variant_ >= composed.variant_count())
+    {
+        variant_ = composed.variant_count() - 1; // its variant removed
+        listen();
+    }
+    const int part = composed.part_of(instrument_, variant_);
     if (part != roll_.part())
         roll_.show(instrument_, part);
     show_header();
@@ -76,7 +83,7 @@ void HandPanRollPanel::refresh()
 void HandPanRollPanel::listen()
 {
     if (StudioSession* session = audio_.session())
-        session->listen({section_, solo_ ? static_cast<int>(instrument_) : Listening::TUTTI});
+        session->listen({section_, solo_ ? static_cast<int>(instrument_) : Listening::TUTTI, variant_});
 }
 
 void HandPanRollPanel::show_part(int part)
@@ -85,7 +92,7 @@ void HandPanRollPanel::show_part(int part)
     show_header();
 }
 
-void HandPanRollPanel::show_header() { header_.show(instrument_, section_, roll_.part(), solo_); }
+void HandPanRollPanel::show_header() { header_.show(instrument_, section_, variant_, roll_.part(), solo_); }
 
 void HandPanRollPanel::told()
 {

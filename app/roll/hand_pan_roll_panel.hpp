@@ -30,8 +30,8 @@ public:
     // the session's parts or player changed (the cards show them again)
     std::function<void()> on_changed;
 
-    // the part hand pan `instrument` plays on section `section` composed, the section looped
-    void compose(std::size_t instrument, int section);
+    // the part hand pan `instrument` plays on variant `variant` of section `section` composed, that variant looped
+    void compose(std::size_t instrument, int section, int variant = 0);
     // the piece played again
     void leave();
     // the session opened or changed elsewhere: read again (the card followed where it moved; gone, left)
@@ -54,7 +54,7 @@ private:
 
     StudioAudio& audio_;
     std::size_t instrument_ = 0;
-    int section_ = -1;
+    int section_ = -1, variant_ = 0;
     bool solo_ = false;
     RollHeader header_;
     HandPanRoll roll_;

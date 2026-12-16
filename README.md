@@ -31,8 +31,9 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
 - **The conductor.** A piece is written like a rehearsal sheet: sections (intro, verse, chorus...), each a card saying
   which part every instrument plays, with a miniature of each part so you need not know them by heart. No menu to
   open: bars, signature, repeats and each instrument's part are chosen in place (scroll, or click either side); drag
-  the bar above the cards to give them more room. Repeats and
-  jumps, automation per section or for the whole piece, and moving in the room as an automation of its own.
+  the bar above the cards to give them more room. A card holds up to four variants (A to D): a new one starts as a
+  copy of the one shown, drag a tab onto another to copy it there, and a row under the tabs says which variant each
+  repeat plays (A A A B: the fill on the last pass). Jumps, automation per section or for the whole piece, and moving in the room as an automation of its own.
 - **Live, the same conductor.** Playing live is directing the form, as a band leader cues a band: next section, stay
   on the chorus until my cue, jump to the coda, on the bar.
 
@@ -55,7 +56,7 @@ already exist, in milestones chosen so that nothing is done twice ([architecture
    without a click); the design system (done); the real-time budget (measured, then solved on each machine at
    start-up: the paths go to the most energetic reflections, on several cores); the session, the room seen from the
    listener, sympathy through the room's air, parts, the transport, the conductor's cards and the hand pan roll
-   (done); next, variations of a card and saving a project.
+   and the variants of a card (done); next, saving a project.
 3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.

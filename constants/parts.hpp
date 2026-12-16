@@ -27,6 +27,8 @@ inline constexpr int SIGNATURES[][3] = {{4, 4, 4}, {3, 4, 4}, {2, 4, 4}, {5, 4, 
 // BLOCK_COUNT_MAX)
 inline constexpr int SECTION_BARS_MAX = 16;
 inline constexpr int SECTION_REPEATS_MAX = 16;
+// its variants (Anthony, 16/12/2026: a fill at the end...): A to D
+inline constexpr int SECTION_VARIANTS_MAX = 4;
 
 // ---- a flam: the second finger lands this long after the first (each grace this much earlier than the next)
 inline constexpr double FLAM_GAP = 0.03; // s

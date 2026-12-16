@@ -206,7 +206,7 @@ int main()
         session.set_tempo(90.0);
         Conductor piece; // a card playing the part, listened to
         Section card;
-        card.parts = {0};
+        card.variants = {{{0}}};
         piece.sections = {card};
         session.set_conductor(piece);
         session.listen({0, Listening::TUTTI});

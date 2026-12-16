@@ -41,15 +41,15 @@ int main()
 
     Conductor conductor;
     Section a, b, c;
-    a.parts = {0, 2};
-    b.parts = {1, 1};
-    c.parts = {2, 0};
+    a.variants = {{{0, 2}}};
+    b.variants = {{{1, 1}}};
+    c.variants = {{{2, 0}}};
     conductor.sections = {a, b, c};
     PartListEditor::remove(parts, conductor, 0, 1);
     report.expect(parts.size() == 4 && parts[1].name == "Part 3", "removed from the list");
-    report.expect(conductor.sections[0].parts == std::vector<int>{0, 2} &&
-                      conductor.sections[1].parts == std::vector<int>{Section::NO_PART, 1} &&
-                      conductor.sections[2].parts == std::vector<int>{1, 0},
+    report.expect(conductor.sections[0].variants[0].parts == std::vector<int>{0, 2} &&
+                      conductor.sections[1].variants[0].parts == std::vector<int>{Section::NO_PART, 1} &&
+                      conductor.sections[2].variants[0].parts == std::vector<int>{1, 0},
                   "the section that played it rests, the one playing a later part follows it, another instrument's "
                   "parts untouched");
     return report.finish();

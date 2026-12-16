@@ -7,7 +7,7 @@
 // heard in a loop), over pieces drawn at random, played through or looped on a selection. Two instruments: a part
 // shorter than its section loops in it, a longer one is cut at its end, a finger still laid there is lifted at the end,
 // an instrument resting plays nothing; a piece played once is not looped; where an instrument is in its part at
-// each place of the piece.
+// each place of the piece. Variants: each repeat plays the variant its order says.
 #include <algorithm>
 #include <cstddef>
 #include <random>
@@ -126,7 +126,7 @@ int main()
             else // the part for its own length
             {
                 const handpan::Pattern& p = patterns[static_cast<std::size_t>(part)];
-                section.parts = {part};
+                section.variants = {{{part}}};
                 section.signature = p.signature;
                 section.bars = p.bars;
                 block.slot = {0, part};
@@ -198,12 +198,12 @@ int main()
     Section verse;
     verse.name = "verse";
     verse.bars = 4;
-    verse.parts = {0, Section::NO_PART};
+    verse.variants = {{{0, Section::NO_PART}}};
     Section bridge;
     bridge.name = "bridge";
     bridge.bars = 1;
     bridge.repeats = 2;
-    bridge.parts = {0, 0};
+    bridge.variants = {{{0, 0}}};
     two.sections = {verse, bridge};
     const std::vector<std::vector<CompiledPart>> both{compiled({groove}, 0), compiled({long_fill}, 1)};
     const std::vector<CompiledPart> songs = SongCompiler::compile(two, both);
@@ -230,5 +230,28 @@ int main()
                   "where an instrument is in its part: looped in its section, again at each repeat; -1 resting, in "
                   "another part, after the piece");
     report.expect(SongCompiler::compile(Conductor{}, both)[0].gestures.empty(), "no section: nothing played");
+
+    // ---- variants: a bridge played four times, A A A B, B a fill (the groove's first instrument, a run on the other)
+    handpan::Pattern fill;
+    fill.hits = {{0, 5}, {2, 6}, {4, 7}, {6, 8}};
+    Conductor varied;
+    Section four = bridge;
+    four.repeats = 4;
+    four.variants = {{{0, Section::NO_PART}}, {{1, Section::NO_PART}}};
+    four.order = {0, 0, 0, 1};
+    varied.sections = {four};
+    const std::vector<std::vector<CompiledPart>> grooved{compiled({groove, fill}, 0)};
+    const std::vector<CompiledPart> varied_song = SongCompiler::compile(varied, grooved);
+    const std::vector<const PartGesture*> played = strikes(varied_song[0]);
+    bool in_order = played.size() == 3 * 4 + 4;
+    for (std::size_t i = 0; i < played.size() && in_order; ++i)
+        in_order = i < 12 ? played[i]->beat == static_cast<double>(i) && played[i]->gesture.note == KURD[i % 4]
+                          : played[i]->beat == 12.0 + 0.5 * static_cast<double>(i - 12) &&
+                                played[i]->gesture.note == KURD[5 + i - 12];
+    const std::vector<SectionSpan> varied_spans = SongCompiler::spans(varied);
+    report.expect(in_order && SongCompiler::part_beat(varied, varied_spans, 13.0, 0, 1, 4.0) == 1.0 &&
+                      SongCompiler::part_beat(varied, varied_spans, 13.0, 0, 0, 4.0) == -1.0 &&
+                      SongCompiler::part_beat(varied, varied_spans, 5.0, 0, 0, 4.0) == 1.0,
+                  "variants: each repeat plays the variant its order says (A A A B, the fill last); where each part is");
     return report.finish();
 }

@@ -31,7 +31,9 @@ StudioView::StudioView(StudioAudio& audio)
     room_.on_moved = [this] { panel_.refresh(); };
     room_.on_open = [this](std::size_t instrument) { open_instrument(instrument); };
     room_.on_depth = [this](double depth) { show_depth(depth); };
-    conductor_.strip().on_compose = [this](std::size_t instrument, int section) { compose(instrument, section); };
+    conductor_.strip().on_compose = [this](std::size_t instrument, int section, int variant) {
+        compose(instrument, section, variant);
+    };
     conductor_.strip().on_changed = [this] { roll_panel_.refresh(); };
     roll_panel_.on_changed = [this] { conductor_.refresh(); };
     roll_panel_.on_leave = [this] {
@@ -43,12 +45,12 @@ StudioView::StudioView(StudioAudio& audio)
     setWantsKeyboardFocus(true);
 }
 
-void StudioView::compose(std::size_t instrument, int section)
+void StudioView::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
     if (session == nullptr || instrument >= session->setup().hand_pans.size())
         return;
-    roll_panel_.compose(instrument, section);
+    roll_panel_.compose(instrument, section, variant);
     conductor_.strip().set_composing(instrument);
     conductor_.refresh();
     room_.dive(instrument);

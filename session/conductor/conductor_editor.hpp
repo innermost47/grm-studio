@@ -3,7 +3,8 @@
 //
 // The changes made to the conductor's cards (GRM Hand Pan's ArrangementEditor, for every instrument): a section added
 // (at the end, or at a place), duplicated beside itself, removed, moved; its name, bars, signature, repeats; the part
-// an instrument plays in it, or none; the sections selected and the loop over them. A part an instrument no longer has
+// an instrument plays in each of its variants, or none; a variant put in a slot or removed, the variant each repeat
+// plays; the sections selected and the loop over them. A part an instrument no longer has
 // is forgotten by every section (the parts after it move up one).
 #pragma once
 
@@ -14,6 +15,7 @@
 
 #include "constants/parts.hpp"
 #include "models/conductor.hpp"
+#include "models/section_variant.hpp"
 
 namespace grms
 {
@@ -113,15 +115,64 @@ public:
             conductor.sections[static_cast<std::size_t>(index)].signature = signature;
     }
 
-    // the part `instrument` plays in section `index` (Section::NO_PART: it rests)
-    static void set_part(Conductor& conductor, int index, std::size_t instrument, int part)
+    // the part `instrument` plays in variant `variant` of section `index` (Section::NO_PART: it rests)
+    static void set_part(Conductor& conductor, int index, std::size_t instrument, int part, int variant = 0)
     {
         if (!valid(conductor, index))
             return;
-        std::vector<int>& parts = conductor.sections[static_cast<std::size_t>(index)].parts;
+        Section& section = conductor.sections[static_cast<std::size_t>(index)];
+        if (variant < 0 || variant >= static_cast<int>(section.variants.size()))
+            return;
+        std::vector<int>& parts = section.variants[static_cast<std::size_t>(variant)].parts;
         if (parts.size() <= instrument)
             parts.resize(instrument + 1, Section::NO_PART);
         parts[instrument] = std::max(part, Section::NO_PART);
+    }
+
+    // `variant` put on section `index` in its slot `slot` (a new one at the end, while there is room); the slot, or -1
+    static int set_variant(Conductor& conductor, int index, int slot, const SectionVariant& variant)
+    {
+        if (!valid(conductor, index))
+            return -1;
+        std::vector<SectionVariant>& variants = conductor.sections[static_cast<std::size_t>(index)].variants;
+        const int count = static_cast<int>(variants.size());
+        if (slot >= 0 && slot < count)
+        {
+            variants[static_cast<std::size_t>(slot)] = variant;
+            return slot;
+        }
+        if (count >= parts::SECTION_VARIANTS_MAX)
+            return -1;
+        variants.push_back(variant);
+        return count;
+    }
+
+    // variant `variant` of section `index` removed (never the last one left): the repeats that played it play A, those
+    // playing a later one follow it
+    static void remove_variant(Conductor& conductor, int index, int variant)
+    {
+        if (!valid(conductor, index))
+            return;
+        Section& section = conductor.sections[static_cast<std::size_t>(index)];
+        if (section.variants.size() <= 1 || variant < 0 || variant >= static_cast<int>(section.variants.size()))
+            return;
+        section.variants.erase(section.variants.begin() + variant);
+        for (int& played : section.order)
+            played = played == variant ? 0 : played > variant ? played - 1 : played;
+    }
+
+    // repeat `repeat` of section `index` plays its variant `variant`
+    static void set_order(Conductor& conductor, int index, int repeat, int variant)
+    {
+        if (!valid(conductor, index))
+            return;
+        Section& section = conductor.sections[static_cast<std::size_t>(index)];
+        if (repeat < 0 || repeat >= parts::SECTION_REPEATS_MAX || variant < 0 ||
+            variant >= static_cast<int>(section.variants.size()))
+            return;
+        if (static_cast<int>(section.order.size()) <= repeat)
+            section.order.resize(static_cast<std::size_t>(repeat) + 1, 0);
+        section.order[static_cast<std::size_t>(repeat)] = variant;
     }
 
     // where section `index` is once section `from` is moved to `to`
@@ -149,15 +200,16 @@ public:
     static void forget_part(Conductor& conductor, std::size_t instrument, int part)
     {
         for (Section& section : conductor.sections)
-        {
-            if (instrument >= section.parts.size())
-                continue;
-            int& played = section.parts[instrument];
-            if (played == part)
-                played = Section::NO_PART;
-            else if (played > part)
-                --played;
-        }
+            for (SectionVariant& variant : section.variants)
+            {
+                if (instrument >= variant.parts.size())
+                    continue;
+                int& played = variant.parts[instrument];
+                if (played == part)
+                    played = Section::NO_PART;
+                else if (played > part)
+                    --played;
+            }
     }
 
 private:

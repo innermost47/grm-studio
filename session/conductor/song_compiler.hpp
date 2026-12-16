@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The piece as each instrument plays it (GRM Hand Pan's ArrangementCompiler, for every instrument of the session): the
-// conductor's sections one after the other from the piece's start, each as many times as it repeats; in each, every
-// instrument's part looped from the section's start and cut at its end (a finger it still holds lifted there), or
+// conductor's sections one after the other from the piece's start, each as many times as it repeats, each time in the
+// variant its order says; in each, every instrument's part looped from the section's start and cut at its end (a finger it still holds lifted there), or
 // nothing when it rests. All of an instrument's gestures in one part, played once; looped, the sections selected (or
 // the whole piece) from the piece's start, over and over. Solved off the audio thread.
 #pragma once
@@ -83,18 +83,20 @@ public:
     }
 
     // where instrument `instrument` is in part `part` (`part_length` quarter notes long) at the place `place` of the
-    // piece, as compile lays it (from the section's start, again at each repeat); -1 when it rests there or plays
-    // another part
+    // piece, as compile lays it (from the section's start, again at each repeat, in the variant that repeat plays);
+    // -1 when it rests there or plays another part
     static double part_beat(const Conductor& conductor, const std::vector<SectionSpan>& spans, double place,
                             std::size_t instrument, int part, double part_length)
     {
         const int at = section_at(spans, place);
-        if (at < 0 || part < 0 || part_length <= 0.0 ||
-            conductor.sections[static_cast<std::size_t>(at)].part_of(instrument) != part)
+        if (at < 0 || part < 0 || part_length <= 0.0)
             return -1.0;
+        const Section& section = conductor.sections[static_cast<std::size_t>(at)];
         const double in_section = place - spans[static_cast<std::size_t>(at)].start;
-        return std::fmod(std::fmod(in_section, conductor.sections[static_cast<std::size_t>(at)].once_beats()),
-                         part_length);
+        const auto repeat = static_cast<int>(std::floor(in_section / section.once_beats()));
+        if (section.part_of(instrument, section.variant_at(repeat)) != part)
+            return -1.0;
+        return std::fmod(std::fmod(in_section, section.once_beats()), part_length);
     }
 
     // the piece for each instrument, `parts[i]` instrument i's parts compiled each once, their lifts left where their
@@ -116,15 +118,15 @@ public:
             const Section& section = conductor.sections[static_cast<std::size_t>(i)];
             const double once = section.once_beats();
             for (std::size_t instrument = 0; instrument < parts.size(); ++instrument)
-            {
-                const int p = section.part_of(instrument);
-                if (p < 0 || p >= static_cast<int>(parts[instrument].size()))
-                    continue;
-                const CompiledPart& part = parts[instrument][static_cast<std::size_t>(p)];
                 for (int r = 0; r < std::max(1, section.repeats); ++r)
-                    lay(part, places[static_cast<std::size_t>(i)].start - origin + r * once, once,
+                {
+                    const int p = section.part_of(instrument, section.variant_at(r));
+                    if (p < 0 || p >= static_cast<int>(parts[instrument].size()))
+                        continue;
+                    lay(parts[instrument][static_cast<std::size_t>(p)],
+                        places[static_cast<std::size_t>(i)].start - origin + r * once, once,
                         songs[instrument].gestures);
-            }
+                }
         }
         for (CompiledPart& song : songs)
             song.length_beats = places[static_cast<std::size_t>(last)].start +

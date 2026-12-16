@@ -3,9 +3,10 @@
 //
 // The studio's window, saved for Anthony to look at in renders/studio.png at the root (and for the README): the first
 // session (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, given two parts (a groove,
-// a fill) and three sections (the groove, the fill twice, the groove again), the piece played for three seconds, the
-// window drawn as its display would draw it then (renders/studio.png); then the view dived into the hand pan, its
-// groove composed in the roll while it plays alone (renders/studio_roll.png).
+// a fill) and four cards (an intro and a verse on the groove, the fill twice, an outro played twice, its second time
+// a variant: the fill), the piece played for three seconds, the window drawn as its display would draw it then
+// (renders/studio.png); then the view dived into the hand pan, the verse's groove composed in the roll while the verse
+// loops (renders/studio_roll.png).
 #include <array>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "constants/ui/conductor.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/conductor.hpp"
+#include "models/section_variant.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "tools/png_capture.hpp"
@@ -55,7 +57,7 @@ grms::Section section(const char* name, int bars, int part, int repeats = 1)
     s.name = name;
     s.bars = bars;
     s.repeats = repeats;
-    s.parts = {part};
+    s.variants = {{{part}}};
     return s;
 }
 } // namespace
@@ -76,6 +78,9 @@ int main()
         grms::Conductor piece;
         piece.sections = {section("Intro", 2, 0), section("Verse", 4, 0), section("Fill", 1, 1, 2),
                           section("Outro", 2, 0)};
+        piece.sections[3].repeats = 2; // the outro twice, its fill the second time
+        piece.sections[3].variants.push_back(grms::SectionVariant{{1}});
+        piece.sections[3].order = {0, 1};
         session.set_conductor(piece);
         session.set_tempo(96.0);
         session.transport().play();

@@ -13,6 +13,7 @@
 #include "models/listening.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/conductor/song_compiler.hpp"
+#include "session/conductor/variant_editor.hpp"
 #include "session/parts/part_list_editor.hpp"
 
 namespace grms::ui
@@ -84,28 +85,34 @@ void ConductorStrip::refresh()
         const StudioSetup& setup = session->setup();
         const Conductor& c = setup.conductor;
         const int listened = composing_ ? session->listening().section : Listening::PIECE;
+        shown_.resize(count, 0);
+        if (listened >= 0 && listened < static_cast<int>(count))
+            shown_[static_cast<std::size_t>(listened)] = std::max(0, session->listening().variant);
         const int composed = listened >= 0 && listened < static_cast<int>(count)
-                                 ? c.sections[static_cast<std::size_t>(listened)].part_of(*composing_)
+                                 ? c.sections[static_cast<std::size_t>(listened)].part_of(
+                                       *composing_, shown_[static_cast<std::size_t>(listened)])
                                  : Section::NO_PART;
         for (std::size_t i = 0; i < count; ++i)
         {
             const Section& section = c.sections[i];
+            int& shown = shown_[i];
+            shown = std::clamp(shown, 0, section.variant_count() - 1);
             std::vector<SectionCard::Row> rows;
             for (std::size_t p = 0; p < setup.hand_pans.size(); ++p)
             {
                 const handpan::PlacedHandPan& pan = setup.hand_pans[p];
                 SectionCard::Row row{InstrumentName::of(pan, p), {}, nullptr, static_cast<int>(pan.settings.notes.size())};
-                const int part = section.part_of(p);
+                const int part = section.part_of(p, shown);
                 if (part >= 0 && part < static_cast<int>(pan.parts.size()))
                 {
                     row.part = juce::String(pan.parts[static_cast<std::size_t>(part)].name);
                     row.pattern = &pan.parts[static_cast<std::size_t>(part)].pattern;
                 }
-                row.composed = composing_ && p == *composing_ && composed >= 0 && part == composed;
+                row.composed = composing_ && p == *composing_ && composed >= 0 && section.plays(p, composed);
                 rows.push_back(row);
             }
             const int index = static_cast<int>(i);
-            cards_[i]->show(section, std::move(rows), index >= c.selected_first && index <= c.selected_last,
+            cards_[i]->show(section, shown, std::move(rows), index >= c.selected_first && index <= c.selected_last,
                             index == listened);
         }
     }
@@ -155,6 +162,47 @@ void ConductorStrip::wire(int index)
         });
     };
     card.on_part = [this, index](std::size_t instrument, int step) { step_part(index, instrument, step); };
+    card.on_show_variant = [this, index](int variant) { show_variant(index, variant); };
+    card.on_add_variant = [this, index] {
+        int made = -1;
+        edit_composition([&](Composition& c) { made = VariantEditor::add(c, index, shown_variant(index)); });
+        if (made >= 0)
+            show_variant(index, made);
+    };
+    card.on_copy_variant = [this, index](int from, int to) {
+        int made = -1;
+        edit_composition([&](Composition& c) { made = VariantEditor::copy(c, index, from, to); });
+        if (made >= 0)
+            show_variant(index, made);
+    };
+    card.on_remove_variant = [this, index](int variant) {
+        edit([&](Conductor& c) { ConductorEditor::remove_variant(c, index, variant); });
+        show_variant(index, std::max(0, variant - 1));
+    };
+    card.on_order = [this, index](int repeat, int step) {
+        edit([&](Conductor& c) {
+            const Section& section = c.sections[static_cast<std::size_t>(index)];
+            const int count = section.variant_count();
+            ConductorEditor::set_order(c, index, repeat, ((section.variant_at(repeat) + step) % count + count) % count);
+        });
+    };
+}
+
+int ConductorStrip::shown_variant(int section) const
+{
+    return section >= 0 && section < static_cast<int>(shown_.size()) ? shown_[static_cast<std::size_t>(section)] : 0;
+}
+
+void ConductorStrip::show_variant(int section, int variant)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr || section < 0 || section >= static_cast<int>(shown_.size()))
+        return;
+    shown_[static_cast<std::size_t>(section)] = variant;
+    if (composing_ && session->listening().section == section)
+        compose_row(section, *composing_);
+    else
+        refresh();
 }
 
 void ConductorStrip::step_part(int section, std::size_t instrument, int step)
@@ -163,10 +211,11 @@ void ConductorStrip::step_part(int section, std::size_t instrument, int step)
     if (session == nullptr || instrument >= session->setup().hand_pans.size())
         return;
     const int parts = static_cast<int>(session->setup().hand_pans[instrument].parts.size());
-    const int now = session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument);
+    const int variant = shown_variant(section);
+    const int now = session->setup().conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
     // the choices: a rest, then each part
     const auto to = static_cast<int>(stepped(static_cast<std::size_t>(parts) + 1, static_cast<std::size_t>(now + 1), step)) - 1;
-    edit([&](Conductor& c) { ConductorEditor::set_part(c, section, instrument, to); });
+    edit([&](Conductor& c) { ConductorEditor::set_part(c, section, instrument, to, variant); });
 }
 
 void ConductorStrip::compose_row(int section, std::size_t instrument)
@@ -176,15 +225,14 @@ void ConductorStrip::compose_row(int section, std::size_t instrument)
         section >= static_cast<int>(session->setup().conductor.sections.size()))
         return;
     const Section& played = session->setup().conductor.sections[static_cast<std::size_t>(section)];
-    if (played.part_of(instrument) < 0)
-    {
-        std::vector<handpan::HandPanPart> parts = session->setup().hand_pans[instrument].parts;
-        const int made = PartListEditor::add(parts, played.signature);
-        session->set_parts(instrument, parts);
-        edit([&](Conductor& c) { ConductorEditor::set_part(c, section, instrument, made); });
-    }
+    const int variant = std::clamp(shown_variant(section), 0, played.variant_count() - 1);
+    if (played.part_of(instrument, variant) < 0)
+        edit_composition([&](Composition& c) {
+            const int made = PartListEditor::add(c.parts[instrument], played.signature);
+            ConductorEditor::set_part(c.conductor, section, instrument, made, variant);
+        });
     if (on_compose)
-        on_compose(instrument, section);
+        on_compose(instrument, section, variant);
 }
 
 void ConductorStrip::advance(double)
@@ -305,6 +353,19 @@ void ConductorStrip::mouseDoubleClick(const juce::MouseEvent& e)
     const int y = e.getEventRelativeTo(cards_[static_cast<std::size_t>(card)].get()).getPosition().y;
     if (const std::optional<std::size_t> row = cards_[static_cast<std::size_t>(card)]->row_at(y))
         compose_row(card, *row);
+}
+
+void ConductorStrip::edit_composition(const std::function<void(Composition&)>& change)
+{
+    StudioSession* session = audio_.session();
+    if (session == nullptr)
+        return;
+    Composition c = session->composition();
+    change(c);
+    session->set_composition(c);
+    refresh();
+    if (on_changed)
+        on_changed();
 }
 
 void ConductorStrip::edit(const std::function<void(Conductor&)>& change, const std::function<int(int)>& follow)

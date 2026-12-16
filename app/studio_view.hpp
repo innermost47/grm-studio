@@ -38,8 +38,8 @@ public:
     // a frame of the display at `seconds`, for a view drawn without one (each part follows the display by itself)
     void advance(double seconds);
 
-    // the part hand pan `instrument` plays on section `section` composed: the view dives into it
-    void compose(std::size_t instrument, int section);
+    // the part hand pan `instrument` plays on variant `variant` of section `section` composed: the view dives into it
+    void compose(std::size_t instrument, int section, int variant = 0);
     // hand pan `instrument` dived into, composing its part on the card playing, else the one selected, else the
     // first (made when there is none; a new part on a rest)
     void open_instrument(std::size_t instrument);

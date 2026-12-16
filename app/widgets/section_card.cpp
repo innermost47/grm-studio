@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/widgets/section_card.hpp"
 
+#include <algorithm>
+
 #include "app/style/typefaces.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/widgets/part_miniature.hpp"
@@ -44,13 +46,38 @@ SectionCard::SectionCard()
         if (on_repeats)
             on_repeats(step);
     };
-    for (juce::Component* c :
-         std::initializer_list<juce::Component*>{&name_, &duplicate_, &remove_, &bars_, &signature_, &repeats_})
+    variants_.on_show = [this](int variant) {
+        if (on_show_variant)
+            on_show_variant(variant);
+    };
+    variants_.on_add = [this] {
+        if (on_add_variant)
+            on_add_variant();
+    };
+    variants_.on_copy = [this](int from, int to) {
+        if (on_copy_variant)
+            on_copy_variant(from, to);
+    };
+    variants_.on_remove = [this](int variant) {
+        if (on_remove_variant)
+            on_remove_variant(variant);
+    };
+    order_.on_step = [this](int repeat, int step) {
+        if (on_order)
+            on_order(repeat, step);
+    };
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&name_, &duplicate_, &remove_, &bars_,
+                                                                       &signature_, &repeats_, &variants_, &order_})
         addAndMakeVisible(c);
 }
 
-void SectionCard::show(const Section& section, std::vector<Row> rows, bool selected, bool focused)
+void SectionCard::show(const Section& section, int shown, std::vector<Row> rows, bool selected, bool focused)
 {
+    variants_.show(section.variant_count(), shown);
+    std::vector<int> order;
+    for (int r = 0; r < std::max(1, section.repeats); ++r)
+        order.push_back(section.variant_at(r));
+    order_.show(std::move(order), section.variant_count());
     section_ = section;
     rows_ = std::move(rows);
     selected_ = selected;
@@ -111,9 +138,13 @@ void SectionCard::resized()
     top.removeFromRight(spacing::XS);
     duplicate_.setBounds(top.removeFromRight(dimensions::ICON_BUTTON));
     name_.setBounds(top.withTrimmedLeft(-spacing::XS));
-    header.setX(header.getX() - conductor::STEPPER_ARROW); // the arrows outside the card's text column
+    auto meta = header.removeFromTop(conductor::META_ROW);
+    meta.setX(meta.getX() - conductor::STEPPER_ARROW); // the arrows outside the card's text column
     for (ChoiceStepper* stepper : {&bars_, &signature_, &repeats_})
-        stepper->setBounds(header.removeFromLeft(stepper->preferred_width()));
+        stepper->setBounds(meta.removeFromLeft(stepper->preferred_width()));
+    header.removeFromTop(spacing::XS);
+    variants_.setBounds(header.removeFromTop(conductor::VARIANT_ROW));
+    order_.setBounds(header.removeFromTop(conductor::ORDER_ROW));
 
     auto rows = getLocalBounds().withTrimmedTop(conductor::CARD_HEADER).reduced(spacing::MD, 0);
     for (std::size_t r = 0; r < parts_.size(); ++r)

@@ -68,12 +68,12 @@ int main()
     ConductorEditor::set_part(c, 0, 2, 3);
     ConductorEditor::set_part(c, 1, 2, 1);
     ConductorEditor::set_part(c, 2, 0, 3);
-    report.expect(c.sections[0].parts == std::vector<int>{Section::NO_PART, Section::NO_PART, 3} &&
+    report.expect(c.sections[0].variants[0].parts == std::vector<int>{Section::NO_PART, Section::NO_PART, 3} &&
                       c.sections[0].part_of(1) == Section::NO_PART && c.sections[0].part_of(7) == Section::NO_PART,
                   "a part set for the third instrument: the others rest");
     ConductorEditor::forget_part(c, 2, 1);
-    report.expect(c.sections[0].parts[2] == 2 && c.sections[1].parts[2] == Section::NO_PART &&
-                      c.sections[2].parts[0] == 3,
+    report.expect(c.sections[0].part_of(2) == 2 && c.sections[1].part_of(2) == Section::NO_PART &&
+                      c.sections[2].part_of(0) == 3,
                   "a part removed: the sections playing it rest, a later one moves up, another instrument's kept");
     Conductor letters;
     ConductorEditor::add(letters, named("A"));

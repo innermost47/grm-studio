@@ -186,6 +186,20 @@ public:
         return songs;
     }
 
+    // section `section` of `conductor` played once in its variant `variant`, for each instrument (as compile lays it):
+    // what a card composed plays, its rehearsal and the notes the roll shows of the others
+    static std::vector<CompiledPart> section_once(const Conductor& conductor, int section, int variant,
+                                                  std::span<const std::vector<CompiledPart>> parts)
+    {
+        if (section < 0 || section >= static_cast<int>(conductor.sections.size()))
+            return std::vector<CompiledPart>(parts.size());
+        Conductor once;
+        once.sections = {conductor.sections[static_cast<std::size_t>(section)]};
+        once.sections[0].repeats = 1;
+        once.sections[0].order = {variant};
+        return compile(once, parts);
+    }
+
 private:
     // `part` looped over `once` quarter notes from `start`: what falls past the end is cut, a lift past it moved to it
     static void lay(const CompiledPart& part, double start, double once, std::vector<PartGesture>& out)

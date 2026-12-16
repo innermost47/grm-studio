@@ -51,6 +51,7 @@
 #include "models/resonance.hpp"
 #include "models/touch_target.hpp"
 #include "models/gesture.hpp"
+#include "models/ghost_note.hpp"
 #include "models/pose.hpp"
 #include "models/scene_design.hpp"
 #include "models/scene_request.hpp"
@@ -72,6 +73,7 @@
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
 #include "session/conductor/song_compiler.hpp"
+#include "session/parts/ghost_notes.hpp"
 #include "session/players/handpan_performer.hpp"
 #include "session/sympathy/air_sympathy.hpp"
 #include "session/players/handpan_targets.hpp"
@@ -448,11 +450,8 @@ public:
                                                  HandpanTargets::of(model->sound(), pan.pose), limbs_of(instrument),
                                                  setup_.project.tempo);
 
-        Conductor once; // the section once, in the variant that plays the part
-        once.sections = {sections[static_cast<std::size_t>(section)]};
-        once.sections[0].repeats = 1;
-        once.sections[0].order = {variant};
-        const std::vector<CompiledPart> songs = SongCompiler::compile(once, compiled_parts());
+        const std::vector<CompiledPart> songs = // the section once, in the variant that plays the part
+            SongCompiler::section_once(setup_.project.conductor, section, variant, compiled_parts());
         std::vector<std::shared_ptr<const handpan::HandpanModel>> models; // alive through the rehearsal
         std::vector<handpan::RehearsedPan> pans;
         std::size_t told = 0;
@@ -470,6 +469,22 @@ public:
                             limbs_of(i)});
         }
         return handpan::PartRehearsal::hands(pans, told, pattern.hits.size(), player, setup_.project.tempo);
+    }
+
+    // what every instrument plays in section `section`'s variant `variant`, as the roll shows it under a part
+    // composed there (session/parts/ghost_notes.hpp), by instrument then beat
+    std::vector<GhostNote> ghost_notes(int section, int variant) const
+    {
+        const std::vector<CompiledPart> songs =
+            SongCompiler::section_once(setup_.project.conductor, section, variant, compiled_parts());
+        std::vector<GhostNote> notes;
+        for (std::size_t i = 0; i < songs.size(); ++i)
+        {
+            const std::vector<GhostNote> played =
+                GhostNotes::of(songs[i], i, setup_.project.hand_pans[i].player, catalogue::HAND_PAN.pitched);
+            notes.insert(notes.end(), played.begin(), played.end());
+        }
+        return notes;
     }
 
     // every instrument playing what the session listens to (the piece or a section looped; the instrument alone heard)

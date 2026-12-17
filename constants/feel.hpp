@@ -11,4 +11,18 @@ namespace grms::feel
 // vibrato (5.5 Hz) to be drawn, and dividing into sixteenths (12), triplets (16) and eighth triplets (8). GRM Guitar
 // refines its Feel lanes on demand up to 24; the studio keeps one grid, twice as fine, for every instrument
 inline constexpr int KNOTS_PER_BEAT = 48;
+
+// ---- a recipe's variation (modules/feel/feel_motion.hpp), from GRM Guitar's gesture generator: a smooth, never
+// repeating movement in musical time; at a variation of 1 it moves a lane this share of its range either way; its time
+// runs this many times as fast as the beats at a smoothness of 0 (rough), this many at 1 (smooth)
+inline constexpr double VARIATION_SPAN = 0.15;
+inline constexpr double MOTION_ROUGH = 2.0, MOTION_SMOOTH = 0.35;
+// the bend of a recipe's shape: x^(2^(BEND_POWER bend)), bend from -1 to 1
+inline constexpr double BEND_POWER = 2.0;
+
+// ---- the shapes every instrument offers (modules/feel/common_shapes.hpp)
+// "Meter": the weight of each level of the bar (modules/feel/meter_levels.hpp), GRM Guitar's METER_WEIGHTS
+inline constexpr double METER_WEIGHTS[] = {1.0, 0.75, 0.55, 0.3, 0.1};
+// "Beats", "Offbeats", "Bars": on for this share of a beat
+inline constexpr double PULSE_LENGTH = 0.25;
 } // namespace grms::feel

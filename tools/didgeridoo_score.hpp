@@ -29,6 +29,7 @@
 
 #include "constants/didgeridoo/articulation.hpp"
 #include "constants/didgeridoo/player.hpp"
+#include "constants/didgeridoo/shapes.hpp"
 #include "models/didgeridoo/playing.hpp"
 
 namespace grms::tools
@@ -77,7 +78,6 @@ private:
     static constexpr double STEP = BEAT / 4.0;                  // a sixteenth
     static constexpr double ACCENT = 0.25, ACCENT_DECAY = 0.08; // a beat's push, and how fast it fades (s)
     static constexpr double TOOT_HOLD = 0.2; // s, the lips set while the air is stopped
-    static constexpr std::array<double, 4> GROOVE{0.9, 0.15, 0.6, 0.2}; // the tongue on each sixteenth of a beat
     static constexpr std::array<double, 7> TOOTS{12.5, 13.5, 14.0, 15.0, 35.0, 36.0, 37.0};
     static constexpr double START = 0.2, END = 37.4, RELEASE = 0.4; // s
 
@@ -173,8 +173,9 @@ private:
         if (grooving(t))
         {
             const double step = std::floor(t / STEP);
-            const auto k = static_cast<std::size_t>(step) % GROOVE.size();
-            const double from = GROOVE[(k + GROOVE.size() - 1) % GROOVE.size()], to = GROOVE[k];
+            const auto& groove = didgeridoo::GROOVE_TONGUE;
+            const auto k = static_cast<std::size_t>(step) % groove.size();
+            const double from = groove[(k + groove.size() - 1) % groove.size()], to = groove[k];
             return from + (to - from) * ramp(t - step * STEP, 0.0, didgeridoo::GLIDE);
         }
         if (in(t, CACKLE, CHUCKLE_END)) // a flick of the tongue on each syllable, high then low: "ka"

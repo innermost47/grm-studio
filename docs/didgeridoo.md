@@ -19,10 +19,12 @@ playing. Read in full, figures included.
 | [F01] | N. H. Fletcher, L. C. L. Hollenberg, J. Smith, J. Wolfe, "The didjeridu and the vocal tract", Proc. ISMA 2001, Perugia, 87-90. https://www.phys.unsw.edu.au/jw/ISMAdidjpaper.pdf |
 | [SB07] | M. Schneider, J. Smith, J. Wolfe, "Branched ducts and the didjeriduo", Acoustics Australia 35, 51-55 (2007). https://www.phys.unsw.edu.au/jw/reprints/SchneiderEtAl.pdf |
 | [SP08] | M. Schneider, J. Smith, J. Wolfe, "Improving the quality of a simple plastic 'didjeridu'", Proc. Acoustics 2008, Geelong. https://www.phys.unsw.edu.au/jw/reprints/AAS2008didj.pdf |
+| [B20] | H. Boutin, J. Smith, J. Wolfe, "Trombone lip mechanics with inertive and compliant loads ('lipping up and down')", J. Acoust. Soc. Am. 147, 4133-4144 (2020). doi:10.1121/10.0001466. https://newt.phys.unsw.edu.au/jw/reprints/lipping.pdf (brass players' lips, filmed: the energy they hold and lose each cycle) |
 | [W24] | J. Wolfe, J. Smith, "A review of didjeridu (didgeridoo) acoustics", Proc. Meetings on Acoustics 52, 035004 (2024), 185th ASA meeting, Sydney, December 2023. doi:10.1121/2.0001868. https://www.phys.unsw.edu.au/jw/reprints/didjeridu_review.pdf |
 
 Cited by these papers, not read yet, and needed later (see [What is missing](#what-is-missing)): L. Hollenberg, "The
-didjeridu: lip motion and low frequency harmonic generation", Aust. J. Phys. 53, 835-850 (2000); J. Wolfe, J. Smith,
+didjeridu: lip motion and low frequency harmonic generation", Aust. J. Phys. 53, 835-850 (2000) (its publisher's
+pages answer 404 in December 2026); J. Wolfe, J. Smith,
 the 2008 electroglottograph study of singing while playing (cited in [W24]); Wiggins and Storey (2010, MRI) and
 Zolotas and Bird (2010, ultrasound) on circular breathing; Smith, Rey, Wolfe, Proc. Acoustics 2011 (the seven quality
 criteria against the measured impedances).
@@ -137,9 +139,9 @@ except the lip valve and the flow, which are the self-sustained loop and run on 
 
 Claude's choices, to be checked in 16b, not taken from the sources:
 
-- **`Z_D` and the transfer played as sums of resonances.** The impedance computed by the transfer matrices is fitted,
-  off the audio thread, by second-order resonances (each peak: frequency, `Q`, height), which the existing
-  `ModalBank` already plays; the tract's LRC branches are second-order already. The audio thread then solves, each
+- **`Z_D` and the transfer played as sums of resonances.** The impedance computed by the transfer matrices is made,
+  off the audio thread, into the bore's free modes with their exact residues (see [What 16b found](#what-16b-found));
+  the tract into its own modes. The audio thread then solves, each
   sample, one scalar equation (Bernoulli against the instantaneous part of `Z_V + Z_D`) with no iteration. The fit
   is accepted only if it matches the transfer-matrix impedance up to 3 kHz, where every measurement stops.
 - **The lips' unknowns calibrated, not invented.** Since no source gives the mass, stiffness and damping of a
@@ -154,6 +156,44 @@ Claude's choices, to be checked in 16b, not taken from the sources:
   `Q1` and `Z1`.
 - **The tongue between low and high** (the vowel lane of the roll): the tract values interpolated between the two
   measured configurations. Only the ends are measured.
+
+## What 16b found
+
+The loop runs: the lips, the tract and the bore played sample by sample, one closed-form root per sample, and the
+drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgeridoo_loop`).
+
+- **Resonances in time.** A response is played as its modes (`ModalResponsePlayer`): each pole an oscillator, the
+  flow held over the sample, what it gives split into a history and a gain so that the valve's flow is solved
+  exactly. The tract is exactly its three modes plus an inertance and a resistance (to 1e-9 from 1 Hz to 20 kHz).
+  The bore's modes are its free modes (Newton on `c Z_R + d = 0` at complex frequency) with **exact residues**; only
+  the modes left out above the band are fitted, as a direct and a proportional term of the impedance (the transfer:
+  its modes alone). Both within 0.15 dB of the transfer matrices from 50 Hz to 3 kHz; the gap is the trace of the
+  wall losses' `√ω`, which no sum of poles follows exactly, largest at the first minima, 55 dB under the maxima.
+- **The vocal tract** of a high tongue, solved from [T06] and [T05]: the glottis is a hidden node, the network
+  finds 13.7 mm² (the model value 20 mm² caps the first maximum near 6 MPa s m⁻³ where 8 are measured).
+- **The lips**, solved at build (`tools/solve_didgeridoo_lips.cpp`, about two minutes) from eight measurements and
+  five unknowns: one set of lips plays them all. Tuning 0.643 `f1` (44.6 Hz), quality 6.04, **pressed together at
+  rest** (−106 mm², the pressure opens them), lungs 1573 Pa. They play the drone at 1.024 `f1`, open 55 % of the
+  cycle, 119 mm² (tongue high) and 125 mm² (tongue low) at their widest, harmonics falling as `n^−2.09`, 0.16 L/s,
+  1245 Pa in the mouth. Without a measure of their damping the network sent their quality to infinity (lossless lips
+  play the drones as well): the quality is taken from [B20], `Q = 2π E / W` with the lips' kinetic energy (about
+  37 µJ) and the work done on them each cycle (38 ± 28 µJ, which "is capable of replacing the energy lost per
+  cycle"), measured on trombonists: no such measurement exists on didjeridu players.
+- **Two regimes.** Blown up slowly with the tongue high, the loop settles on the bore's second resonance with the
+  lips barely moving (never closing), whatever the wall losses; attacked at once (the breath let through by the
+  tongue, under 20 ms) it always plays the measured drone. Players attack so; the performance does.
+- **Toots** come when the lips tighten to 1.5-2 times their tuning: onto the second resonance, 2.72 times the
+  drone, within [F06]'s 2.5-3. Tightening is a smaller, lighter part of the lips vibrating, as stiff (a choice: no
+  source measures it): raising their frequency alone closes them, the opening a pressure holds falling as `1/ω0²`.
+- **Singing** a fifth above (folds closed a third of each cycle, a choice: Eq. (28) leaves it free) brings the odd
+  multiples of `f/2` out, 12 to 21 dB under the drone, absent from it otherwise, as [W24] Fig. 4.
+- **The calibration bore** (1 m cylinder of 40 mm flaring to 90 mm over 0.5 m, smooth) lies within every range of
+  [S07] checked: `f1` 69.4 Hz, `Z1` 21.6 MPa s m⁻³, `Z0` 0.42, `Z1/Z0`, `Q1` 52, `f2/f1` 2.78, harmonicity 0.82, the
+  peaks falling with λ = 4.3 kHz⁻¹ (fitted, as [S07] Eq. (1), to the first six maxima), 1.05 MPa s m⁻³ at most
+  between 1 and 2 kHz (a good instrument).
+- **Listening**: `tools/render_didgeridoo.cpp` plays a thirty-second performance (attack, slow vowel, a tongue
+  groove with circular breathing, toots, singing) dry and in the 8 m test studio through the KEMAR, sixteen times
+  faster than real time.
 
 ## The values
 
@@ -190,6 +230,7 @@ value" = a value [F06] uses in its model without a range: a starting point, neve
 | Lips closed | half the cycle | measured | [T06] [F06] |
 | Lip opening, peak | 135 mm² high, 110 mm² low | measured | [T06] |
 | Lip area harmonics | `s_n = s0 / n²` | measured | [F06] [T06] |
+| Lip quality | 6 | `2π E / W`: 37 µJ held, 38 ± 28 µJ given each cycle (trombone) | [B20] |
 | Toots | 2.5-3 × drone | ninth to eleventh | [F06] [W24] |
 | Mouth sound pressure | 130-145 dB | comfortable playing | [W24] |
 
@@ -216,8 +257,13 @@ Against the papers, never against a value chosen to pass:
 Said plainly, so that nothing is invented to fill it:
 
 - **The lips' mechanics** (mass, stiffness, damping, width) of a didjeridu player: not in the sources read; [F06]
-  assumes them. Hollenberg (2000) models the lip motion and is the next paper to read; until then the lips are
-  calibrated on the measured opening and frequency (above).
+  assumes them. Hollenberg (2000) models the lip motion and is the next paper to read. The lips are calibrated on
+  what was measured of their motion, their quality on brass players' [B20]. [B20] also shows a second flow, the
+  lips sweeping into the mouthpiece, and a second degree of freedom; the one-mass valve of [F06] has neither.
+- **What sets the regime** a player plays in: the loop has two (above); players reach the drone by their attack,
+  and nothing measured says how their lips avoid the other when the pressure rises slowly.
+- **The breath and the lips' noise**: the turbulence of the air between the lips and the sniff of circular breathing
+  are not in the model (it is deterministic); no source gives their level.
 - **Real bore profiles**: never published, unknown even to the experimenters [S07]. The studio's instruments are
   profiles chosen within the measured ranges, a choice said as such.
 - **The tract between the two measured tongue positions**, and **the tract during the cheek phase** of circular

@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The didgeridoo's self-sustained loop, played sample by sample: the lips (modules/exciters/lips/lip_valve.hpp) open
+// on the mouth's pressure and close on the bore's; the flow through them is Bernoulli's, U = S [2 (p_M - p_D) / rho]^½
+// [F06] Eq. (16), with p_L - p_M = Z_V U and p_D = Z_D U, Eqs. (14), (15): the tract and the bore as sums of their
+// modes (modules/resonators/modal_response_player.hpp), so that the flow is the root of a quadratic, no iteration.
+// What leaves the open end is the bore's transfer of that flow [F06] Eq. (26); the loop gives its rate of change, the
+// volume acceleration a listener hears from a point.
+//
+// The player (models/didgeridoo/playing.hpp): the pressure behind the tract, the lips' tension (a smaller part of
+// them vibrating: lighter, as stiff, their natural frequency raised, the opening a pressure holds them at kept, the
+// gain K = A / m growing as its square; a choice, no source measures it), the tongue between the
+// two tracts measured (instruments/didgeridoo/tongue_modes.hpp), the voice as
+// a second valve on the flow [F06] Eq. (28), the cheeks' phase of circular breathing. While breathing in, the back
+// of the tongue seals the mouth [W24]: no measurement says what the tract is then; the low tongue's is taken (a
+// choice), so that the breath is heard as the change of timbre it imposes [W24].
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "instruments/didgeridoo/tongue_modes.hpp"
+#include "models/air_conditions.hpp"
+#include "models/bore_response.hpp"
+#include "models/didgeridoo/lip_calibration.hpp"
+#include "models/didgeridoo/playing.hpp"
+#include "models/lip_settings.hpp"
+#include "modules/exciters/lips/lip_valve.hpp"
+#include "modules/propagation/air_density.hpp"
+#include "modules/resonators/modal_response_player.hpp"
+
+namespace grms::didgeridoo
+{
+class DidgeridooLoop
+{
+public:
+    DidgeridooLoop(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& lips, double sample_rate,
+                   const AirConditions& air = {})
+        : tongues_(tongues),
+          lips_{lips.tuning * first_mode(bore), lips.quality, lips.rest_area, lips.gain}, sample_rate_(sample_rate),
+          density_(AirDensity::of(air))
+    {
+        bore_.prepare(bore.input, sample_rate);
+        radiated_.prepare(bore.radiated, sample_rate);
+        shape_tract(playing_);
+        valve_.prepare(lips_, sample_rate);
+    }
+
+    // what the player does from now on
+    void play(const Playing& playing)
+    {
+        if (playing.tongue != playing_.tongue || playing.cheeks != playing_.cheeks)
+            shape_tract(playing);
+        if (playing.tension != playing_.tension)
+            valve_.prepare({lips_.natural_frequency * playing.tension, lips_.quality, lips_.rest_area,
+                            lips_.gain * playing.tension * playing.tension},
+                           sample_rate_);
+        playing_ = playing;
+    }
+
+    // the bore's first free mode (Hz), the lips tuned from it
+    static double first_mode(const BoreResponse& bore)
+    {
+        return bore.input.poles.front().imag() / (2.0 * std::numbers::pi);
+    }
+
+    // one sample: the volume acceleration leaving the open end (m3/s2)
+    double step()
+    {
+        double area = valve_.area();
+        if (playing_.voice > 0.0)
+        {
+            voice_phase_ += playing_.voice / sample_rate_;
+            voice_phase_ -= std::floor(voice_phase_);
+            area *= folds();
+        }
+        // p_M - p_D = p_L - (Z_V + Z_D) U: what is known before this sample's flow, and what the flow takes away
+        const double known = playing_.pressure - tract_.history() - bore_.history();
+        const double drop = tract_.gain() + bore_.gain();
+        flow_ = bernoulli(area, known, drop);
+        mouth_ = playing_.pressure - tract_.push(flow_);
+        bore_pressure_ = bore_.push(flow_);
+        valve_.step(mouth_ - bore_pressure_);
+        const double leaving = radiated_.push(flow_);
+        const double acceleration = (leaving - leaving_) * sample_rate_;
+        leaving_ = leaving;
+        return acceleration;
+    }
+
+    double flow() const { return flow_; }                    // m3/s through the lips
+    double area() const { return valve_.area(); }            // m2
+    double mouth_pressure() const { return mouth_; }         // Pa
+    double bore_pressure() const { return bore_pressure_; }  // Pa
+    double leaving_flow() const { return leaving_; }         // m3/s out of the open end
+
+private:
+    // the flow through `area` when the pressure across it is known - drop U: U^2 = (2 S^2 / rho)(known - drop U),
+    // the root of the flow's sign
+    double bernoulli(double area, double known, double drop) const
+    {
+        if (area <= 0.0)
+            return 0.0;
+        const double sign = known >= 0.0 ? 1.0 : -1.0;
+        const double c = 2.0 * area * area / density_;
+        const double half = 0.5 * c * drop;
+        return sign * (-half + std::sqrt(half * half + c * std::fabs(known)));
+    }
+
+    // the folds' valve, closed a third of each cycle: <sin - x2> with x2 = -1/2, scaled to open fully at its top
+    // ([F06] Eq. (28) leaves x2 free: a choice)
+    double folds() const
+    {
+        const double s = std::sin(2.0 * std::numbers::pi * voice_phase_);
+        return std::max(s - VOICE_CLOSURE, 0.0) / (1.0 - VOICE_CLOSURE);
+    }
+
+    // the tract where the tongue is; the low tongue's while the cheeks blow
+    void shape_tract(const Playing& playing)
+    {
+        tongues_.at(playing.cheeks ? 0.0 : playing.tongue, shaped_);
+        tract_.prepare(shaped_, sample_rate_);
+    }
+
+    static constexpr double VOICE_CLOSURE = -0.5;
+    const TongueModes& tongues_;
+    ModalResponse shaped_;
+    LipSettings lips_;
+    double sample_rate_;
+    double density_;
+    Playing playing_{};
+    ModalResponsePlayer tract_, bore_, radiated_;
+    LipValve valve_;
+    double voice_phase_ = 0.0;
+    double flow_ = 0.0, mouth_ = 0.0, bore_pressure_ = 0.0, leaving_ = 0.0;
+};
+} // namespace grms::didgeridoo

@@ -2,10 +2,12 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A response computed at every frequency (an air column's impedance, its transfer) made into a sum of resonances that
-// a body can play in time (models/modal_response.hpp). Its poles given (an air column's free modes,
-// modules/resonators/bore_modes.hpp), the residues and the direct term are the ones that bring the sum closest to the
-// response over a band, in relative terms (each frequency weighted by the response's own size, so the minima count as much as the
-// maxima): a linear least squares, solved once.
+// a body can play in time (models/modal_response.hpp). Its poles and their residues given (an air column's free modes,
+// modules/resonators/bore_modes.hpp), what the modes left out above contribute below them is a direct and a
+// proportional term, the ones that bring the sum closest to the response over a band, in relative terms (each
+// frequency weighted by the response's own size, so the minima count as much as the maxima): a linear least squares.
+// The residues are not fitted: free, they bring the sum as close but cancel each other by orders of magnitude, a sum
+// that no longer rings like the body in time.
 #pragma once
 
 #include <cmath>
@@ -24,40 +26,29 @@ class ResonanceFit
 public:
     using Complex = std::complex<double>;
 
-    // the residues and the direct term that bring the sum of `poles` closest to `target` (a callable from w, rad/s,
-    // to the complex response) at each of `omegas`
+    // the direct and proportional terms that bring the sum of `poles` with their `residues` closest to `target` (a
+    // callable from w, rad/s, to the complex response) at each of `omegas`: what the modes left out add below them
+    // (each pair r / (s - p) + conj, well below |p|, is 2 Re(r) s / |p|^2 + ..., an inertance)
     template <class Target>
-    static ModalResponse fitted(const std::vector<Complex>& poles, const Target& target,
-                                const std::vector<double>& omegas)
+    static ModalResponse completed(const std::vector<Complex>& poles, const std::vector<Complex>& residues,
+                                   const Target& target, const std::vector<double>& omegas)
     {
-        const std::size_t columns = 2 * poles.size() + 1, rows = 2 * omegas.size();
+        ModalResponse response{poles, residues};
+        constexpr std::size_t columns = 2;
+        const std::size_t rows = 2 * omegas.size();
         std::vector<double> a(rows * columns), b(rows);
         for (std::size_t i = 0; i < omegas.size(); ++i)
         {
-            const Complex s{0.0, omegas[i]}, wanted = target(omegas[i]);
+            const Complex wanted = target(omegas[i]), left = wanted - value(response, omegas[i]);
             const double weight = 1.0 / std::abs(wanted);
-            double* re = &a[2 * i * columns];
-            double* im = &a[(2 * i + 1) * columns];
-            for (std::size_t n = 0; n < poles.size(); ++n)
-            {
-                // r / (s - p) + conj(r) / (s - conj(p)), split by the real and imaginary parts of r
-                const Complex by_real = 1.0 / (s - poles[n]) + 1.0 / (s - std::conj(poles[n]));
-                const Complex by_imaginary = Complex{0.0, 1.0} / (s - poles[n]) -
-                                             Complex{0.0, 1.0} / (s - std::conj(poles[n]));
-                re[2 * n] = weight * by_real.real();
-                im[2 * n] = weight * by_real.imag();
-                re[2 * n + 1] = weight * by_imaginary.real();
-                im[2 * n + 1] = weight * by_imaginary.imag();
-            }
-            re[columns - 1] = weight;
-            im[columns - 1] = 0.0;
-            b[2 * i] = weight * wanted.real();
-            b[2 * i + 1] = weight * wanted.imag();
+            a[2 * i * columns] = weight;                         // direct: real
+            a[(2 * i + 1) * columns + 1] = weight * omegas[i];   // proportional: j w
+            b[2 * i] = weight * left.real();
+            b[2 * i + 1] = weight * left.imag();
         }
         const std::vector<double> x = LeastSquares::solve(std::move(a), std::move(b), rows, columns);
-        ModalResponse response{poles, {}, x.back()};
-        for (std::size_t n = 0; n < poles.size(); ++n)
-            response.residues.emplace_back(x[2 * n], x[2 * n + 1]);
+        response.direct = x[0];
+        response.proportional = x[1];
         return response;
     }
 
@@ -65,7 +56,7 @@ public:
     static Complex value(const ModalResponse& response, double omega)
     {
         const Complex s{0.0, omega};
-        Complex sum = response.direct;
+        Complex sum = response.direct + s * response.proportional;
         for (std::size_t n = 0; n < response.poles.size(); ++n)
             sum += response.residues[n] / (s - response.poles[n]) +
                    std::conj(response.residues[n]) / (s - std::conj(response.poles[n]));

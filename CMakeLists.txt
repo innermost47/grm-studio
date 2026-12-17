@@ -40,6 +40,14 @@ grms_add_build_solver(solve_handpan_calibration
     SOURCE   tools/solve_handpan_calibration.cpp
     HEADER   solved_handpan_calibration.hpp
     CONSUMER grms_handpan)
+find_package(Threads REQUIRED)
+add_library(grms_didgeridoo INTERFACE)
+target_link_libraries(grms_didgeridoo INTERFACE grms_kit)
+grms_add_build_solver(solve_didgeridoo_lips
+    SOURCE   tools/solve_didgeridoo_lips.cpp
+    HEADER   solved_didgeridoo_lips.hpp
+    CONSUMER grms_didgeridoo
+    LINK     grms_kit grms_warnings Threads::Threads)
 
 # L4, the scene: the room, the sources, the listener and the heads it hears through
 include(sofa)
@@ -48,7 +56,6 @@ add_library(grms_scene INTERFACE)
 target_link_libraries(grms_scene INTERFACE grms_kit grms_mysofa)
 
 # L5, the session: the instruments played in the room, the audio graph, the solvers behind them
-find_package(Threads REQUIRED)
 add_library(grms_session INTERFACE)
 target_link_libraries(grms_session INTERFACE grms_handpan grms_scene Threads::Threads)
 

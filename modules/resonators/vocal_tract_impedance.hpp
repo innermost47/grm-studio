@@ -25,10 +25,8 @@ public:
         Complex sum = 1.0 / (j * omega * tract.glottal_inertance + tract.lung_resistance);
         for (const TractBranch& branch : tract.branches)
         {
-            // L = z / w0, C = 1 / (z w0), R = z / Q
-            const double w0 = 2.0 * std::numbers::pi * branch.resonance;
-            const double inertance = branch.impedance / w0, compliance = 1.0 / (branch.impedance * w0);
-            sum += 1.0 / (j * omega * inertance + branch.impedance / branch.quality + 1.0 / (j * omega * compliance));
+            const Elements e = elements(branch);
+            sum += 1.0 / (j * omega * e.inertance + e.resistance + 1.0 / (j * omega * e.compliance));
         }
         return sum;
     }
@@ -36,23 +34,37 @@ public:
     // Pa s/m3
     static Complex of(const VocalTract& tract, Complex omega) { return 1.0 / admittance(tract, omega); }
 
-    // w Y'(w) / Y(w): its real part, d ln|Y| / d ln w, is zero where the impedance's magnitude is a maximum or a
-    // minimum (exact, each branch's admittance differentiated: d(1/z)/dw = -z' / z^2)
-    static Complex log_slope(const VocalTract& tract, double omega)
+    // dY / dw: each branch's admittance differentiated, d(1/z)/dw = -z' / z^2
+    static Complex admittance_slope(const VocalTract& tract, Complex omega)
     {
         const Complex j{0.0, 1.0};
         const Complex glottis = j * omega * tract.glottal_inertance + tract.lung_resistance;
-        Complex y = 1.0 / glottis, dy = -j * tract.glottal_inertance / (glottis * glottis);
+        Complex dy = -j * tract.glottal_inertance / (glottis * glottis);
         for (const TractBranch& branch : tract.branches)
         {
-            const double w0 = 2.0 * std::numbers::pi * branch.resonance;
-            const double inertance = branch.impedance / w0, compliance = 1.0 / (branch.impedance * w0);
-            const Complex z = j * omega * inertance + branch.impedance / branch.quality + 1.0 / (j * omega * compliance);
-            const Complex dz = j * inertance - 1.0 / (j * omega * omega * compliance);
-            y += 1.0 / z;
-            dy -= dz / (z * z);
+            const Elements e = elements(branch);
+            const Complex z = j * omega * e.inertance + e.resistance + 1.0 / (j * omega * e.compliance);
+            dy -= (j * e.inertance - 1.0 / (j * omega * omega * e.compliance)) / (z * z);
         }
-        return omega * dy / y;
+        return dy;
+    }
+
+    // w Y'(w) / Y(w): its real part, d ln|Y| / d ln w, is zero where the impedance's magnitude is a maximum or a
+    // minimum
+    static Complex log_slope(const VocalTract& tract, double omega)
+    {
+        return omega * admittance_slope(tract, omega) / admittance(tract, omega);
+    }
+
+    // a branch's elements: L = z / w0, C = 1 / (z w0), R = z / Q
+    struct Elements
+    {
+        double inertance, compliance, resistance;
+    };
+    static Elements elements(const TractBranch& branch)
+    {
+        const double w0 = 2.0 * std::numbers::pi * branch.resonance;
+        return {branch.impedance / w0, 1.0 / (branch.impedance * w0), branch.impedance / branch.quality};
     }
 };
 } // namespace grms

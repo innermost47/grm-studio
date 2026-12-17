@@ -15,7 +15,9 @@
 #include "instruments/didgeridoo/vocal_tract_network.hpp"
 #include "modules/propagation/air_density.hpp"
 #include "modules/resonators/impedance_peaks.hpp"
+#include "modules/resonators/resonance_fit.hpp"
 #include "modules/resonators/vocal_tract_impedance.hpp"
+#include "modules/resonators/vocal_tract_modes.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -79,6 +81,19 @@ void check_high_tongue(test::TestReport& report)
                   "its formant, a minimum, at 1.8 kHz [T05]");
 }
 
+void check_modes(test::TestReport& report)
+{
+    for (const VocalTract& tract : {VocalTractNetwork::high_tongue(), VocalTractNetwork::low_tongue()})
+    {
+        const ModalResponse modes = VocalTractModes::of(tract);
+        bool exact = true;
+        for (double f = 1.0; f <= 20000.0; f *= 1.01)
+            exact = exact && std::abs(ResonanceFit::value(modes, TWO_PI * f) /
+                                          VocalTractImpedance::of(tract, TWO_PI * f) - 1.0) < 1e-9;
+        report.expect(exact, "the tract is exactly the sum of its modes, from 1 Hz to 20 kHz");
+    }
+}
+
 void check_low_tongue(test::TestReport& report)
 {
     const VocalTract tract = VocalTractNetwork::low_tongue();
@@ -97,5 +112,6 @@ int main()
     check_table_one(report);
     check_high_tongue(report);
     check_low_tongue(report);
+    check_modes(report);
     return report.finish();
 }

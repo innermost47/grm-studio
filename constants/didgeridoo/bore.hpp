@@ -17,6 +17,9 @@
 //          (2024), doi:10.1121/2.0001868.
 #pragma once
 
+#include <array>
+
+#include "models/bore_segment.hpp"
 #include "models/measured.hpp"
 #include "models/measured_range.hpp"
 
@@ -38,7 +41,8 @@ inline constexpr MeasuredRange FIRST_PEAK_RATIOS{20.0, 70.0};   // Z1 / Z0 [S07]
 inline constexpr MeasuredRange FIRST_QUALITY_FACTORS{12.0, 86.0}; // Q1 [S07] III D 4
 inline constexpr MeasuredRange SECOND_TO_FIRST{2.6, 3.0};       // f2 / f1 [S07] III E 1
 inline constexpr MeasuredRange HARMONICITIES{0.72, 1.0};        // slope of f_n against (2n - 1) f1 [S07] III E 2
-inline constexpr MeasuredRange PEAK_DECAYS{1.0e-3, 6.0e-3};     // s, lambda of Z_i = Z1 exp(-lambda (f_i - f1)) [S07]
+// lambda of Z_i = Z1 exp(-lambda (f_i - f1)), "1 to 6 kHz-1", fitted to the first 3-6 maxima of log Z [S07] Eq. (1)
+inline constexpr MeasuredRange PEAK_DECAYS{1.0e-3, 6.0e-3}; // s
 // the largest impedance between 1 and 2 kHz: about 1 MPa s/m3 or less for the best instruments, 3 or more for the
 // worst [S07] III F
 inline constexpr double BEST_HIGH_IMPEDANCE = 1.0e6;  // Pa s/m3
@@ -57,4 +61,9 @@ inline constexpr double ROUGH_WALL_LOSS = 12.0;
 
 // ---- PVC pipes, 1.2 m [SP08] Fig. 2, judged 2.0, 3.2, 4.0 / 10 for 26 (25), 38, 50 mm [SP08] [S07]
 inline constexpr double PVC_LENGTH = 1.2; // m
+
+// the bore the player's lips are calibrated on: a cylinder of the usual mouth diameter flaring into a cone, smooth,
+// its first resonance (69.4 Hz) at the usual drone (a choice; its impedance within [S07]'s ranges,
+// test_bore_impedance)
+inline constexpr std::array<BoreSegment, 2> CALIBRATION_BORE{{{1.0, 0.040, 0.040}, {0.5, 0.040, 0.090}}};
 } // namespace grms::didgeridoo

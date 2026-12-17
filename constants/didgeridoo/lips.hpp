@@ -8,8 +8,11 @@
 //          Experiment", J. Acoust. Soc. Am. 119, 1194-1204 (2006).
 //   [F06]  N. H. Fletcher et al., "... II. Theory", J. Acoust. Soc. Am. 119, 1205-1213 (2006).
 //   [S07]  J. Smith et al., "... III. Determinants of playing quality", J. Acoust. Soc. Am. 121, 547-558 (2007).
+//   [B20]  H. Boutin, J. Smith, J. Wolfe, "Trombone lip mechanics with inertive and compliant loads ('lipping up and
+//          down')", J. Acoust. Soc. Am. 147, 4133-4144 (2020), doi:10.1121/10.0001466. Brass players' lips, filmed.
 #pragma once
 
+#include "models/measured.hpp"
 #include "models/measured_range.hpp"
 
 namespace grms::didgeridoo
@@ -31,6 +34,14 @@ inline constexpr double OPEN_FRACTION = 0.5;
 inline constexpr MeasuredRange PEAK_OPEN_AREAS{110.0e-6, 135.0e-6}; // m2
 // the open area's harmonics fall as s_n = s0 / n^2 [F06] Eq. (8), [T06] Fig. 9(c)
 inline constexpr double AREA_HARMONIC_EXPONENT = 2.0;
+// the energy of the lips' motion, measured on trombonists playing normally [B20] (no such measurement on didjeridu
+// players): the work the pressure difference does on them each cycle, 38 +- 28 uJ (advanced players, p. 4141), "of
+// the same order as the maximum kinetic energy of the lips", about 37 uJ (read on Fig. 8(b); a mass of 2 g assumed
+// by [B20]); that work "capable of replacing the energy lost per cycle". For a lip that is one oscillator, its quality
+// is 2 pi times the energy it holds over the energy it loses each cycle: about 6.
+inline constexpr Measured LIP_WORK_PER_CYCLE{38.0e-6, 28.0 / 38.0}; // J
+inline constexpr double LIP_KINETIC_ENERGY = 37.0e-6;               // J
+
 // the steady open area of [F06] Table I (a model value)
 inline constexpr double MODEL_STEADY_AREA = 50.0e-6; // m2
 } // namespace grms::didgeridoo

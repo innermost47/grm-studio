@@ -48,20 +48,51 @@ namespace grms::didgeridoo
 class DidgeridooLoop
 {
 public:
-    DidgeridooLoop(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& lips, double sample_rate,
-                   const AirConditions& air = {}, AirFlow air_flow = AirFlow::turbulent)
-        : tongues_(tongues),
-          lips_(tightened({lips.tuning * lips.resonance, lips.quality, lips.rest_area, lips.gain},
-                          first_mode(bore) / lips.resonance)),
-          sample_rate_(sample_rate),
-          density_(AirDensity::of(air)), turbulent_(air_flow == AirFlow::turbulent),
+    // a player and their tract, with no bore yet: silent until one is prepared
+    DidgeridooLoop(const TongueModes& tongues, double sample_rate, const AirConditions& air = {},
+                   AirFlow air_flow = AirFlow::turbulent)
+        : tongues_(tongues), sample_rate_(sample_rate), density_(AirDensity::of(air)),
+          turbulent_(air_flow == AirFlow::turbulent),
           turbulence_(turbulence::ASPIRATION_GAIN, turbulence::ASPIRATION_CRITICAL_REYNOLDS, density_, sample_rate)
     {
-        bore_.prepare(bore.input, sample_rate);
-        radiated_.prepare(bore.radiated, sample_rate);
-        shape_tract(playing_);
-        valve_.prepare(lips_, sample_rate);
     }
+
+    DidgeridooLoop(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& lips, double sample_rate,
+                   const AirConditions& air = {}, AirFlow air_flow = AirFlow::turbulent)
+        : DidgeridooLoop(tongues, sample_rate, air, air_flow)
+    {
+        prepare(bore, lips);
+    }
+
+    // room for a bore of `poles` free modes and for the tract, so that preparing them never allocates
+    void reserve(std::size_t poles)
+    {
+        bore_.reserve(poles);
+        radiated_.reserve(poles);
+        shape_tract(playing_);
+    }
+
+    // the player's lips tuned to this bore, everything at rest; what the player does is kept. Allocates nothing once
+    // reserve() has made room for its modes (the audio thread)
+    void prepare(const BoreResponse& bore, const LipCalibration& lips)
+    {
+        lips_ = tightened({lips.tuning * lips.resonance, lips.quality, lips.rest_area, lips.gain},
+                          first_mode(bore) / lips.resonance);
+        bore_.prepare(bore.input, sample_rate_);
+        radiated_.prepare(bore.radiated, sample_rate_);
+        shape_tract(playing_);
+        valve_.prepare(tightened(lips_, playing_.tension), sample_rate_);
+        bore_.silence();
+        radiated_.silence();
+        tract_.silence();
+        valve_.silence();
+        voice_phase_ = 0.0;
+        flow_ = noise_ = mouth_ = bore_pressure_ = leaving_ = 0.0;
+        prepared_ = true;
+    }
+
+    // a bore prepared: until then, silence
+    bool prepared() const { return prepared_; }
 
     // what the player does from now on
     void play(const Playing& playing)
@@ -82,6 +113,8 @@ public:
     // one sample: the volume acceleration leaving the open end (m3/s2)
     double step()
     {
+        if (!prepared_)
+            return 0.0;
         double area = valve_.area();
         if (playing_.voice > 0.0)
         {
@@ -108,6 +141,7 @@ public:
     double flow() const { return flow_; }                    // m3/s through the lips
     double noise_pressure() const { return noise_; }         // Pa of turbulence across the lips
     double area() const { return valve_.area(); }            // m2
+    double opening() const { return valve_.opening(); }      // m2, negative while the lips are pressed together
     double mouth_pressure() const { return mouth_; }         // Pa
     double bore_pressure() const { return bore_pressure_; }  // Pa
     double leaving_flow() const { return leaving_; }         // m3/s out of the open end
@@ -159,6 +193,7 @@ private:
     LipValve valve_;
     TurbulenceNoise turbulence_;
     double voice_phase_ = 0.0;
+    bool prepared_ = false;
     double flow_ = 0.0, noise_ = 0.0, mouth_ = 0.0, bore_pressure_ = 0.0, leaving_ = 0.0;
 };
 } // namespace grms::didgeridoo

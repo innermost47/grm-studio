@@ -3,7 +3,7 @@
 //
 // An air column made into its free modes (models/bore_response.hpp). A free mode is where the column, its open end
 // radiating, rings with nothing driving it: c Z_R + d = 0 at a complex frequency (modules/resonators/bore_impedance.hpp).
-// Each is found by Newton's method from a maximum of the input impedance. Its residues are exact: the input impedance
+// Each is found by Newton's method from a maximum of the input impedance, as the search grid shows it. Its residues are exact: the input impedance
 // (a Z_R + b) / (c Z_R + d) and the transfer 1 / (c Z_R + d) divided by the derivative of c Z_R + d there; the modes
 // left out above the band are made up, in the impedance, by a direct and a proportional term
 // (modules/resonators/resonance_fit.hpp); the transfer is its modes alone.
@@ -15,6 +15,7 @@
 #include <numbers>
 #include <vector>
 
+#include "constants/air_columns.hpp"
 #include "models/bore_response.hpp"
 #include "modules/resonators/bore_impedance.hpp"
 #include "modules/resonators/impedance_peaks.hpp"
@@ -30,8 +31,8 @@ public:
     // the column's free modes up to `highest` (Hz), as poles s = j w (1/s)
     static std::vector<Complex> free_modes(const BoreImpedance& bore, double highest)
     {
-        const auto peaks = ImpedancePeaks::maxima([&](double f) { return std::abs(bore.input(TWO_PI * f)); },
-                                                  SEARCH_FROM, highest, SEARCH_STEP);
+        const auto peaks = ImpedancePeaks::humps([&](double f) { return std::abs(bore.input(TWO_PI * f)); },
+                                                 SEARCH_FROM, highest, air_columns::PEAK_SEARCH);
         std::vector<Complex> poles;
         for (const ImpedancePeak& peak : peaks)
         {
@@ -72,7 +73,6 @@ public:
 private:
     static constexpr double TWO_PI = 2.0 * std::numbers::pi;
     static constexpr double SEARCH_FROM = 10.0;  // Hz, below every drone
-    static constexpr double SEARCH_STEP = 0.25;  // Hz, finer than the sharpest peak measured ([S07]: Q 86 at 50 Hz)
     static constexpr double FIT_STEP = 1.0;      // Hz
     static constexpr double POLE_MARGIN = 3.0;   // modes kept above the band, relative to its top
     static constexpr double SAME_MODE = 1e-6;    // two starts that reach the same mode, relative

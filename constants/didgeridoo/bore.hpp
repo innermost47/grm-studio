@@ -18,6 +18,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 
 #include "models/bore_segment.hpp"
 #include "models/measured.hpp"
@@ -72,6 +73,10 @@ inline constexpr double TERMITE_WALL_LOSS = 4.0;
 // ranges of the 38 instruments
 inline constexpr double GALLERY_SPACING = 0.10; // m, between two diameters drawn
 inline constexpr double GALLERY_DEPTH = 0.2;    // each drawn diameter within +-20 % of the design's
+
+// ---- numerical: the free modes the audio thread has room for, below three times the 3 kHz band (BoreModes); the
+// longest bore a composer may choose (2.7 m, a cone flaring from 25 mm) has 140 of them: a third more
+inline constexpr std::size_t MAX_BORE_MODES = 192;
 
 // ---- PVC pipes, 1.2 m [SP08] Fig. 2, judged 2.0, 3.2, 4.0 / 10 for 26 (25), 38, 50 mm [SP08] [S07]
 inline constexpr double PVC_LENGTH = 1.2; // m

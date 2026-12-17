@@ -125,7 +125,9 @@ public:
 
         Solution solution{{}, {}, {}, net.solve(measured, SOLVER_STEPS)};
         if (!solution.result.converged)
-            throw std::runtime_error("the lips' network did not converge");
+            throw std::runtime_error("the lips' network did not converge (" +
+                                     std::to_string(solution.result.iterations) + " steps, cost " +
+                                     std::to_string(solution.result.cost) + ")");
         solution.lips = lips(grm::Values{solution.result.values});
         std::tie(solution.high, solution.low) = drones(grm::Values{solution.result.values});
         return solution;

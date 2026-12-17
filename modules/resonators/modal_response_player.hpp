@@ -5,7 +5,8 @@
 // over each sample (x <- e^{pT} x + r (e^{pT} - 1) / p u), its output 2 Re(sum of x) + d u + L du/dt. What it gives
 // splits in two: what it would give with no flow this sample (history) and what each unit of this sample's flow
 // adds (gain), so that a valve whose flow depends on that output (lips, a reed) can solve for it in closed form.
-// A new response keeps the oscillators' states when it has as many poles (a tract changing shape while it sounds).
+// A new response keeps the oscillators' states when it has as many poles (a tract changing shape while it sounds);
+// room reserved for as many poles as a response may have, preparing one never allocates (the audio thread).
 #pragma once
 
 #include <complex>
@@ -20,6 +21,14 @@ class ModalResponsePlayer
 {
 public:
     using Complex = std::complex<double>;
+
+    // room for `poles` oscillators
+    void reserve(std::size_t poles)
+    {
+        states_.reserve(poles);
+        rotations_.reserve(poles);
+        inputs_.reserve(poles);
+    }
 
     void prepare(const ModalResponse& response, double sample_rate)
     {

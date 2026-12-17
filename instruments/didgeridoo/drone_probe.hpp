@@ -37,15 +37,15 @@ public:
         const auto measure = static_cast<std::size_t>(std::lround(MEASURE * sample_rate));
         for (int i = 0; i < settle; ++i)
             loop.step();
-        std::vector<double> area(measure), flow(measure), mouth(measure);
+        std::vector<double> opening(measure), flow(measure), mouth(measure);
         for (std::size_t i = 0; i < measure; ++i)
         {
             loop.step();
-            area[i] = loop.area();
+            opening[i] = loop.opening();
             flow[i] = loop.flow();
             mouth[i] = loop.mouth_pressure();
         }
-        return LipMotionMeter::of(area, flow, mouth, sample_rate);
+        return LipMotionMeter::of(opening, flow, mouth, sample_rate);
     }
 };
 } // namespace grms::didgeridoo

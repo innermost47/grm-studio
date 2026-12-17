@@ -5,11 +5,12 @@
 // measured: the mouth end no narrower than the narrowest PVC pipe played [S07] [SP08] and no wider than a player's face
 // seals [SP08]; the open end no narrower than the mouth (a didjeridu's bore is "irregular but flared" [W24]), no
 // wider than measured [T06], nor flaring more than the 38 instruments of [S07] did; the length such that the first resonance, which the drone sits on, is one of the 38
-// instruments of [S07] (50 to 105 Hz). Lengthening the bore lowers its first resonance, so that the lengths a design
-// holds are found by bisection.
+// instruments of [S07] (50 to 105 Hz). Lengthening the bore lowers its first resonance nearly as 1 / L, so that the
+// lengths a design holds are found by a secant.
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <numbers>
 #include <vector>
@@ -85,23 +86,39 @@ public:
 
 private:
     static constexpr double SEARCHED_UP_TO = 2.0 * FIRST_RESONANCES.high; // Hz, above every first resonance
-    static constexpr double SHORTEST = 0.3, LONGEST = 5.0; // m, the bisection's bounds, beyond every measured one
-    static constexpr int BISECTIONS = 40;                   // 5 m / 2^40: far below a millimetre
+    static constexpr double SHORTEST = 0.3, LONGEST = 5.0; // m, the search's bounds, beyond every measured one
+    // m, where every search starts, whatever the design's own length: the lengths a design may take depend on its
+    // diameters and flare alone, and a design held is held again unchanged
+    static constexpr double SEARCH_FROM = 1.5;
+    static constexpr double LENGTHENING = 1.5;              // a bore too short for the search, lengthened
+    static constexpr int SECANT_STEPS = 30;
+    static constexpr double CONVERGED = 1e-10;              // of the frequency
 
     static double cylinder_length(const BoreDesign& design) { return design.length * design.flare_start; }
 
     static double within(const MeasuredRange& range, double value) { return std::clamp(value, range.low, range.high); }
 
-    // the length of this design whose first resonance is `frequency`
+    // the length of this design whose first resonance is `frequency`: f1 falls nearly as 1 / L, so a secant on
+    // ln f1 against ln L, from the length that law gives at SEARCH_FROM, meets it in a few steps
     static double length_at(BoreDesign design, double frequency)
     {
-        double shorter = SHORTEST, longer = LONGEST;
-        for (int i = 0; i < BISECTIONS; ++i)
+        const auto resonance = [&](double length) {
+            design.length = length;
+            return first_resonance(design);
+        };
+        double shorter = SEARCH_FROM, f_shorter = resonance(shorter);
+        while (!std::isfinite(f_shorter) && shorter < LONGEST) // too short for a first mode below the search
+            f_shorter = resonance(shorter = std::min(LONGEST, LENGTHENING * shorter));
+        double length = std::clamp(shorter * f_shorter / frequency, SHORTEST, LONGEST), f = resonance(length);
+        for (int i = 0; i < SECANT_STEPS && std::fabs(f / frequency - 1.0) > CONVERGED; ++i)
         {
-            design.length = 0.5 * (shorter + longer);
-            (first_resonance(design) > frequency ? shorter : longer) = design.length;
+            const double slope = std::log(f / f_shorter) / std::log(length / shorter);
+            shorter = length;
+            f_shorter = f;
+            length = std::clamp(length * std::exp(std::log(frequency / f) / slope), SHORTEST, LONGEST);
+            f = resonance(length);
         }
-        return 0.5 * (shorter + longer);
+        return length;
     }
 };
 } // namespace grms::didgeridoo

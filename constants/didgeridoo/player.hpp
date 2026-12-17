@@ -51,4 +51,9 @@ inline constexpr MeasuredRange MALE_PHONATION{78.0, 698.0}; // Hz
 
 // the sound pressure in the mouth, comfortable playing [W24]
 inline constexpr MeasuredRange MOUTH_LEVELS{130.0, 145.0}; // dB re 20 uPa
+
+// where the player sounds from, the open end resting on the floor: the mouth end held 0.4 m above it (sitting on the
+// floor), the nose 4 cm above the lips (choices, until the player's body places them, 16e)
+inline constexpr double MOUTH_RISE = 0.4;      // m
+inline constexpr double NOSE_ABOVE_LIPS = 0.04; // m
 } // namespace grms::didgeridoo

@@ -230,13 +230,14 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **What holds it**: the mouth from 25 mm (the narrowest PVC pipe players were given [S07] [SP08]) to 50 mm (the widest
   a face seals [SP08]); the open end no narrower than the mouth, no wider than 150 mm [T06], and flaring no more than
   the 38 instruments did, d_out / d_in from 1 to 3.9 (read on [S07] Fig. 11(c)); the length where the first resonance
-  is one of theirs, 50 to 105 Hz (a 25 mm pipe: 0.81 to 1.71 m), found by bisection.
+  is one of theirs, 50 to 105 Hz (a 25 mm pipe: 0.81 to 1.71 m), found by a secant on ln f1 against ln L, always from
+  1.5 m (a design held is held again unchanged).
 - **The player tunes the lips to the bore**: their natural frequency follows its first mode, their gain grows as the
   square of the ratio, the law the toots already use (a choice). Without it the calibrated lips held no drone on a
   bore at 105 Hz and opened too wide at 50 Hz; with it, on every bore whose second resonance lies 2.6 to 3 times over
   its first as on the 38 instruments of [S07], from a narrow pipe to a wide bore with a bell, at its shortest and its
-  longest, the drone sits 1 to 6.5 % above the first mode, the lips open 55 % of the cycle, 110 to 130 mm² at their
-  widest, 0.13 to 0.17 L/s, 1.23 to 1.32 kPa in the mouth.
+  longest, the drone sits 1.5 to 6.5 % above the first mode, the lips open 53 to 54 % of the cycle, 108 to 128 mm² at
+  their widest, 0.12 to 0.18 L/s, 1.23 to 1.35 kPa in the mouth.
 - **A cone flaring from the mouth** spaces its resonances closer (f2 about 2.1 f1; [SP08]'s long horn 1.85): no
   measured instrument does, and played with the tongue high at its shortest the widest leaps to its second mode. The
   studio lets the composer build it: it is the instrument saying no.
@@ -256,6 +257,33 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **Listening**: the performance on four bores, `renders/didgeridoo_<bore>_*.wav`: a 38 mm PVC pipe 1.2 m long
   [SP08] (70.8 Hz), the calibration bore smooth (69.4 Hz), eaten by termites (tree 1, 67.1 Hz), and a 2 m bass eaten
   (45 mm flaring to 110 mm over its last 60 cm, tree 2, 51.7 Hz).
+
+## The didgeridoo in real time (16c)
+
+- **Solved on its worker** (`DidgeridooSolver`, on `SolverWorker` as the hand pan): a request is the design, smooth or
+  eaten by a tree (its seed), and the air; the answer is the bore's free modes and residues from 20 Hz to 3 kHz (its
+  `BoreResponse`) and its length. A request that changes nothing is not solved again.
+- **Searching a bore's modes fast**: the impedance is sampled on a grid relative to the frequency (a step of f / (4 ×
+  86), a quarter of the width of the sharpest peak [S07] measured), each peak's top, height and Q read from the
+  parabola through 1 / |Z|² at three points, Newton started there. A bore is solved in 0.3 to 1.8 s, the longest
+  allowed (9 m, 140 modes) included.
+- **Played without allocating**: the loop reserves the oscillators of the longest bore allowed (192), so that a new
+  bore is posed on the audio thread between two blocks; the player's lips are tightened to it there
+  (`DidgeridooLoop::prepare`).
+- **The engine** (`DidgeridooEngine`): what the player does is posed between blocks, the loop and the nose played
+  sample by sample, the volume acceleration at each opening turned into the pressure a monopole makes at the scene's
+  reference distance (ρ / 4π r, the hand pan's convention) on two points (`DidgeridooLayout`): the open end, a run
+  ahead of the player at the bore's length, and the nose, 4 cm above the lips (choices). Rendered by blocks of any
+  size, it is the offline loop bit for bit; the listening renders go through it. It costs about 2 % of a 256-sample
+  block at 48 kHz on the machine of `docs/real-time-budget.md`.
+- **The lips' measurement made smooth**: the lips' network descends on what a played drone measures. Counted in whole
+  samples (the fraction open, the window between the first and last crossing), every measurement jumped when a cycle
+  entered the record: the network wandered on those steps, and its answer hung on the last bits of the bore's modes
+  and of the compiler's mathematics. `LipMotionMeter` now reads the lips' signed opening through a Hann window over the
+  whole record, its zeros and crossings interpolated, the frequency from the crossings' times in a weighted line: a
+  change of the lips by 10⁻⁷ moves every reading by as much. The network converges in 45 steps (191 before), a minute
+  instead of five, to a lower cost (0.997 against 1.011). Its valley stays flat along the tuning: GCC and MSVC land
+  0.02 apart on it, both playing the eight measurements.
 
 ## The values
 

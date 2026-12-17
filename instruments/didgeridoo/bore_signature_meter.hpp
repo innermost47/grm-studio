@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // An air column's impedance measured as [S07] measured its 38 instruments (models/didgeridoo/bore_signature.hpp):
-// the maxima from 20 Hz to 3 kHz, Z0 the geometric mean of Z1 and the minimum that follows it, lambda by linear
+// the maxima from 20 Hz to 3 kHz as the search grid shows them (the first refined to its half-power points), Z0 the geometric mean of Z1 and the minimum that follows it, lambda by linear
 // regression on the logarithm of the first six maxima ("the first 3-6 maxima" [S07] Eq. (1)), the harmonicity the
 // slope of the resonances against (2n - 1) f1 over the same six ("usually for the first 6 harmonics" [W24]); and
 // whether each lies where theirs did.
@@ -15,6 +15,7 @@
 #include <numbers>
 #include <vector>
 
+#include "constants/air_columns.hpp"
 #include "constants/didgeridoo/bore.hpp"
 #include "models/didgeridoo/bore_signature.hpp"
 #include "modules/resonators/bore_impedance.hpp"
@@ -26,17 +27,25 @@ class BoreSignatureMeter
 {
 public:
     static constexpr double LOWEST = 20.0, HIGHEST = 3000.0; // Hz, [S07] measured to 3 kHz
-    static constexpr double GRID = 0.25; // Hz, finer than the sharpest peak [S07] measured (Q 86 at 50 Hz: 0.6 Hz)
     static constexpr std::size_t REGRESSED_MAXIMA = 6;
+    static constexpr double FIRST_PEAK_SPAN = 3.0; // half-power widths on either side of the first peak
 
     static BoreSignature of(const BoreImpedance& bore)
     {
         const auto magnitude = [&](double f) { return std::abs(bore.input(2.0 * std::numbers::pi * f)); };
-        const auto peaks = ImpedancePeaks::maxima(magnitude, LOWEST, HIGHEST, GRID);
+        auto peaks = ImpedancePeaks::humps(magnitude, LOWEST, HIGHEST, air_columns::PEAK_SEARCH);
         BoreSignature s;
         if (peaks.size() < 2)
             return s;
-        const auto minima = ImpedancePeaks::minima(magnitude, peaks[0].frequency, peaks[1].frequency, GRID);
+        // the first peak, the one Q1 and Z1 are read on, measured as [S07] did: its half-power points found
+        const double width = peaks[0].frequency / peaks[0].quality;
+        const auto first = ImpedancePeaks::maxima(magnitude, peaks[0].frequency - FIRST_PEAK_SPAN * width,
+                                                  peaks[0].frequency + FIRST_PEAK_SPAN * width,
+                                                  air_columns::PEAK_SEARCH);
+        if (first.size() == 1)
+            peaks[0] = first.front();
+        const auto minima =
+            ImpedancePeaks::minima(magnitude, peaks[0].frequency, peaks[1].frequency, air_columns::PEAK_SEARCH);
         s.first_resonance = peaks[0].frequency;
         s.first_peak = peaks[0].magnitude;
         s.characteristic = std::sqrt(s.first_peak * magnitude(minima.front()));
@@ -51,8 +60,11 @@ public:
         }
         s.peak_decay = -slope(frequencies, logs);
         s.harmonicity = slope(odd, frequencies);
-        for (double f = QUALITY_BAND_LOW; f <= QUALITY_BAND_HIGH; f += GRID)
-            s.high_impedance = std::max(s.high_impedance, magnitude(f));
+        // the largest in the band: at one of its maxima, or at an edge
+        s.high_impedance = std::max(magnitude(QUALITY_BAND_LOW), magnitude(QUALITY_BAND_HIGH));
+        for (const ImpedancePeak& peak : peaks)
+            if (peak.frequency >= QUALITY_BAND_LOW && peak.frequency <= QUALITY_BAND_HIGH)
+                s.high_impedance = std::max(s.high_impedance, peak.magnitude);
         return s;
     }
 

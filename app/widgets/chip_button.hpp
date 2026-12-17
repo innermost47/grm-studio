@@ -13,7 +13,7 @@ namespace grms::ui
 class ChipButton : public juce::TextButton
 {
 public:
-    explicit ChipButton(const juce::String& text);
+    explicit ChipButton(const juce::String& label);
 
     // the width its text and margins ask for
     int fitted_width() const;

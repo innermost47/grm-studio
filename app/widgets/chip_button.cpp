@@ -11,7 +11,7 @@
 
 namespace grms::ui
 {
-ChipButton::ChipButton(const juce::String& text) : juce::TextButton(text)
+ChipButton::ChipButton(const juce::String& label) : juce::TextButton(label)
 {
     setWantsKeyboardFocus(false);
     setMouseClickGrabsKeyboardFocus(false);

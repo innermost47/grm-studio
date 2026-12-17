@@ -13,10 +13,11 @@
 
 namespace grms::ui
 {
-LoadCard::LoadCard(Shown shown, const handpan::SoundModel& sound, bool played)
+LoadCard::LoadCard(Shown shown, const std::optional<handpan::SoundModel>& sound, bool played)
     : shown_(std::move(shown)), played_("play")
 {
-    picture_.show(sound);
+    if (sound)
+        picture_.show(*sound);
     played_.setToggleState(played, juce::dontSendNotification);
     played_.setTooltip("Play this instrument on this machine");
     played_.onClick = [this] {

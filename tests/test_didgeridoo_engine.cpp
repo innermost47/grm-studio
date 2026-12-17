@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The didgeridoo on the audio thread: its two points (the open end, the nose, the bore's length from it); the engine
-// is the loop and the nose played by hand, bit for bit, whatever its blocks; silent without a bore; a new bore set
-// while it plays allocates nothing and is played at its own pitch; the solver gives the bore asked for (held, smooth or
-// eaten), again without solving, and has room for the longest bore a composer may choose; what a block costs.
+// The didgeridoo on the audio thread: its two points (the open end the bore's length from the lips, the nose above
+// them); its bore down from the lips to the floor, never steeper than 60 degrees, leaning on its support else; the
+// engine is the loop and the nose played by hand, bit for bit, whatever its blocks; silent without a bore; a new bore
+// set while it plays allocates nothing and is played at its own pitch; the solver gives the bore asked for (held,
+// smooth or eaten), again without solving, and has room for the longest bore a composer may choose; what a block costs.
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -54,10 +56,16 @@ Playing playing_at(int sample)
 void check_layout(test::TestReport& report)
 {
     const auto points = DidgeridooLayout::points(1.5);
-    const Vector3 nose = points[DidgeridooLayout::NOSE].position;
-    report.expect(points[DidgeridooLayout::OPEN_END] == Pose{}, "the open end at the origin");
-    report.expect(std::fabs(std::hypot(nose.x, nose.z - NOSE_ABOVE_LIPS) - 1.5) < 1e-12 && nose.x < 0.0,
-                  "the nose behind the mouth end, the bore's length from the open end");
+    report.expect(points[DidgeridooLayout::OPEN_END] == Pose{{1.5, 0.0, 0.0}} &&
+                      points[DidgeridooLayout::NOSE] == Pose{{0.0, 0.0, NOSE_ABOVE_LIPS}},
+                  "the open end the bore's length from the lips, the nose above them");
+    // lips 1.1 m above the floor: a 1.5 m bore reaches it; 1.2 m too steeply, and leans on its support
+    const double reaching = DidgeridooLayout::slope(1.5, 1.1);
+    report.expect(std::fabs(1.5 * std::sin(reaching * std::numbers::pi / 180.0) - 1.1) < 1e-12 &&
+                      !DidgeridooLayout::supported(1.5, 1.1),
+                  "a bore long enough: its open end on the floor");
+    report.expect(DidgeridooLayout::slope(1.2, 1.1) == MOST_SLOPE && DidgeridooLayout::supported(1.2, 1.1),
+                  "a bore too short: at its steepest, on its support");
 }
 
 void check_engine(test::TestReport& report, const DidgeridooModel& model)
@@ -65,7 +73,8 @@ void check_engine(test::TestReport& report, const DidgeridooModel& model)
     // by hand: the loop and the nose
     DidgeridooLoop loop(model.bore, *TONGUES, SOLVED_LIPS, SAMPLE_RATE);
     NoseBreath nose(SAMPLE_RATE);
-    const double radiated = AirDensity::of(AirConditions{}) / (4.0 * std::numbers::pi * scene::SOURCE_REFERENCE_DISTANCE);
+    const double radiated =
+        AirDensity::of(AirConditions{}) / (4.0 * std::numbers::pi * scene::SOURCE_REFERENCE_DISTANCE);
     std::vector<float> open_end(PLAYED), nostrils(PLAYED);
     bool breathing_in = false;
     for (int i = 0; i < PLAYED; ++i)

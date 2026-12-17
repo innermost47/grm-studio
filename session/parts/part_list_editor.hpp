@@ -13,8 +13,10 @@
 #include <variant>
 #include <vector>
 
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "models/conductor.hpp"
+#include "models/didgeridoo/didgeridoo_part.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "models/instrument_body.hpp"
 #include "models/time_signature.hpp"
@@ -141,6 +143,18 @@ private:
     }
 
     static double beats_of(const handpan::HandPanPart& part) { return part.pattern.length_beats(); }
+
+    // a didgeridoo's: one bar of its Feel lanes, the drone held (instruments/didgeridoo/didgeridoo_lanes.hpp)
+    static didgeridoo::DidgeridooPart blank(const std::vector<didgeridoo::DidgeridooPart>&, const std::string& name,
+                                            TimeSignature signature)
+    {
+        return didgeridoo::DidgeridooLanes::blank(name, signature, 1);
+    }
+
+    static double beats_of(const didgeridoo::DidgeridooPart& part)
+    {
+        return didgeridoo::DidgeridooLanes::beats(part.signature, part.bars);
+    }
 
     template <class Parts>
     static bool valid(const Parts& parts, int index)

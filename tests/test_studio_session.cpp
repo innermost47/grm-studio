@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// A session opened (session/studio_session.hpp): the 8 m test studio, the KEMAR, 48 kHz, blocks of 128, two threads,
-// a hand pan in D Kurd in front of the listener. The machine is measured at that rate and block; the scene is the hand
+// A session opened (session/studio_session.hpp): the 8 m test studio, the KEMAR, 48 kHz, blocks of 128, two threads, a
+// hand pan in D Kurd in front of the listener. The machine is measured at that rate and block; the scene is the hand
 // pan's ten points, within half of each block; a note sent is heard; the listener moved, the scene is designed again
 // and the hand pan still heard; a head not measured at the rate asked is refused. Two hand pans (D Kurd, D Celtic)
 // played by one player (ticket 27): twenty points; a keyboard note only the second has is played on it (the first
-// singing with it through the air, far below), one only the first has on the first; a hand pan no player of the
-// session plays is refused; one of them alone, the other not heard; the player's stand gives both hands to each. A section listened to while it is composed: looped
-// from its start, then the clock left at its start in the piece; the hands a rehearsal tells are the audio thread's: a
-// hit told refused is refused at each loop.
+// singing with it through the air, far below), one only the first has on the first; a hand pan no player of the session
+// plays is refused; one of them alone, the other not heard; the player's stand gives both hands to each. A section
+// listened to while it is composed: looped from its start, then the clock left at its start in the piece; the hands a
+// rehearsal tells are the audio thread's: a hit told refused is refused at each loop. A didgeridoo given to the hand
+// pan's player (ticket 16e): its two points in the scene, at the player's lips; silent until a card plays its part,
+// then heard; a keyboard note still the hand pan's; nothing refused.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -24,7 +26,9 @@
 #include "constants/handpan/scales.hpp"
 #include "constants/room_tail.hpp"
 #include "constants/rooms.hpp"
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/hand.hpp"
 #include "models/listening.hpp"
 #include "models/room_face.hpp"
@@ -34,6 +38,7 @@
 #include "models/shoebox_room.hpp"
 #include "models/scene_design.hpp"
 #include "models/stand_plan.hpp"
+#include "session/players/stand_installer.hpp"
 #include "models/studio_setup.hpp"
 #include "modules/players/two_hands.hpp"
 #include "session/kinds/hand_pan_session.hpp"
@@ -386,6 +391,28 @@ int main()
     report.expect(back && again && edited.instruments().size() == 1 && points() == 10 &&
                       heard(edited, handpan::D_KURD[0]) > 0.0f,
                   "undone, redone, removed: the scene follows the stand, the hand pan left keeps playing");
+
+    // a didgeridoo given to the hand pan's player, a card playing its blank part (the drone held)
+    const std::optional<std::size_t> blown = edited.add_instrument(0, didgeridoo::DidgeridooBody{});
+    edited.wait_idle();
+    const bool twelve = blown == std::size_t{1} && points() == 12 &&
+                        std::fabs(edited.setup().project.instruments[1].pose.position.z -
+                                  StandInstaller::height(BodyPlace::seated_lips)) < 1e-9 &&
+                        edited.setup().project.instruments[1].pose.pitch < 0.0;
+    const float unplayed_drone = radiated(edited, keyboard(handpan::D_KURD[1]), 2)[1];
+    const float pan_heard = heard(edited, handpan::D_KURD[0]);
+    edited.set_parts(1, {didgeridoo::DidgeridooLanes::blank("Drone", {4, 4}, 1)});
+    Conductor drone;
+    Section held_card;
+    held_card.variants = {{{Section::NO_PART, 0}}};
+    drone.sections = {held_card};
+    edited.set_conductor(drone);
+    edited.transport().play();
+    const float drone_heard = radiated(edited, keyboard(handpan::D_KURD[1]), 2)[1];
+    edited.transport().stop();
+    report.expect(twelve && unplayed_drone == 0.0f && pan_heard > 0.0f && drone_heard > 0.0f && edited.refused(0) == 0,
+                  "a didgeridoo given to the hand pan's player: two more points, at the lips; silent until a card "
+                  "plays its part, then heard; a keyboard note still the hand pan's, nothing refused");
 
     // a machine that hears one hand pan of two: the one beyond kept in the project, unplayed; which is played chosen
     StudioSetup tight = two;

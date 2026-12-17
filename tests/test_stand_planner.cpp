@@ -47,24 +47,24 @@ int main()
     report.expect(!plan.refused && plan.of(0) == HANDS && plan.of(1) == LimbSet{Limb::right_foot},
                   "a guitar and a kick pedal: the feet are free, the strong one on the pedal");
 
-    plan = StandPlanner::plan({{pan}, {&DIDJERIDOO}}, right);
+    plan = StandPlanner::plan({{pan}, {&catalogue::DIDGERIDOO}}, right);
     report.expect(!plan.refused && plan.of(1) == LimbSet{Limb::mouth, Limb::voice, Limb::left_hand} &&
                       plan.of(0) == LimbSet{Limb::right_hand},
                   "a didjeridoo held: the lips, the voice, the weak hand; the hand pan the strong one");
-    plan = StandPlanner::plan({{pan}, {&DIDJERIDOO, true}}, right);
+    plan = StandPlanner::plan({{pan}, {&catalogue::DIDGERIDOO, true}}, right);
     report.expect(!plan.refused && plan.of(1) == LimbSet{Limb::mouth, Limb::voice} && plan.of(0) == HANDS,
                   "on its stand: both hands back to the hand pan");
-    plan = StandPlanner::plan({{&DIDJERIDOO, true}, {&DIDJERIDOO, true}}, right);
+    plan = StandPlanner::plan({{&catalogue::DIDGERIDOO, true}, {&catalogue::DIDGERIDOO, true}}, right);
     report.expect(plan.refused && plan.refused->instrument == 1 && plan.refused->demand == 0,
                   "two didjeridoos: one pair of lips, the second refused for its breath");
 
-    plan = StandPlanner::plan({{pan}, {&SHAKER}, {&KICK_PEDAL}, {&HI_HAT}, {&DIDJERIDOO, true}}, right);
+    plan = StandPlanner::plan({{pan}, {&SHAKER}, {&KICK_PEDAL}, {&HI_HAT}, {&catalogue::DIDGERIDOO, true}}, right);
     report.expect(!plan.refused && plan.of(0) == LimbSet{Limb::right_hand} && plan.of(1) == LimbSet{Limb::left_hand} &&
                       plan.of(2) == LimbSet{Limb::right_foot} &&
                       plan.limbs[3][0] == LimbSet{Limb::left_foot} && plan.limbs[3][1] == LimbSet{Limb::right_hand} &&
                       plan.of(4) == LimbSet{Limb::mouth, Limb::voice},
                   "one musician's stand: hand pan, shaker, kick pedal, hi-hat, didjeridoo on its stand");
-    plan = StandPlanner::plan({{pan}, {&SHAKER}, {&KICK_PEDAL}, {&HI_HAT}, {&DIDJERIDOO}}, right);
+    plan = StandPlanner::plan({{pan}, {&SHAKER}, {&KICK_PEDAL}, {&HI_HAT}, {&catalogue::DIDGERIDOO}}, right);
     report.expect(plan.refused && plan.refused->instrument == 4 && plan.refused->demand == 2,
                   "the same without the didjeridoo's stand: no hand left to hold it, refused for that");
 

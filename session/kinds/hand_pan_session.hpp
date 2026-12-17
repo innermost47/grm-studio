@@ -16,6 +16,7 @@
 
 #include "constants/handpan/sound.hpp"
 #include "instruments/handpan/pattern_compiler.hpp"
+#include "models/air_conditions.hpp"
 #include "models/compiled_part.hpp"
 #include "models/handpan/hand_pan_body.hpp"
 #include "models/player_hands.hpp"
@@ -37,8 +38,9 @@ public:
     static std::size_t points(std::size_t fields) { return static_cast<std::size_t>(HandpanVoice::points_of(fields)); }
     static std::size_t points(const handpan::HandPanBody& body) { return points(body.settings.notes.size()); }
 
-    // its voice, asked to solve `body` at `sample_rate`
-    static std::unique_ptr<InstrumentVoice> voice(const handpan::HandPanBody& body, double sample_rate)
+    // its voice, asked to solve `body` at `sample_rate` (its settings say its air's temperature)
+    static std::unique_ptr<InstrumentVoice> voice(const handpan::HandPanBody& body, const AirConditions&,
+                                                  double sample_rate)
     {
         auto voice = std::make_unique<HandpanVoice>(body.settings.notes.size());
         voice->request({body.settings, sample_rate});

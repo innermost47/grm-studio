@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // How the interface names an instrument of the session: its own name, then what tells it apart from others of its kind
-// (a hand pan: its scale when it is a maker's, "Hand pan 1 · D Kurd", instruments/handpan/scale_finder.hpp); what it
+// (a hand pan: its scale when it is a maker's, "Hand pan 1 · D Kurd", instruments/handpan/scale_finder.hpp; a
+// didgeridoo: its length, and the termites when they ate it, "Didgeridoo 1 · 1.50 m, termite-eaten"); what it
 // plays now, over it in the room (Anthony, 16/12/2026): the card and its part while the piece plays ("Verse · Groove",
 // or "rest"), what tells it apart when it stops.
 #pragma once
@@ -16,6 +17,7 @@
 
 #include "instruments/handpan/scale_finder.hpp"
 #include "models/conductor.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/now_playing.hpp"
 #include "models/placed_instrument.hpp"
 #include "session/parts/part_list_editor.hpp"
@@ -48,16 +50,22 @@ public:
                       juce::String::fromUTF8(PartListEditor::name(body, part).c_str()));
     }
 
-private:
-    // what tells the instrument apart from others of its kind (a hand pan: its scale)
+    // what tells the instrument apart from others of its kind ("" for a hand pan of no known scale)
     static std::string described(const InstrumentBody& body)
     {
         return std::visit([](const auto& b) { return described_by(b); }, body);
     }
 
+private:
     static std::string described_by(const handpan::HandPanBody& pan)
     {
         return handpan::ScaleFinder::name(pan.settings.notes);
+    }
+
+    static std::string described_by(const didgeridoo::DidgeridooBody& didgeridoo)
+    {
+        const std::string length = juce::String(didgeridoo.design.length, 2).toStdString() + " m";
+        return didgeridoo.wall == didgeridoo::BoreWall::termite ? length + ", termite-eaten" : length;
     }
 
     static juce::String joined(const juce::String& first, const juce::String& then)

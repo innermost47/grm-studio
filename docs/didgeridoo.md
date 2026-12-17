@@ -23,6 +23,7 @@ playing. Read in full, figures included.
 | [HDP71] | H. Hollien, D. Dew, P. Philips, "Phonational frequency ranges of adults", J. Speech Hear. Res. 14(4), 755-760 (1971). doi:10.1044/jshr.1404.755 (332 men: lowest and highest phonation 78 and 698 Hz on average, falsetto included; read in its abstract) |
 | [KF22] | E. Krzych-Fałta, P. Szczęsnowicz-Dąbrowska, B. Samoliński, A. Grzanka, O. Wojas, "The normal ranges of selected acoustic rhinometry parameters depending on age and sex", Adv. Dermatol. Allergol. 39(1), 171-181 (2022). doi:10.5114/ada.2021.105360 (the nasal valve's area, men, each side: 0.37 to 0.61 cm² over the age groups) |
 | [B20] | H. Boutin, J. Smith, J. Wolfe, "Trombone lip mechanics with inertive and compliant loads ('lipping up and down')", J. Acoust. Soc. Am. 147, 4133-4144 (2020). doi:10.1121/10.0001466. https://newt.phys.unsw.edu.au/jw/reprints/lipping.pdf (brass players' lips, filmed: the energy they hold and lose each cycle) |
+| [G14] | C. C. Gordon et al., "2012 Anthropometric Survey of U.S. Army Personnel: Methods and Summary Statistics", NATICK/TR-15/007 (2014), as tabled by The Ergonomics Center (NC State University), "Anthropometric Data for U.S. Adults" (11/2024) (eye height, sitting eye height, popliteal height: where the player's lips are; not from UNSW) |
 | [W24] | J. Wolfe, J. Smith, "A review of didjeridu (didgeridoo) acoustics", Proc. Meetings on Acoustics 52, 035004 (2024), 185th ASA meeting, Sydney, December 2023. doi:10.1121/2.0001868. https://www.phys.unsw.edu.au/jw/reprints/didjeridu_review.pdf |
 
 Cited by these papers, not read yet, and needed later (see [What is missing](#what-is-missing)): L. Hollenberg, "The
@@ -273,7 +274,7 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **The engine** (`DidgeridooEngine`): what the player does is posed between blocks, the loop and the nose played
   sample by sample, the volume acceleration at each opening turned into the pressure a monopole makes at the scene's
   reference distance (ρ / 4π r, the hand pan's convention) on two points (`DidgeridooLayout`): the open end, a run
-  ahead of the player at the bore's length, and the nose, 4 cm above the lips (choices). Rendered by blocks of any
+  along the bore at its length from the lips, and the nose, 4 cm above the lips (a choice). Rendered by blocks of any
   size, it is the offline loop bit for bit; the listening renders go through it. It costs about 2 % of a 256-sample
   block at 48 kHz on the machine of `docs/real-time-budget.md`.
 - **The lips' measurement made smooth**: the lips' network descends on what a played drone measures. Counted in whole
@@ -311,6 +312,26 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **The listening performance is a part**: the 38 s of 16b' are now nineteen bars written with the profiles alone
   (`tools/didgeridoo_song.hpp`), played through the engine. Only what a profile cannot say was lost: the howl's
   vibrato, the pressure's slow waver, the exact second of each call.
+
+## The didgeridoo in the session (16e)
+
+- **Where it stands**: held at the player's lips, straight before them, its bore going down to the floor, the bell
+  resting there (Anthony, 17/12/2026). The lips are taken at the eyes' height of the average body of ANSUR II [G14]
+  (sitting eye height above the seat plus the knee's popliteal height when seated; eye height when standing), less
+  7 cm from the eyes to the lips (a choice: no published distance was found). The bore's slope is the one that brings
+  its far end to the floor, never steeper than 60 degrees (a choice); a bore too short to reach the floor at that
+  slope leans on its support, the catalogue's "Didgeridoo stand", and the player's hand stays free. A player has one
+  pair of lips: a second didgeridoo on the same stand is refused.
+- **In the audio graph**: its voice solves the bore on its worker in the room's air (`DidgeridooVoice`), and its
+  player (`DidgeridooPerformer`) is a part of the player of the whole stand (`StandPerformer`), beside the hands of a
+  hand pan. Its parts are not compiled into gestures: the song of each player's instruments is a schedule of the
+  parts each card plays (`PartSchedule`), read along the transport's clock. Every 16 samples (a choice) the player
+  poses what the part's lanes say at that instant, tuned to the solved bore (`PartPerformance`). A note from the
+  keyboard reaches no mouth: it is refused, and counted. The graph so played is the engine and the scene driven by
+  hand, bit for bit.
+- **In the project file**: the didgeridoo's bore (length, diameters, flare), its wall (smooth or termite) and tree,
+  whether it leans on its support, and its parts with their Feel lanes (each lane's knots by name, each zone's recipe
+  and points), the bore held in what is measured when read.
 
 ## The values
 

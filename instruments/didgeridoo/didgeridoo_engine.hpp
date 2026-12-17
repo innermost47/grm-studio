@@ -6,7 +6,8 @@
 // (instruments/didgeridoo/didgeridoo_layout.hpp), each a monopole: the pressure a source reference distance away,
 // p = rho / (4 pi r) dU/dt (Pa). What the player does is set between two blocks. A solved bore
 // (models/didgeridoo/didgeridoo_model.hpp) is set without allocating: the loop has room for the most modes a bore may
-// have; it starts at rest, the player still blowing. Silent without a bore.
+// have; it starts at rest, the player still blowing. Silent without a bore, and when silenced: at rest, no one
+// blowing.
 #pragma once
 
 #include <algorithm>
@@ -32,7 +33,8 @@ class DidgeridooEngine
 public:
     DidgeridooEngine(std::shared_ptr<const TongueModes> tongues, const LipCalibration& lips, double sample_rate,
                      const AirConditions& air = {})
-        : tongues_(std::move(tongues)), lips_(lips), loop_(*tongues_, sample_rate, air), nose_(sample_rate, air),
+        : tongues_(std::move(tongues)), lips_(lips), sample_rate_(sample_rate), air_(air),
+          loop_(*tongues_, sample_rate, air), nose_(sample_rate, air),
           radiated_(AirDensity::of(air) / (4.0 * std::numbers::pi * scene::SOURCE_REFERENCE_DISTANCE))
     {
         loop_.reserve(MAX_BORE_MODES);
@@ -44,6 +46,15 @@ public:
         model_ = model;
         if (model != nullptr)
             loop_.prepare(model->bore, lips_);
+    }
+
+    // audio thread: every sound stopped, the column and the nose at rest, no one blowing
+    void silence()
+    {
+        if (model_ != nullptr)
+            loop_.prepare(model_->bore, lips_);
+        nose_ = NoseBreath(sample_rate_, air_);
+        play({});
     }
 
     // audio thread: what the player does from the next sample on
@@ -75,6 +86,8 @@ public:
 private:
     std::shared_ptr<const TongueModes> tongues_;
     LipCalibration lips_;
+    double sample_rate_;
+    AirConditions air_;
     DidgeridooLoop loop_;
     NoseBreath nose_;
     double radiated_;

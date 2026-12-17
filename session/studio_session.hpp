@@ -31,6 +31,7 @@
 
 #include "constants/catalogue.hpp"
 #include "constants/handpan/sound.hpp"
+#include "instruments/didgeridoo/bore_designer.hpp"
 #include "instruments/handpan/part_rehearsal.hpp"
 #include "kit/realtime_workers.hpp"
 #include "kit/vector_math.hpp"
@@ -42,6 +43,8 @@
 #include "models/composition.hpp"
 #include "models/conductor.hpp"
 #include "models/hand.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
+#include "models/didgeridoo/didgeridoo_part.hpp"
 #include "models/handpan/hand_pan_body.hpp"
 #include "models/handpan/hand_pan_part.hpp"
 #include "models/handpan/pattern.hpp"
@@ -50,6 +53,7 @@
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/listening.hpp"
+#include "models/part_schedule.hpp"
 #include "models/machine_costs.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
@@ -257,6 +261,10 @@ public:
     {
         assign_parts(instrument, parts);
     }
+    void set_parts(std::size_t instrument, const std::vector<didgeridoo::DidgeridooPart>& parts)
+    {
+        assign_parts(instrument, parts);
+    }
 
     // every change to what is composed is a step that can be undone, a gesture between these one step however many
     // changes it makes (session/composition_history.hpp)
@@ -304,9 +312,18 @@ public:
     {
         handpan::HandPanBody pan;
         pan.settings.notes = std::move(notes);
-        if (!admit(player, catalogue::HAND_PAN, points_of(pan)).admitted())
+        return add_instrument(player, std::move(pan));
+    }
+
+    // an instrument of any kind added to `player`'s stand, as above; a didgeridoo's bore held first within what was
+    // measured (instruments/didgeridoo/bore_designer.hpp), so that it stands as long as it sounds
+    std::optional<std::size_t> add_instrument(std::size_t player, InstrumentBody body)
+    {
+        if (auto* didgeridoo = std::get_if<didgeridoo::DidgeridooBody>(&body))
+            didgeridoo->design = didgeridoo::BoreDesigner::held(didgeridoo->design);
+        if (!admit(player, InstrumentBodies::kind(body), points_of(body)).admitted())
             return std::nullopt;
-        return edit_stand([&](Composition& c) { return StandEditor::add(c, player, std::move(pan)); });
+        return edit_stand([&](Composition& c) { return StandEditor::add(c, player, std::move(body)); });
     }
 
     void remove_instrument(std::size_t instrument)
@@ -534,16 +551,30 @@ public:
         return notes;
     }
 
-    // every instrument playing what the session listens to (the piece or a section looped; the instrument alone heard)
+    // every instrument playing what the session listens to (the piece or a section looped; the instrument alone
+    // heard): its gestures to the graph, where its parts play to its player (for those read along the clock)
     void play_piece()
     {
-        std::vector<CompiledPart> songs = SongCompiler::compile(played_conductor(), compiled_parts());
+        const Conductor played = played_conductor();
+        std::vector<CompiledPart> songs = SongCompiler::compile(played, compiled_parts());
+        std::vector<int> counts;
+        for (const PlacedInstrument& placed : setup_.project.instruments)
+            counts.push_back(PartListEditor::count(placed.body));
+        std::vector<PartSchedule> schedules = SongCompiler::schedules(played, counts);
+        std::vector<std::size_t> held(setup_.project.players.size(), 0); // each player's instruments played so far
         for (std::size_t i = 0; i < songs.size(); ++i)
         {
             if (!heard(i))
+            {
                 songs[i].gestures.clear();
-            if (loaded(i))
-                graph_.set_part(rooms_[i].place, songs[i]);
+                schedules[i].parts.clear();
+            }
+            if (!loaded(i))
+                continue;
+            const PlacedInstrument& placed = setup_.project.instruments[i];
+            graph_.set_part(rooms_[i].place, songs[i]);
+            if (placed.player < performers_.size())
+                performers_[placed.player]->set_song(held[placed.player]++, placed.body, schedules[i]);
         }
     }
 
@@ -642,7 +673,7 @@ public:
         std::vector<StandEntry> entries;
         for (const PlacedInstrument& placed : setup_.project.instruments)
             if (placed.player == player)
-                entries.push_back({&InstrumentBodies::kind(placed.body), false});
+                entries.push_back({&InstrumentBodies::kind(placed.body), InstrumentBodies::supported(placed.body)});
         return StandPlanner::plan(entries, setup_.project.players.at(player).hands.handedness);
     }
 
@@ -925,7 +956,8 @@ private:
         for (std::size_t i = 0; i < voices_.size(); ++i)
             if (!voices_[i] && !left_out_[i] && (rooms_[i].held || take_room(i)))
             {
-                voices_[i] = SessionKinds::voice(setup_.project.instruments[i].body, setup_.sample_rate);
+                voices_[i] =
+                    SessionKinds::voice(setup_.project.instruments[i].body, setup_.project.air, setup_.sample_rate);
                 loading.push_back(i);
             }
         bool solved = true;

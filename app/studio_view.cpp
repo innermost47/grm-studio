@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/widgets/instrument_name.hpp"
 #include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/conductor.hpp"
@@ -354,20 +355,26 @@ void StudioView::choose_loaded()
     std::vector<LoadChooser::Entry> entries;
     for (std::size_t i = 0; i < project.instruments.size(); ++i)
     {
-        const PlacedInstrument& pan = project.instruments[i];
-        const handpan::Settings& settings = std::get<handpan::HandPanBody>(pan.body).settings;
-        const std::size_t points = StudioSession::points_of(pan.body);
-        const std::string scale = handpan::ScaleFinder::name(settings.notes);
-        LoadCard::Shown shown{pan.name, scale.empty() ? juce::String("custom scale") : juce::String(scale),
-                              project.players.at(pan.player).name, static_cast<int>(points),
+        const PlacedInstrument& instrument = project.instruments[i];
+        const std::size_t points = StudioSession::points_of(instrument.body);
+        const handpan::HandPanBody* pan = std::get_if<handpan::HandPanBody>(&instrument.body);
+        const std::string scale = pan != nullptr ? handpan::ScaleFinder::name(pan->settings.notes) : "";
+        const std::string described = pan == nullptr ? InstrumentName::described(instrument.body)
+                                      : scale.empty() ? std::string("custom scale")
+                                                      : scale;
+        LoadCard::Shown shown{instrument.name, juce::String::fromUTF8(described.c_str()),
+                              project.players.at(instrument.player).name, static_cast<int>(points),
                               session->load(points) - session->load(0)};
-        // its picture from its model, solved here when the machine does not play it
-        const auto model = session->hand_pan(i);
-        const double rate = session->setup().sample_rate;
-        entries.push_back(
-            {std::move(shown),
-             model != nullptr ? model->sound() : handpan::HandpanInstrument::solve(settings, rate).sound(),
-             session->loaded(i)});
+        // a hand pan's picture from its model, solved here when the machine does not play it
+        std::optional<handpan::SoundModel> sound;
+        if (pan != nullptr)
+        {
+            const auto model = session->hand_pan(i);
+            sound = model != nullptr ? model->sound()
+                                     : handpan::HandpanInstrument::solve(pan->settings, session->setup().sample_rate)
+                                           .sound();
+        }
+        entries.push_back({std::move(shown), std::move(sound), session->loaded(i)});
     }
     chooser_ = std::make_unique<LoadChooser>(std::move(entries),
                                              [session](std::size_t points) { return session->load(points); });

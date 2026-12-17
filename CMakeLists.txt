@@ -57,7 +57,7 @@ target_link_libraries(grms_scene INTERFACE grms_kit grms_mysofa)
 
 # L5, the session: the instruments played in the room, the audio graph, the solvers behind them
 add_library(grms_session INTERFACE)
-target_link_libraries(grms_session INTERFACE grms_handpan grms_scene Threads::Threads)
+target_link_libraries(grms_session INTERFACE grms_handpan grms_didgeridoo grms_scene Threads::Threads)
 
 # L6, the interface (JUCE): the design system, and later the application
 if(GRMS_BUILD_UI)

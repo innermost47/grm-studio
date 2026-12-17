@@ -8,6 +8,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -27,7 +28,8 @@ public:
         double share = 0.0; // of the machine, its points alone
     };
 
-    LoadCard(Shown shown, const handpan::SoundModel& sound, bool played);
+    // `sound`: a hand pan's, drawn; the other kinds have no picture yet
+    LoadCard(Shown shown, const std::optional<handpan::SoundModel>& sound, bool played);
 
     // the box ticked or not
     std::function<void(bool)> on_played;

@@ -47,7 +47,8 @@ public:
         if (plan.refused)
             return {Admission::Refused::body, plan.refused->demand};
         const Player& p = c.players.at(player);
-        if (!StandInstaller::reachable(p, kind, StandInstaller::install(p, kind, count_of(c, player)).pose))
+        const std::size_t slot = slot_of(c, player, kind, c.instruments.size());
+        if (!StandInstaller::reachable(p, kind, StandInstaller::install(p, kind, slot).pose))
             return {Admission::Refused::reach, 0};
         return {};
     }
@@ -64,7 +65,7 @@ public:
         added.body = std::move(body);
         added.player = player;
         c.instruments.push_back(std::move(added));
-        install(c, c.instruments.size() - 1, count_of(c, player) - 1);
+        install(c, c.instruments.size() - 1, slot_of(c, player, kind, c.instruments.size() - 1));
         return c.instruments.size() - 1;
     }
 
@@ -87,7 +88,8 @@ public:
             return true;
         if (!admit(c, player, InstrumentBodies::kind(c.instruments[instrument].body)).admitted())
             return false;
-        const std::size_t slot = count_of(c, player);
+        const std::size_t slot =
+            slot_of(c, player, InstrumentBodies::kind(c.instruments[instrument].body), c.instruments.size());
         c.instruments[instrument].player = player;
         install(c, instrument, slot);
         return true;
@@ -200,10 +202,9 @@ public:
     static void set_posture(Composition& c, std::size_t player, Posture posture)
     {
         c.players.at(player).posture = posture;
-        std::size_t slot = 0;
         for (std::size_t i = 0; i < c.instruments.size(); ++i)
             if (c.instruments[i].player == player)
-                install(c, i, slot++);
+                install(c, i, slot_of(c, player, InstrumentBodies::kind(c.instruments[i].body), i));
     }
 
     static void rename_player(Composition& c, std::size_t player, const std::string& name)
@@ -223,13 +224,24 @@ private:
         std::vector<StandEntry> stand;
         for (const PlacedInstrument& instrument : c.instruments)
             if (instrument.player == player)
-                stand.push_back({&InstrumentBodies::kind(instrument.body), false});
+                stand.push_back(
+                    {&InstrumentBodies::kind(instrument.body), InstrumentBodies::supported(instrument.body)});
         return stand;
     }
 
-    static std::size_t count_of(const Composition& c, std::size_t player)
+    // where an instrument of `kind` stands among `player`'s instruments before `end` at the same place of their body
+    // (a didgeridoo at the lips beside a hand pan on the lap: the first of its place)
+    static std::size_t slot_of(const Composition& c, std::size_t player, const InstrumentKind& kind, std::size_t end)
     {
-        return static_cast<std::size_t>(std::ranges::count(c.instruments, player, &PlacedInstrument::player));
+        const Posture posture = c.players.at(player).posture;
+        const BodyPlace place = StandInstaller::place_of(kind, posture);
+        std::size_t slot = 0;
+        for (std::size_t i = 0; i < end && i < c.instruments.size(); ++i)
+            slot += c.instruments[i].player == player &&
+                            StandInstaller::place_of(InstrumentBodies::kind(c.instruments[i].body), posture) == place
+                        ? 1
+                        : 0;
+        return slot;
     }
 
     // instruments `raised` raised together by `rise`, held so that each stays within its heights; not at all when one
@@ -264,10 +276,10 @@ private:
     static void install(Composition& c, std::size_t instrument, std::size_t slot)
     {
         PlacedInstrument& placed = c.instruments[instrument];
-        const Installed installed =
-            StandInstaller::install(c.players.at(placed.player), InstrumentBodies::kind(placed.body), slot);
+        const Installed installed = StandInstaller::install(c.players.at(placed.player), placed.body, slot);
         placed.pose = installed.pose;
         InstrumentBodies::set_on_body(placed.body, installed.on_body);
+        InstrumentBodies::set_supported(placed.body, installed.supported);
     }
 
     // "Hand pan N", N the first no instrument is named with

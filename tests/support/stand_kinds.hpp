@@ -4,7 +4,7 @@
 // Sorts of instruments the engine does not play yet, described only by what they ask of a player's body, to try
 // stands on (modules/players/stand_planner.hpp): a guitar holds both hands, a shaker one (the weak one first), a kick
 // pedal on a cajon a foot (the strong one first), a hi-hat's pedal a foot (the weak one first) and its sticks the hands
-// now and then, a didjeridoo the lips, the voice if it is free, and a hand unless it stands on its support.
+// now and then. The didgeridoo, which the engine plays, is the catalogue's (constants/catalogue.hpp).
 #pragma once
 
 #include "models/instrument_kind.hpp"
@@ -29,12 +29,4 @@ inline constexpr InstrumentKind HI_HAT{"hi_hat",
                                          {"strikes it", HANDS, LimbUse::strikes, 0, 2, Side::strong, false}}},
                                        2,
                                        nullptr};
-inline constexpr InstrumentKind DIDJERIDOO{
-    "didjeridoo",
-    "Didjeridoo",
-    {{{"blows into it", {Limb::mouth}, LimbUse::holds, 1, 1, Side::strong, false},
-      {"sings into it", {Limb::voice}, LimbUse::holds, 0, 1, Side::strong, false},
-      {"holds it", HANDS, LimbUse::holds, 1, 1, Side::weak, true}}},
-    3,
-    "Didjeridoo stand"};
 } // namespace grms::test::stand_kinds

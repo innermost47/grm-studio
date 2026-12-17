@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "constants/catalogue.hpp"
+#include "constants/feel.hpp"
 #include "constants/handpan/sound.hpp"
 #include "constants/midi.hpp"
 #include "constants/parts.hpp"
@@ -29,9 +30,15 @@
 #include "kit/json_error.hpp"
 #include "kit/json_reader.hpp"
 #include "kit/json_value.hpp"
+#include "instruments/didgeridoo/bore_designer.hpp"
+#include "instruments/didgeridoo/didgeridoo_feel.hpp"
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/ghost_choice.hpp"
 #include "models/instrument_body.hpp"
 #include "models/studio_project.hpp"
+#include "modules/feel/feel_part.hpp"
+#include "modules/feel/lanes_json.hpp"
 #include "modules/instruments/instrument_bodies.hpp"
 #include "session/parts/part_list_editor.hpp"
 #include "session/players/stand_installer.hpp"
@@ -128,6 +135,8 @@ private:
     static constexpr Names<ListenerHead> HEADS{{{ListenerHead::kemar, "kemar"}, {ListenerHead::ku100, "ku100"}}};
     static constexpr Names<Handedness> HANDEDNESS{
         {{Handedness::right_handed, "right_handed"}, {Handedness::left_handed, "left_handed"}}};
+    static constexpr Names<didgeridoo::BoreWall> WALLS{
+        {{didgeridoo::BoreWall::smooth, "smooth"}, {didgeridoo::BoreWall::termite, "termite"}}};
     static constexpr Names<Posture> POSTURES{{{Posture::seated, "seated"}, {Posture::standing, "standing"}}};
     static constexpr std::array<std::pair<GhostChoice, const char*>, 3> GHOSTS{
         {{GhostChoice::nearby, "nearby"}, {GhostChoice::shown, "shown"}, {GhostChoice::hidden, "hidden"}}};
@@ -184,6 +193,29 @@ private:
         return written.set("pose", of(instrument.pose))
             .set("player", whole(static_cast<long long>(instrument.player)))
             .set("others", std::move(others));
+    }
+
+    // what a didgeridoo is made of, set on `written`: its bore, its walls and tree, its parts' Feel lanes
+    static void of(const didgeridoo::DidgeridooBody& didgeridoo, JsonValue& written)
+    {
+        const didgeridoo::BoreDesign& design = didgeridoo.design;
+        JsonValue parts = JsonValue::array();
+        for (const didgeridoo::DidgeridooPart& part : didgeridoo.parts)
+            parts.push(JsonValue::object()
+                           .set("name", JsonValue::of(part.name))
+                           .set("signature", of(part.signature))
+                           .set("bars", whole(part.bars))
+                           .set("lanes", feel::LanesJson::of(part.lanes, feel_of_didgeridoo())));
+        written
+            .set("bore", JsonValue::object()
+                             .set("length", JsonValue::of(design.length))
+                             .set("mouth_diameter", JsonValue::of(design.mouth_diameter))
+                             .set("end_diameter", JsonValue::of(design.end_diameter))
+                             .set("flare_start", JsonValue::of(design.flare_start)))
+            .set("wall", name(didgeridoo.wall, WALLS))
+            .set("tree", JsonValue::of(static_cast<double>(didgeridoo.tree)))
+            .set("supported", JsonValue::of(didgeridoo.supported))
+            .set("parts", std::move(parts));
     }
 
     // what a hand pan is made of, set on `written`
@@ -358,6 +390,8 @@ private:
         const std::string kind = first_form ? catalogue::HAND_PAN.id : text(object, "kind", "");
         if (kind == catalogue::HAND_PAN.id)
             read.body = hand_pan(object);
+        else if (kind == catalogue::DIDGERIDOO.id)
+            read.body = didgeridoo(object);
         else
             throw JsonError(".kind: \"" + kind + "\" is not an instrument this studio plays");
         read.name = text(object, "name", StandNames::instrument(InstrumentBodies::kind(read.body), index));
@@ -388,6 +422,46 @@ private:
         read.parts = list<handpan::HandPanPart>(object, "parts",
                                                 [&](const JsonValue& item) { return part(item, fields); });
         return read;
+    }
+
+    // what a didgeridoo is made of, its bore held within what was measured (instruments/didgeridoo/bore_designer.hpp)
+    static didgeridoo::DidgeridooBody didgeridoo(const JsonValue& object)
+    {
+        didgeridoo::DidgeridooBody read;
+        const JsonValue& bore = member(object, "bore");
+        didgeridoo::BoreDesign& design = read.design;
+        inside("bore", [&] {
+            design.length = number(bore, "length", design.length, POSITIVE, ANY);
+            design.mouth_diameter = number(bore, "mouth_diameter", design.mouth_diameter, POSITIVE, ANY);
+            design.end_diameter = number(bore, "end_diameter", design.end_diameter, POSITIVE, ANY);
+            design.flare_start = number(bore, "flare_start", design.flare_start, 0.0, 1.0);
+            return 0;
+        });
+        design = didgeridoo::BoreDesigner::held(design);
+        read.wall = choice(object, "wall", read.wall, WALLS);
+        read.tree =
+            static_cast<std::uint64_t>(integer(object, "tree", 0, 0, static_cast<long long>(feel::LARGEST_SEED)));
+        read.supported = boolean(object, "supported", read.supported);
+        read.parts = list<didgeridoo::DidgeridooPart>(object, "parts", [](const JsonValue& item) {
+            didgeridoo::DidgeridooPart part;
+            part.name = text(item, "name", part.name);
+            part.signature = signature(item, "signature");
+            part.bars = small(item, "bars", part.bars, 1, parts::SECTION_BARS_MAX);
+            const std::size_t knots =
+                feel::FeelPart::knot_count(didgeridoo::DidgeridooLanes::beats(part.signature, part.bars));
+            part.lanes = inside("lanes", [&] {
+                return feel::LanesJson::lanes(member(item, "lanes"), feel_of_didgeridoo(), knots);
+            });
+            return part;
+        });
+        return read;
+    }
+
+    // the didgeridoo as the Feel sees it, made once
+    static const feel::FeelInstrument& feel_of_didgeridoo()
+    {
+        static const didgeridoo::DidgeridooFeel feel;
+        return feel;
     }
 
     static Section section(const JsonValue& object, const std::vector<PlacedInstrument>& instruments)

@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A player of the audio graph and everything their stand holds (session/instrument_player.hpp): one part of them for
-// each kind of instrument they play (a hand pan player's two hands, session/players/handpan_performer.hpp; a
-// didgeridoo player's mouth), each playing the instruments of its kind. A gesture for one of their instruments goes
-// to the part playing it; one for any of their instruments to the first part that has its note (the first part when
-// none has it, which refuses it). Who they are reaches every part; where each instrument stands and the limbs their
-// stand leaves it reach the part playing it. The graph waits for the first finger any part waits for; what each part
-// did is told through the player, in the order it was played. A player without instruments refuses every gesture.
+// each kind of instrument they play (a hand pan player's two hands, session/players/handpan_performer.hpp; a didgeridoo
+// player's mouth), each playing the instruments of its kind. A gesture for one of their instruments goes to the part
+// playing it, as does its song; one for any of their instruments to the first part that has its note (the first part
+// when none has it, which refuses it). Who they are reaches every part; where each instrument stands and the limbs
+// their stand leaves it reach the part playing it, the song's clock every part. The graph waits for the first finger
+// any part waits for; what each part did is told through the player, in the order it was played. A player without
+// instruments refuses every gesture.
 #pragma once
 
 #include <algorithm>
@@ -77,6 +78,18 @@ public:
             split[routes_[i].part].instruments.push_back(limbs.instruments[i]);
         for (std::size_t p = 0; p < parts_.size(); ++p)
             parts_[p]->set_limbs(split[p]);
+    }
+
+    void set_song(std::size_t instrument, const InstrumentBody& body, const PartSchedule& schedule) override
+    {
+        if (instrument < routes_.size())
+            parts_[routes_[instrument].part]->set_song(routes_[instrument].index, body, schedule);
+    }
+
+    void follow(const ClockBlock& block, std::int64_t start) override
+    {
+        for (const std::unique_ptr<InstrumentPlayer>& part : parts_)
+            part->follow(block, start);
     }
 
     bool has_note(int note) const override

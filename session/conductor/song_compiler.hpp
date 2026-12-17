@@ -4,8 +4,9 @@
 // The piece as each instrument plays it (GRM Hand Pan's ArrangementCompiler, for every instrument of the session): the
 // conductor's sections one after the other from the piece's start, each as many times as it repeats, each time in the
 // variant its order says (each repeat where it lies: repeats); in each, every instrument's part looped from the
-// section's start and cut at its end (a finger it still holds lifted there), or nothing when it rests. All of an instrument's gestures in one part, played once; looped, the sections selected (or
-// the whole piece) from the piece's start, over and over. Solved off the audio thread.
+// section's start and cut at its end (a finger it still holds lifted there), or nothing when it rests. All of an
+// instrument's gestures in one part, played once; looped, the sections selected (or the whole piece) from the piece's
+// start, over and over. Solved off the audio thread.
 #pragma once
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include "models/compiled_part.hpp"
 #include "models/conductor.hpp"
 #include "models/now_playing.hpp"
+#include "models/part_schedule.hpp"
 #include "models/repeat_span.hpp"
 #include "models/section_span.hpp"
 
@@ -157,32 +159,34 @@ public:
                                              std::span<const std::vector<CompiledPart>> parts)
     {
         std::vector<CompiledPart> songs(parts.size());
-        const std::vector<SectionSpan> places = spans(conductor);
-        int first = 0, last = -1;
-        played_range(conductor, first, last);
+        const double length =
+            each_stretch(conductor, parts.size(), [&](std::size_t instrument, int p, double start, double once) {
+                if (p < static_cast<int>(parts[instrument].size()))
+                    lay(parts[instrument][static_cast<std::size_t>(p)], start, once, songs[instrument].gestures);
+            });
         for (CompiledPart& song : songs)
-            song.loop = conductor.loop;
-        if (last < first)
-            return songs;
-        const double origin = places[static_cast<std::size_t>(first)].start; // the loop starts with its first section
-        for (int i = first; i <= last; ++i)
         {
-            const Section& section = conductor.sections[static_cast<std::size_t>(i)];
-            const double once = section.once_beats();
-            for (std::size_t instrument = 0; instrument < parts.size(); ++instrument)
-                for (int r = 0; r < std::max(1, section.repeats); ++r)
-                {
-                    const int p = section.part_of(instrument, section.variant_at(r));
-                    if (p < 0 || p >= static_cast<int>(parts[instrument].size()))
-                        continue;
-                    lay(parts[instrument][static_cast<std::size_t>(p)],
-                        places[static_cast<std::size_t>(i)].start - origin + r * once, once,
-                        songs[instrument].gestures);
-                }
+            song.loop = conductor.loop;
+            song.length_beats = length;
         }
-        for (CompiledPart& song : songs)
-            song.length_beats = places[static_cast<std::size_t>(last)].start +
-                                places[static_cast<std::size_t>(last)].length - origin;
+        return songs;
+    }
+
+    // the piece for each instrument whose parts are read along the clock (models/part_schedule.hpp), instrument i
+    // having `counts[i]` parts: the stretches compile lays its parts on
+    static std::vector<PartSchedule> schedules(const Conductor& conductor, std::span<const int> counts)
+    {
+        std::vector<PartSchedule> songs(counts.size());
+        const double length =
+            each_stretch(conductor, counts.size(), [&](std::size_t instrument, int p, double start, double once) {
+                if (p < counts[instrument])
+                    songs[instrument].parts.push_back({start, start + once, p});
+            });
+        for (PartSchedule& song : songs)
+        {
+            song.loop = conductor.loop;
+            song.length_beats = length;
+        }
         return songs;
     }
 
@@ -201,6 +205,33 @@ public:
     }
 
 private:
+    // every stretch the piece plays (the sections selected when it loops, from its first one): visit(instrument, part,
+    // start, once) for each instrument playing a part in each repeat of each section, in the song's beats; the song's
+    // length (0 without sections)
+    template <class Visit>
+    static double each_stretch(const Conductor& conductor, std::size_t instruments, Visit visit)
+    {
+        const std::vector<SectionSpan> places = spans(conductor);
+        int first = 0, last = -1;
+        played_range(conductor, first, last);
+        if (last < first)
+            return 0.0;
+        const double origin = places[static_cast<std::size_t>(first)].start; // the loop starts with its first section
+        for (int i = first; i <= last; ++i)
+        {
+            const Section& section = conductor.sections[static_cast<std::size_t>(i)];
+            const double once = section.once_beats();
+            for (std::size_t instrument = 0; instrument < instruments; ++instrument)
+                for (int r = 0; r < std::max(1, section.repeats); ++r)
+                {
+                    const int p = section.part_of(instrument, section.variant_at(r));
+                    if (p >= 0)
+                        visit(instrument, p, places[static_cast<std::size_t>(i)].start - origin + r * once, once);
+                }
+        }
+        return places[static_cast<std::size_t>(last)].start + places[static_cast<std::size_t>(last)].length - origin;
+    }
+
     // `part` looped over `once` quarter notes from `start`: what falls past the end is cut, a lift past it moved to it
     static void lay(const CompiledPart& part, double start, double once, std::vector<PartGesture>& out)
     {

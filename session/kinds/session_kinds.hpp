@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "models/air_conditions.hpp"
 #include "models/compiled_part.hpp"
 #include "models/instrument_body.hpp"
 #include "models/player_hands.hpp"
@@ -20,6 +21,7 @@
 #include "models/touch_target.hpp"
 #include "session/instrument_player.hpp"
 #include "session/instrument_voice.hpp"
+#include "session/kinds/didgeridoo_session.hpp"
 #include "session/kinds/hand_pan_session.hpp"
 #include "session/kinds/session_kind.hpp"
 #include "session/players/stand_performer.hpp"
@@ -34,9 +36,10 @@ public:
         return std::visit([](const auto& b) { return kind_of(b).points(b); }, body);
     }
 
-    static std::unique_ptr<InstrumentVoice> voice(const InstrumentBody& body, double sample_rate)
+    static std::unique_ptr<InstrumentVoice> voice(const InstrumentBody& body, const AirConditions& air,
+                                                  double sample_rate)
     {
-        return std::visit([sample_rate](const auto& b) { return kind_of(b).voice(b, sample_rate); }, body);
+        return std::visit([&](const auto& b) { return kind_of(b).voice(b, air, sample_rate); }, body);
     }
 
     static std::vector<CompiledPart> compile(const InstrumentBody& body, std::size_t instrument)

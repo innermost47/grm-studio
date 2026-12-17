@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -27,7 +28,7 @@ public:
     struct Entry
     {
         LoadCard::Shown shown;
-        handpan::SoundModel sound;
+        std::optional<handpan::SoundModel> sound; // a hand pan's, drawn; none: no picture yet
         bool played = false;
     };
 

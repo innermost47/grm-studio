@@ -8,19 +8,20 @@
 // added or taken away while the room sounds): each instrument keeps its place (its part, its loudest) and its points
 // their sources as long as it stays; a place or a source given to another instrument starts afresh (its paths given
 // back), and the players who leave let go of every finger. What is sent for the instruments (a part, the sympathy, a
-// scene designed) carries the roster it was made for (models/stamped.hpp) and is taken only where it still holds. At the start of each block the newest scene designed and each instrument's newest model
-// are taken from their solvers (only what changed is set: the room or a source whose revision is new, each source by
-// the thread that hears it); the gestures sent since (kit/event_queue.hpp, one queue per thread sending them) are
-// played at their sample of the block, each by the player of its instrument (session/instrument_player.hpp), or by
-// the player it names when it is for any of their instruments; rendering also stops at the sample a player's finger
-// waits for. The graph counts the samples it plays: the players' time. After each stretch rendered, the modes the
-// room's air couples between instruments exchange (session/sympathy/air_sympathy.hpp), the newest design taken at the
-// start of a block. The song's clock (session/transport.hpp) advances block after block; each instrument's part
-// (session/parts/part_playback.hpp), the newest set taken at the start of a block, adds its gestures at their samples,
-// after those played live at the same sample, played by the same player. The loudest each instrument radiated since it was last asked is kept for the
-// interface (the sum of its points: its pressure at 1 m).
-// Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio thread; the
-// graph's own queues are made with it.
+// scene designed) carries the roster it was made for (models/stamped.hpp) and is taken only where it still holds. At
+// the start of each block the newest scene designed and each instrument's newest model are taken from their solvers
+// (only what changed is set: the room or a source whose revision is new, each source by the thread that hears it); the
+// gestures sent since (kit/event_queue.hpp, one queue per thread sending them) are played at their sample of the block,
+// each by the player of its instrument (session/instrument_player.hpp), or by the player it names when it is for any of
+// their instruments; rendering also stops at the sample a player's finger waits for. The graph counts the samples it
+// plays: the players' time. After each stretch rendered, the modes the room's air couples between instruments exchange
+// (session/sympathy/air_sympathy.hpp), the newest design taken at the start of a block. The song's clock
+// (session/transport.hpp) advances block after block; each instrument's part (session/parts/part_playback.hpp), the
+// newest set taken at the start of a block, adds its gestures at their samples, after those played live at the same
+// sample, played by the same player; the players are told where the clock is, for the parts they read along it. The
+// loudest each instrument radiated since it was last asked is kept for the interface (the sum of its points: its
+// pressure at 1 m). Nothing is allocated, locked or solved while it plays: prepare() sizes everything, off the audio
+// thread; the graph's own queues are made with it.
 #pragma once
 
 #include <algorithm>
@@ -425,6 +426,8 @@ private:
     std::size_t take_parts(int count, std::size_t pending)
     {
         const ClockBlock block = transport_.advance(sample_rate_, count);
+        for (InstrumentPlayer* player : players())
+            player->follow(block, clock_);
         const std::size_t instruments = roster_ != nullptr ? roster_->instruments.size() : 0;
         for (std::size_t i = 0; i < instruments; ++i)
         {

@@ -6,17 +6,25 @@
 // hands a guitar holds; taken away, every card forgetting it; given to another player, installed in their stand; a
 // player added beside the last (on their left, else their right, else the middle of the room); taken away with their
 // instruments, never the last one; moved, their stand following; standing, their stand installed again; raised
-// alone or with the whole stand, only where a human plays (the hands near the elbow); renamed.
+// alone or with the whole stand, only where a human plays (the hands near the elbow); renamed. A didgeridoo beside a
+// hand pan: at the lips, straight before the player (the first of its place), its bore down to the floor, a second
+// refused (one pair of lips); standing, too short to reach the floor at its steepest: on its support, no hand on it.
 #include <cmath>
+#include <numbers>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "constants/body.hpp"
 #include "constants/catalogue.hpp"
+#include "constants/didgeridoo/player.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/handpan/sound.hpp"
 #include "models/composition.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
+#include "modules/instruments/instrument_bodies.hpp"
+#include "modules/players/average_body.hpp"
 #include "models/height_range.hpp"
 #include "session/players/stand_editor.hpp"
 #include "session/players/stand_installer.hpp"
@@ -173,5 +181,28 @@ int main()
     report.expect(StandEditor::remove_player(c, 0) && c.players.size() == 1 && c.instruments.size() == 1 &&
                       c.instruments[0].player == 0 && !StandEditor::remove_player(c, 0),
                   "the players after them move up one; the last one never taken away");
+
+    // a didgeridoo beside a hand pan
+    Composition mouth = one_player();
+    const std::optional<std::size_t> blown = StandEditor::add(mouth, 0, didgeridoo::DidgeridooBody{});
+    const PlacedInstrument* lips = blown ? &mouth.instruments[*blown] : nullptr;
+    const double lips_seated = StandInstaller::height(BodyPlace::seated_lips);
+    const double before = 4.0 + AverageBody::metres(body::ABDOMINAL_DEPTH);
+    report.expect(lips != nullptr && lips->name == "Didgeridoo 1" && InstrumentBodies::on_body(lips->body) &&
+                      !InstrumentBodies::supported(lips->body) && std::fabs(lips->pose.position.x - before) < CLOSE &&
+                      std::fabs(lips->pose.position.y - 3.0) < CLOSE &&
+                      std::fabs(lips->pose.position.z - lips_seated) < CLOSE && std::fabs(lips->pose.yaw) < CLOSE &&
+                      std::fabs(1.5 * std::sin(-lips->pose.pitch * std::numbers::pi / 180.0) - lips_seated) < CLOSE,
+                  "a didgeridoo at the seated player's lips, straight before them, its bore down to the floor");
+    report.expect(!StandEditor::add(mouth, 0, didgeridoo::DidgeridooBody{}) && mouth.instruments.size() == 2,
+                  "a second didgeridoo refused: one pair of lips");
+    StandEditor::set_posture(mouth, 0, Posture::standing);
+    const PlacedInstrument& upright = mouth.instruments[1];
+    report.expect(std::fabs(upright.pose.position.z - StandInstaller::height(BodyPlace::standing_lips)) < CLOSE &&
+                      std::fabs(upright.pose.pitch + didgeridoo::MOST_SLOPE) < CLOSE &&
+                      InstrumentBodies::supported(upright.body) &&
+                      std::fabs(mouth.instruments[0].pose.position.z - StandInstaller::height(BodyPlace::before_hips)) <
+                          CLOSE,
+                  "standing: the bore at its steepest short of the floor, on its support; the hand pan at the hips");
     return report.finish();
 }

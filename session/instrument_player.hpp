@@ -3,12 +3,13 @@
 //
 // A player in the audio graph (session/audio_graph.hpp): the one who plays one instrument or several
 // (session/instrument_voice.hpp), with their limits (a hand pan player: two hands, the time of a finger, the travel of
-// an arm). Gestures reach the instruments through them; one they cannot play is counted. What their hands did, and
-// what they refused, is told to the interface through a queue (models/played_touch.hpp). The graph stops at the sample
-// one of their fingers waits for. Who they are, where each instrument stands for them and the limbs their stand leaves
-// each come from the message thread (none of it by default). A player made of several, one per kind of instrument
-// (session/players/stand_performer.hpp), has the touches of each told through it, in the order they were played. On
-// the audio thread it never allocates, locks or solves.
+// an arm). Gestures reach the instruments through them; one they cannot play is counted. What their hands did, and what
+// they refused, is told to the interface through a queue (models/played_touch.hpp). The graph stops at the sample one
+// of their fingers waits for. Who they are, where each instrument stands for them and the limbs their stand leaves each
+// come from the message thread (none of it by default), with the song of each instrument whose parts are read along the
+// clock (models/part_schedule.hpp); the graph tells it where the song's clock is at each block. A player made of
+// several, one per kind of instrument (session/players/stand_performer.hpp), has the touches of each told through it,
+// in the order they were played. On the audio thread it never allocates, locks or solves.
 #pragma once
 
 #include <cstddef>
@@ -18,7 +19,10 @@
 
 #include "constants/session.hpp"
 #include "kit/event_queue.hpp"
+#include "models/clock_block.hpp"
 #include "models/gesture.hpp"
+#include "models/instrument_body.hpp"
+#include "models/part_schedule.hpp"
 #include "models/played_touch.hpp"
 #include "models/player_hands.hpp"
 #include "models/player_reach.hpp"
@@ -39,6 +43,13 @@ public:
     virtual void set_hands(const PlayerHands&) {}
     virtual void set_reach(const PlayerReach&) {}
     virtual void set_limbs(const StandLimbs&) {}
+
+    // message thread: what its instrument `instrument` (in its own order), made of `body`, plays along the song, from
+    // the next block on (the parts read along the clock: none by default)
+    virtual void set_song(std::size_t, const InstrumentBody&, const PartSchedule&) {}
+
+    // audio thread, at the start of each block: where the song's clock is, the block starting at sample `start`
+    virtual void follow(const ClockBlock&, std::int64_t) {}
 
     // audio thread: whether one of its instruments has `note` (a gesture for any instrument goes to who has it)
     virtual bool has_note(int) const { return false; }

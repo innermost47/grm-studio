@@ -6,12 +6,22 @@
 // hand pans with their parts and every kind of hit, cards with their variants and order, loop, tempo); a member
 // missing at its default; a project of the first form (hand pans, 17/12/2026) read the same; a file of another kind,
 // of a newer form, or with a part, field, variant, player or instrument kind that does not exist refused, saying
-// where; saved over the last file, nothing left beside it.
+// where; saved over the last file, nothing left beside it. A didgeridoo (its bore held, eaten by termites, leaning on
+// its support, a part of two bars of 7/8 written with a profile, a knot drawn by hand) read back the same; a lane or
+// knot it does not have, a lane of another length, a wall that is not one refused, saying where.
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
+#include "instruments/didgeridoo/bore_designer.hpp"
+#include "instruments/didgeridoo/didgeridoo_feel.hpp"
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
+#include "instruments/didgeridoo/didgeridoo_profiles.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/studio_project.hpp"
+#include "modules/feel/feel_part.hpp"
+#include "modules/feel/feel_profiles.hpp"
 #include "session/project/project_file.hpp"
 #include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
@@ -73,6 +83,30 @@ StudioProject a_project()
     p.conductor.selected_first = 1;
     p.conductor.selected_last = 1;
     p.tempo = 103.5;
+    return p;
+}
+
+// the project with a didgeridoo for its first player
+StudioProject with_didgeridoo()
+{
+    StudioProject p = a_project();
+    didgeridoo::DidgeridooBody body;
+    body.design = didgeridoo::BoreDesigner::held({1.7, 0.045, 0.1, 0.5});
+    body.wall = didgeridoo::BoreWall::termite;
+    body.tree = 9007199254740991ULL; // the largest seed a file keeps exactly
+    body.supported = true;
+    didgeridoo::DidgeridooPart groove = didgeridoo::DidgeridooLanes::blank("Groove", {7, 8}, 2);
+    const didgeridoo::DidgeridooFeel feel;
+    const std::size_t knots = groove.lanes.knots.front().size();
+    feel::FeelProfiles::apply(groove.lanes, feel, groove.signature, didgeridoo::DidgeridooProfiles::all()[2], 0, knots);
+    if (!groove.lanes.zones.empty())
+        groove.lanes.zones.front().points.front().edit = 0.25;
+    body.parts = {groove, didgeridoo::DidgeridooLanes::blank("Rest", {4, 4}, 1)};
+    PlacedInstrument blown;
+    blown.name = "Bass";
+    blown.body = body;
+    blown.pose = {{1.3, 2.0, 1.5}, 30.0, -60.0, 0.0};
+    p.instruments.push_back(blown);
     return p;
 }
 
@@ -160,6 +194,23 @@ int main()
                       refusal(replaced(written, "\"signature\": [7, 8]", "\"signature\": [7, 6]"))
                           .starts_with("conductor.sections[1].signature: "),
                   "a value out of its range refused (tempo, bars, the beat's note)");
+
+    const StudioProject blown = with_didgeridoo();
+    const std::string with_blown = ProjectFile::write(blown);
+    report.expect(!std::get<didgeridoo::DidgeridooBody>(blown.instruments[2].body).parts[0].lanes.zones.empty() &&
+                      ProjectFile::read(with_blown) == blown &&
+                      with_blown.find("\"kind\": \"didgeridoo\"") != std::string::npos,
+                  "a didgeridoo, its bore, its walls and its parts' Feel lanes read back the same, to the last bit");
+    report.expect(refusal(replaced(with_blown, "\"Breath\": [", "\"Breeze\": [")).starts_with(
+                      "instruments[2].parts[0].lanes.knots.Breeze: ") &&
+                      refusal(replaced(with_blown, "\"Voice\": [0", "\"Voice\": [7"))
+                          .starts_with("instruments[2].parts[0].lanes.knots.Voice[0]: ") &&
+                      refusal(replaced(with_blown, "\"bars\": 2,\n            \"lanes\"",
+                                       "\"bars\": 1,\n            \"lanes\""))
+                          .starts_with("instruments[2].parts[0].lanes.knots.") &&
+                      refusal(replaced(with_blown, "\"termite\"", "\"bamboo\"")).starts_with("instruments[2].wall: "),
+                  "a lane or knot it does not have, a lane of another length, a wall that is not one refused (" +
+                      refusal(replaced(with_blown, "\"Breath\": [", "\"Breeze\": [")) + ")");
 
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / "grms_test_project_file";
     std::filesystem::remove_all(folder);

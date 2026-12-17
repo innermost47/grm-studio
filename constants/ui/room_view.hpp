@@ -40,10 +40,12 @@ inline constexpr double SUPPORT_SPREAD = 0.12;   // m on the floor, each side of
 inline constexpr double SUPPORT_LEG = 0.02;      // m, a leg's thickness
 
 // each instrument's shadow on the floor, under a light straight above: as wide as it is, blurred the more the higher
-// it stands (its penumbra), darkest under its axis
-inline constexpr float SHADOW_ALPHA = 0.9f;  // under its axis, all the layers together
-inline constexpr int SHADOW_LAYERS = 6;      // the blur drawn as this many discs, each wider
-inline constexpr double SHADOW_SPREAD = 0.6; // of its radius the widest disc adds, per metre of height
+// it stands (its penumbra: as wide whatever the size of what casts it, sharp where it touches the floor), darkest
+// under its axis
+inline constexpr float SHADOW_ALPHA = 0.9f;      // under its axis, all the layers together
+inline constexpr int SHADOW_LAYERS = 6;          // the blur drawn as this many shadows, each wider
+inline constexpr double SHADOW_PENUMBRA = 0.156; // m the widest adds per metre of height (a hand pan's as it was drawn:
+                                                 // 0.6 of its 26 cm radius)
 
 // the notes played, on the instruments (app/room/touch_marks.hpp): a strike shows this long, a disc where the hand
 // struck (as large as the roll draws its hit, app/roll/roll_painter.cpp) fading, and a ripple spreading from it toward

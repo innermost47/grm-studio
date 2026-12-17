@@ -40,6 +40,9 @@ public:
     virtual std::optional<int> note_under(juce::Point<float>, const RoomCamera&) const { return std::nullopt; }
     // whether `point` falls on the instrument or its rings (to pick it up)
     virtual bool under(juce::Point<float> point, const RoomCamera& camera) const = 0;
+    // how high (m) the part of it drawn under `point` stands: a drag follows the pointer at that height, the part
+    // grabbed staying under it (its middle's, for a body that stands at one height)
+    virtual double grip_height(juce::Point<float>, const RoomCamera&) const { return middle().z; }
 
     // the top of the instrument in the room, where its label hangs
     virtual Vector3 top() const = 0;

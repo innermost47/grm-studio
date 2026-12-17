@@ -30,6 +30,8 @@ public:
     void paint_shadow(juce::Graphics& g, const RoomCamera& camera) const override;
     void paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const override;
     bool under(juce::Point<float> point, const RoomCamera& camera) const override;
+    // as high as its axis where it is drawn nearest `point` (the floor at its rings)
+    double grip_height(juce::Point<float> point, const RoomCamera& camera) const override;
 
     // above the lips, over the middle of its bore
     Vector3 top() const override;

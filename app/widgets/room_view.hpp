@@ -131,7 +131,7 @@ private:
     Pose pose_at_press_;                 // where the pressed instrument stood
     double height_at_press_ = 0.0;       // how high the pressed instrument stood
     double lifted_ = 0.0;                // how far the whole stand rose since the press
-    std::optional<Vector3> floor_at_press_; // the point pressed, at the pressed instrument's height
+    std::optional<Vector3> floor_at_press_; // the point pressed, as high as the part of the instrument grabbed
 
     juce::VBlankAttachment frames_;
 };

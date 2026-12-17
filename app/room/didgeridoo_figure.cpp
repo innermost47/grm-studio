@@ -3,6 +3,7 @@
 #include "app/room/didgeridoo_figure.hpp"
 
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 #include "app/room/convex_hull.hpp"
@@ -141,6 +142,32 @@ void DidgeridooFigure::paint(juce::Graphics& g, const RoomCamera& camera, float 
     };
     end(room_view::BORE_STATIONS - 1, 1.0);
     end(0, -1.0);
+}
+
+double DidgeridooFigure::grip_height(juce::Point<float> point, const RoomCamera& camera) const
+{
+    if (!bore(camera).contains(point))
+        return 0.0; // on its rings, on the floor
+    // the stretch of its axis drawn nearest the point, and how far along it
+    double height = pose_.position.z;
+    float nearest = std::numeric_limits<float>::max();
+    for (int s = 0; s + 1 < room_view::BORE_STATIONS; ++s)
+    {
+        const Vector3 from = frame_.to_room(Vector3{along(s), 0.0, 0.0});
+        const Vector3 to = frame_.to_room(Vector3{along(s + 1), 0.0, 0.0});
+        const auto drawn = camera.project(from, to);
+        if (!drawn)
+            continue;
+        juce::Point<float> on;
+        const float distance = drawn->getDistanceFromPoint(point, on);
+        if (distance >= nearest)
+            continue;
+        nearest = distance;
+        const float length = drawn->getLength();
+        const double t = length > 0.0f ? drawn->getStart().getDistanceFrom(on) / length : 0.0;
+        height = from.z + t * (to.z - from.z);
+    }
+    return height;
 }
 
 bool DidgeridooFigure::under(juce::Point<float> point, const RoomCamera& camera) const

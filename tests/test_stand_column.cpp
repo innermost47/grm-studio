@@ -55,6 +55,8 @@ namespace
 {
 constexpr double RATE = 48000.0;
 constexpr int BLOCK = 128;
+constexpr float DRAGGED_PIXELS = 40.0f; // a drag of the didgeridoo in the room
+constexpr float GRIP_PIXELS = 1.5f;     // the part grabbed this near the pointer after it
 
 std::vector<int> scale(std::size_t s) { return handpan::SCALES[s].notes(); }
 } // namespace
@@ -177,6 +179,36 @@ int main()
                       "the didgeridoo in the room: its open end on the floor 1.50 m down its bore from the lips, no "
                       "stand under it, picked by a click on its bore");
         room.createComponentSnapshot(room.getLocalBounds()); // drawn, shadow and all
+
+        // dragged by its bore, the part grabbed stays under the pointer (Anthony, 17/12/2026: as easy to move as a
+        // hand pan), wherever along the bore and however high it stands; each drag undone
+        const auto stays_under = [&](double share) {
+            const auto figure = ui::InstrumentFigures::in_room(session, 1);
+            const auto* bore = dynamic_cast<const ui::DidgeridooFigure*>(figure.get());
+            if (bore == nullptr)
+                return false;
+            const Vector3 from = project.instruments[1].pose.position;
+            const Vector3 grabbed =
+                VectorMath::add(from, VectorMath::scale(VectorMath::subtract(bore->open_end(), from), share));
+            const ui::RoomCamera eyes = room.camera();
+            const auto pressed = eyes.project(grabbed);
+            if (!pressed || !bore->under(*pressed, eyes))
+                return false;
+            const Vector3 player_before = project.players[0].place.position;
+            const juce::Point<float> to = *pressed + juce::Point<float>(DRAGGED_PIXELS, 0.0f);
+            room.mouseDown(test::mouse(room, *pressed, *pressed, test::LEFT, false));
+            room.mouseDrag(test::mouse(room, to, *pressed, test::LEFT, true));
+            room.mouseUp(test::mouse(room, to, *pressed, test::LEFT, true));
+            const Vector3 moved = VectorMath::subtract(project.players[0].place.position, player_before);
+            const auto now = room.camera().project(VectorMath::add(grabbed, moved));
+            const bool under = VectorMath::length(moved) > 0.0 && now && now->getDistanceFrom(to) < GRIP_PIXELS;
+            view.undo();
+            view.refresh();
+            return under;
+        };
+        report.expect(stays_under(0.25) && stays_under(0.75),
+                      "seated: dragged by its bore near the lips or near its open end, the part grabbed stays under "
+                      "the pointer");
         session.set_posture(0, Posture::standing);
         view.refresh();
         const auto upright_figure = ui::InstrumentFigures::in_room(session, 1);
@@ -187,6 +219,9 @@ int main()
                 feet_down = feet_down && leg[1].z == 0.0 && leg[0].z > 0.0;
         report.expect(feet_down && leaning->open_end().z > 0.0,
                       "standing, its bore too short to reach the floor: its open end on the two legs of its stand");
+        report.expect(stays_under(0.1) && stays_under(0.75),
+                      "standing, its lips above the listener's eyes: dragged by its bore, the part grabbed stays under "
+                      "the pointer");
         room.createComponentSnapshot(room.getLocalBounds());
         view.undo();
         ui::InstrumentPicture picture;

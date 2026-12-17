@@ -20,6 +20,20 @@ public:
     // the hull of `points`, a closed path (empty below three points)
     static juce::Path of(std::vector<juce::Point<float>> points)
     {
+        const std::vector<juce::Point<float>> hull = corners(std::move(points));
+        juce::Path path;
+        if (hull.empty())
+            return path;
+        path.startNewSubPath(hull[0]);
+        for (std::size_t i = 1; i < hull.size(); ++i)
+            path.lineTo(hull[i]);
+        path.closeSubPath();
+        return path;
+    }
+
+    // the hull's corners in order, counterclockwise (none below three points)
+    static std::vector<juce::Point<float>> corners(std::vector<juce::Point<float>> points)
+    {
         if (points.size() < 3)
             return {};
         std::sort(points.begin(), points.end(), [](const auto& a, const auto& b) {
@@ -39,12 +53,8 @@ public:
                 --k;
             hull[k++] = points[i];
         }
-        juce::Path path;
-        path.startNewSubPath(hull[0]);
-        for (std::size_t i = 1; i + 1 < k; ++i)
-            path.lineTo(hull[i]);
-        path.closeSubPath();
-        return path;
+        hull.resize(k - 1); // the last corner is the first again
+        return hull;
     }
 
 private:

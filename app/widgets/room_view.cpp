@@ -386,7 +386,7 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
             const Pose& pose = poses_[instrument];
             pose_at_press_ = pose;
             height_at_press_ = pose.position.z;
-            floor_at_press_ = view.on_plane(event.position, pose.position.z);
+            floor_at_press_ = view.on_plane(event.position, figures_[i]->grip_height(event.position, view));
             if (StudioSession* session = audio_.session())
             {
                 const StudioProject& project = session->setup().project;
@@ -454,8 +454,9 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
             on_moved();
         return;
     }
-    // the instrument's player moved with their whole stand, as far as the pointer went at the instrument's height
-    const auto on_floor = camera().on_plane(event.position, poses_[instrument].position.z);
+    // the instrument's player moved with their whole stand, as far as the pointer went at the height of the part
+    // grabbed: that part stays under the pointer
+    const auto on_floor = camera().on_plane(event.position, floor_at_press_->z);
     if (!on_floor)
         return;
     const Vector3 size = session->setup().project.room.size;

@@ -27,6 +27,9 @@ inline constexpr double ASPIRATION_GAIN = 2.0e-7; // Pa
 // the flow smoothed before its Reynolds number is taken, cut at 2000 Hz [SS87] Eq. (23) ("not critical")
 inline constexpr double SMOOTHING_CUTOFF = 2000.0; // Hz
 // the rate the gains were heard at: one uniform number per sample at 20 kHz [SS87] p. 962; at another rate the
-// numbers are scaled so that the noise's spectral density stays the one heard
+// numbers are scaled so that the noise's spectral density stays the one heard, and kept below the half of it that
+// was heard (two second-order Butterworth low-passes there, a fourth-order Linkwitz-Riley: steep enough that what
+// little passes above it no longer depends on the rate)
 inline constexpr double REFERENCE_RATE = 20000.0; // Hz
+inline constexpr double HEARD_BAND = REFERENCE_RATE / 2.0; // Hz
 } // namespace grms::turbulence

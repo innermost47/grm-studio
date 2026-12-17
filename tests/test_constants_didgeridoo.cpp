@@ -31,7 +31,8 @@ void check_spreads(test::TestReport& report)
     for (const MeasuredRange& range :
          {MOUTH_DIAMETERS, FAR_END_DIAMETERS, FIRST_RESONANCES, CHARACTERISTIC_IMPEDANCES, FIRST_PEAKS,
           FIRST_PEAK_RATIOS, FIRST_QUALITY_FACTORS, SECOND_TO_FIRST, HARMONICITIES, PEAK_DECAYS, TRACT_PEAKS,
-          PEAK_OPEN_AREAS, DRONES, MOUTH_PRESSURES, FLOWS, TOOTS, MOUTH_LEVELS, MALE_PHONATION})
+          PEAK_OPEN_AREAS, DRONES, MOUTH_PRESSURES, FLOWS, TOOTS, MOUTH_LEVELS, MALE_PHONATION,
+          NASAL_VALVE_AREAS})
         report.expect(range.low > 0.0 && range.low < range.high, "a published range runs from low to high");
 }
 

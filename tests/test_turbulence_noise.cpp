@@ -3,7 +3,8 @@
 //
 // The noise of air through an opening [SS87]: white noise uniform in [-1/2, 1/2) and the same bits for a seed; the
 // squared Reynolds number of Eq. (22); silence while the flow is laminar; above the critical number, a pressure
-// within g (Re^2 - Re_crit^2) / 2, its spectral density the same at every sample rate; the flow beside it p_n / R_n.
+// of the density heard at 20 kHz in the band heard (below 10 kHz), the same at every sample rate; the flow beside it
+// p_n / R_n, and into a load p_n / (R_n + Z).
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -11,6 +12,8 @@
 #include <vector>
 
 #include "constants/turbulence.hpp"
+#include "kit/biquad.hpp"
+#include "kit/butterworth.hpp"
 #include "kit/white_noise.hpp"
 #include "modules/exciters/turbulence/turbulence_noise.hpp"
 #include "support/sample_rates.hpp"
@@ -84,41 +87,58 @@ void check_threshold(test::TestReport& report)
     report.expect(closed.pressure(0.0) == 0.0, "a closed opening is silent");
 }
 
+// the sum of the squares of the band filter's impulse response: the share of a white variance it lets through
+double band_energy(double sample_rate)
+{
+    const BiquadCoefficients band = butterworth::low_pass(turbulence::HEARD_BAND, sample_rate);
+    Biquad first, second;
+    double energy = 0.0;
+    for (int n = 0; n < 100000; ++n)
+    {
+        const double h = second.process(band, first.process(band, n == 0 ? 1.0 : 0.0));
+        energy += h * h;
+    }
+    return energy;
+}
+
 void check_turbulent(test::TestReport& report)
 {
     const double reynolds = 2.0 * turbulence::ASPIRATION_CRITICAL_REYNOLDS;
     const double flow = flow_at(reynolds);
     const double excess = reynolds * reynolds -
                           turbulence::ASPIRATION_CRITICAL_REYNOLDS * turbulence::ASPIRATION_CRITICAL_REYNOLDS;
-    double density_at_reference = 0.0;
+    const double heard = turbulence::ASPIRATION_GAIN * excess;
+    double first_variance = 0.0;
     for (const double fs : test::SAMPLE_RATES)
     {
         TurbulenceNoise noise = settled(flow, fs);
-        const double scale = std::sqrt(fs / turbulence::REFERENCE_RATE);
-        const double bound = 0.5 * turbulence::ASPIRATION_GAIN * excess * scale;
         double squares = 0.0;
-        bool within = true, beside = true;
+        bool beside = true;
         for (int i = 0; i < static_cast<int>(DRAWS); ++i)
         {
             TurbulenceNoise twin = noise;
             const double p = noise.pressure(AREA);
             const double u = twin.flow(AREA);
-            within = within && std::fabs(p) <= bound * (1.0 + 1e-12);
             beside = beside && std::fabs(u - p * 2.0 * AREA * AREA / (DENSITY * flow)) <= 1e-12 * std::fabs(u);
             squares += p * p;
         }
         const std::string at = " at " + std::to_string(static_cast<int>(fs)) + " Hz";
-        report.expect(within, "the pressure within g (Re^2 - Re_crit^2) / 2, scaled to the rate" + at);
         report.expect(beside, "the flow beside it p_n / R_n, R_n = rho |U| / (2 S^2)" + at);
-        // the variance spread over fs / 2: the density the noise had when heard at 20 kHz
-        const double spectral_density = squares / DRAWS / (fs / 2.0);
-        if (density_at_reference == 0.0)
-            density_at_reference = spectral_density;
-        report.expect_near(spectral_density, density_at_reference, 0.02, "its spectral density the same" + at);
-        const double heard = turbulence::ASPIRATION_GAIN * excess;
-        report.expect_near(spectral_density,
-                           heard * heard / 12.0 / (turbulence::REFERENCE_RATE / 2.0), 0.02,
-                           "the density of one uniform number per sample at 20 kHz" + at);
+        TurbulenceNoise loaded = noise, unloaded = noise;
+        const double load = 5.0e6; // Pa s/m3
+        const double p = TurbulenceNoise(noise).pressure(AREA);
+        const double resistance = DENSITY * flow / (2.0 * AREA * AREA);
+        report.expect(std::fabs(loaded.flow(AREA, load) - p / (resistance + load)) <= 1e-12 * std::fabs(p / load) &&
+                          std::fabs(unloaded.flow(AREA) - p / resistance) <= 1e-12 * std::fabs(p / resistance),
+                      "into a load Z, the flow p_n / (R_n + Z)" + at);
+        // white numbers of the density heard at 20 kHz, (g (Re^2 - Re_crit^2))^2 / 12 over 10 kHz, kept below 10 kHz
+        const double variance = squares / DRAWS;
+        const double density = heard * heard / 12.0 / turbulence::HEARD_BAND;
+        report.expect_near(variance, density * (fs / 2.0) * band_energy(fs), 0.02,
+                           "the density heard at 20 kHz, in the band heard" + at);
+        if (first_variance == 0.0)
+            first_variance = variance;
+        report.expect_near(variance, first_variance, 0.1, "the same noise whatever the rate" + at);
     }
 }
 } // namespace

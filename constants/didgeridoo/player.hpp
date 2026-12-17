@@ -12,6 +12,9 @@
 //          (2024), doi:10.1121/2.0001868.
 //   [HDP71] H. Hollien, D. Dew, P. Philips, "Phonational frequency ranges of adults", J. Speech Hear. Res. 14(4),
 //          755-760 (1971), doi:10.1044/jshr.1404.755 (332 men and 202 women, 18 to 36 years old).
+//   [KF22] E. Krzych-Falta, P. Szczesnowicz-Dabrowska, B. Samolinski, A. Grzanka, O. Wojas, "The normal ranges of
+//          selected acoustic rhinometry parameters depending on age and sex", Adv. Dermatol. Allergol. 39(1), 171-181
+//          (2022), doi:10.5114/ada.2021.105360 (acoustic rhinometry of 444 people, 6 to 76 years old).
 #pragma once
 
 #include "models/measured_range.hpp"
@@ -26,6 +29,9 @@ inline constexpr double USUAL_DRONE = 70.0;        // Hz
 inline constexpr MeasuredRange MOUTH_PRESSURES{800.0, 2000.0}; // Pa
 inline constexpr MeasuredRange FLOWS{0.1e-3, 0.3e-3};          // m3/s
 inline constexpr double INHALATION = 0.2;                      // s, "typically"
+// breathing in through the nose [W24]: the narrowest opening of each nasal cavity (the nasal valve), men, right and
+// left sides, every age group [KF22]
+inline constexpr MeasuredRange NASAL_VALVE_AREAS{0.37e-4, 0.61e-4}; // m2, each side
 // the blowing pressure of [F06] Table I (a model value)
 inline constexpr double MODEL_MOUTH_PRESSURE = 1000.0; // Pa
 

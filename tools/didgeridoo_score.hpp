@@ -4,14 +4,16 @@
 // grms::tools::DidgeridooScore: a performance for tools/render_didgeridoo.cpp, what the player does at each moment
 // (models/didgeridoo/playing.hpp), over about forty seconds:
 //   0-5 s      the attack, a slow vowel, low-high-low;
-//   5-12 s     a groove of the tongue on sixteenths, accents on the beats, a breath through the nose every two
-//              seconds (the cheeks blowing for 0.2 s [T06], the low tongue sealing the mouth, an accent [W24]);
+//   5-12 s     a groove of the tongue on sixteenths, accents on the beats;
 //   12-15.5 s  the groove with toots, the lips tightened onto the second resonance;
 //   15.5-20 s  two dingo howls: the voice gliding up into falsetto, held with a vibrato, falling away, the lips
 //              lipping down under it [W24];
 //   20-24 s    a kookaburra: a cackle of short sung syllables climbing, then a chuckle falling;
 //   24-27 s    barks, a growl between them;
 //   27-38 s    the groove again, singing a fifth above it [W24], toots, the breath let go.
+// A breath through the nose about every two seconds, between the calls (no one sings while breathing in): the cheeks
+// blowing for 0.2 s [T06], the low tongue sealing the mouth, an accent [W24]; what the lungs gave is drawn back
+// (instruments/didgeridoo/nose_breath.hpp).
 // The calls are the voice's glides heard through the lips: "the heterodyne frequencies also glide, some in either
 // direction ... often used to imitate the cries of animals" [W24]; every sung pitch lies within a man's phonation
 // [HDP71]. Every note is attacked as players attack it, the breath let through at once by the tongue (the loop,
@@ -48,9 +50,7 @@ public:
         if (c.pitch > 0.0)
             p.voice = std::clamp(c.pitch, didgeridoo::MALE_PHONATION.low, didgeridoo::MALE_PHONATION.high);
         p.voice_depth = c.depth;
-        double pressure = breath(t) * (1.0 + accents(t) + c.push + waver(t));
-        if (p.cheeks)
-            pressure *= 1.0 + CHEEK_PUSH;
+        double pressure = breath(t) * (1.0 + accents(t) + c.push + waver(t)) * (1.0 + CHEEK_PUSH * cheeks(t));
         if (p.tension > 1.0)
             pressure *= 1.0 + TOOT_PUSH * (p.tension - 1.0) / (TOOT_TENSION - 1.0);
         p.pressure = lungs_ * pressure;
@@ -89,15 +89,19 @@ private:
     static constexpr double VIBRATO = 5.5, VIBRATO_DEPTH = 0.025;                  // Hz, fraction of the pitch
     static constexpr double LIPPED_DOWN = 0.97; // the lips' tension under the howl's top
     // the kookaburra: syllables at 8 a second, climbing from 360 to 640 Hz, then a chuckle falling to 300 Hz
-    static constexpr double CACKLE = 20.0, CACKLE_TOP = 22.2, CHUCKLE_END = 23.8; // s
+    static constexpr double CACKLE = 20.25, CACKLE_TOP = 22.2, CHUCKLE_END = 23.8; // s
     static constexpr double SYLLABLE = 0.125;                                      // s
     static constexpr double CACKLE_LOW = 360.0, CACKLE_HIGH = 640.0, CHUCKLE_LOW = 300.0; // Hz
     // the barks: short, falling, the breath pushed; a growl between them
     static constexpr std::array<double, 4> BARKS{24.3, 24.75, 25.7, 26.1};
     static constexpr double BARK = 0.18, BARK_HIGH = 330.0, BARK_LOW = 190.0, BARK_PUSH = 0.4;
     static constexpr double GROWL_FROM = 24.2, GROWL_TO = 26.6, GROWL_DEPTH = 0.45, GROWL_ABOVE = 1.25;
-    // singing over the last groove
-    static constexpr double SUNG_FROM = 29.0, SUNG_TO = 33.0;
+    // singing over the last groove, a breath between its two phrases
+    static constexpr std::array<double, 2> SUNG_FROM{29.0, 31.0};
+    static constexpr std::array<double, 2> SUNG_TO{30.7, 32.7};
+    // the breaths, each between two calls, off the beats
+    static constexpr std::array<double, 18> BREATHS{2.75,  4.75,  6.75,  8.75,  10.75, 12.75, 14.55, 17.8,  20.02,
+                                                    23.85, 26.65, 28.75, 30.75, 32.75, 34.6,  35.6,  36.6,  37.2};
 
     double lungs_, drone_;
 
@@ -124,13 +128,23 @@ private:
 
     static bool grooving(double t) { return in(t, 5.0, 15.5) || in(t, 27.0, END); }
 
-    // through the nose every two seconds, while grooving
     static bool breathing(double t)
     {
-        if (!grooving(t))
-            return false;
-        const double since = std::fmod(t - 6.75 + 100.0 * 2.0, 2.0);
-        return since < didgeridoo::INHALATION;
+        return std::any_of(BREATHS.begin(), BREATHS.end(),
+                           [t](double breath) { return in(t, breath, breath + didgeridoo::INHALATION); });
+    }
+
+    // how far the cheeks have taken over, from 0 to 1: the tongue gliding back to seal the mouth before the breath,
+    // the cheeks squeezing in as it starts, both let go as it ends
+    static double cheeks(double t)
+    {
+        double most = 0.0;
+        for (const double b : BREATHS)
+        {
+            const double end = b + didgeridoo::INHALATION;
+            most = std::max(most, ramp(t, b - GLIDE, b) * (1.0 - ramp(t, end, end + GLIDE)));
+        }
+        return most;
     }
 
     static double accents(double t)
@@ -146,12 +160,13 @@ private:
         return 0.012 * std::sin(2.0 * PI * 0.7 * t) + 0.008 * std::sin(2.0 * PI * 2.3 * t + 1.0);
     }
 
-    static double tongue(double t)
+    static double tongue(double t) { return (1.0 - cheeks(t)) * vowel(t); }
+
+    // where the tongue is for the vowel played
+    static double vowel(double t)
     {
         if (t < 5.0) // slow vowel: 0.3 up to 0.9 and down to 0.2
             return t < 2.6 ? 0.3 + 0.6 * smooth(ramp(t, START, 2.6)) : 0.9 - 0.7 * smooth(ramp(t, 2.6, 5.0));
-        if (breathing(t))
-            return 0.0;
         if (grooving(t))
         {
             const double step = std::floor(t / STEP);
@@ -194,8 +209,9 @@ private:
             }
         if (in(t, GROWL_FROM, GROWL_TO)) // the voice a little above the drone, the folds half closing
             return {GROWL_ABOVE * drone_ * (1.0 + 0.03 * std::sin(2.0 * PI * 3.0 * t)), GROWL_DEPTH, 0.0};
-        if (in(t, SUNG_FROM, SUNG_TO)) // a fifth above [W24]
-            return {drone_ * didgeridoo::SUNG_EXAMPLE_VOICE / didgeridoo::SUNG_EXAMPLE_DRONE, 1.0, 0.0};
+        for (std::size_t phrase = 0; phrase < SUNG_FROM.size(); ++phrase) // a fifth above [W24]
+            if (in(t, SUNG_FROM[phrase], SUNG_TO[phrase]))
+                return {drone_ * didgeridoo::SUNG_EXAMPLE_VOICE / didgeridoo::SUNG_EXAMPLE_DRONE, 1.0, 0.0};
         return {};
     }
 

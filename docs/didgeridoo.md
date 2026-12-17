@@ -21,6 +21,7 @@ playing. Read in full, figures included.
 | [SP08] | M. Schneider, J. Smith, J. Wolfe, "Improving the quality of a simple plastic 'didjeridu'", Proc. Acoustics 2008, Geelong. https://www.phys.unsw.edu.au/jw/reprints/AAS2008didj.pdf |
 | [SS87] | M. M. Sondhi, J. Schroeter, "A hybrid time-frequency domain articulatory speech synthesizer", IEEE Trans. Acoust. Speech Signal Process. 35(7), 955-967 (1987). doi:10.1109/TASSP.1987.1165240 (turbulence noise from the squared Reynolds number of an opening, Eqs. (19), (22)-(24)) |
 | [HDP71] | H. Hollien, D. Dew, P. Philips, "Phonational frequency ranges of adults", J. Speech Hear. Res. 14(4), 755-760 (1971). doi:10.1044/jshr.1404.755 (332 men: lowest and highest phonation 78 and 698 Hz on average, falsetto included; read in its abstract) |
+| [KF22] | E. Krzych-Fałta, P. Szczęsnowicz-Dąbrowska, B. Samoliński, A. Grzanka, O. Wojas, "The normal ranges of selected acoustic rhinometry parameters depending on age and sex", Adv. Dermatol. Allergol. 39(1), 171-181 (2022). doi:10.5114/ada.2021.105360 (the nasal valve's area, men, each side: 0.37 to 0.61 cm² over the age groups) |
 | [B20] | H. Boutin, J. Smith, J. Wolfe, "Trombone lip mechanics with inertive and compliant loads ('lipping up and down')", J. Acoust. Soc. Am. 147, 4133-4144 (2020). doi:10.1121/10.0001466. https://newt.phys.unsw.edu.au/jw/reprints/lipping.pdf (brass players' lips, filmed: the energy they hold and lose each cycle) |
 | [W24] | J. Wolfe, J. Smith, "A review of didjeridu (didgeridoo) acoustics", Proc. Meetings on Acoustics 52, 035004 (2024), 185th ASA meeting, Sydney, December 2023. doi:10.1121/2.0001868. https://www.phys.unsw.edu.au/jw/reprints/didjeridu_review.pdf |
 
@@ -203,7 +204,16 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
   fricative against the teeth, gave a noise flow larger than the lips' flow itself). It lifts the floor between the
   drone's harmonics from 85 dB under them to 27 dB under, 4 to 8 kHz, only while the lips are open; their pulses
   breathe. The lips are solved on the laminar loop: a turbulent drone is a draw, its measures no longer smooth in the
-  nodes; the turbulent drone is checked against the same measurements.
+  nodes; the turbulent drone is checked against the same measurements. The noise keeps the band [SS87] heard it in
+  (below 10 kHz, a fourth-order roll-off), so that it is the same at every sample rate.
+- **The sniff**: while the cheeks blow, the player draws back through the nose what the lungs gave the lips since
+  the last breath, in 0.2 s [T06], the flow a half sine (about 2.3 L/s at its top after 1.8 s of drone), shared by
+  the two nasal valves (0.49 cm² each, the middle of [KF22]). Its Reynolds number there is about 12 000: turbulent,
+  the aspiration's noise again. That noise drives the passages on either side of a valve, taken as ducts that send
+  nothing back (ρc/S each: a choice, the nose's resonances unmeasured); radiated as its short-circuit flow it was as
+  loud as the drone, since that load is thirty times the source's own resistance. The nose is a second point the
+  player sounds from, at the mouth end; a breath is placed between the calls (no one sings while breathing in), the
+  tongue gliding back to seal the mouth and the cheeks squeezing in over 25 ms.
 - **The calls**: "when the vocalization frequency is varied in a glide, the heterodyne frequencies also glide, some
   in either direction ... often used to imitate the cries of animals", the lips lipping down easily [W24]. The
   performance howls (the voice from 170 Hz into falsetto at 560 Hz with a vibrato, the lips lipped down 3 %), cackles
@@ -279,8 +289,8 @@ Said plainly, so that nothing is invented to fill it:
   lips sweeping into the mouthpiece, and a second degree of freedom; the one-mass valve of [F06] has neither.
 - **What sets the regime** a player plays in: the loop has two (above); players reach the drone by their attack,
   and nothing measured says how their lips avoid the other when the pressure rises slowly.
-- **The breath**: the turbulence between the lips takes [SS87]'s constants, found by listening to synthetic speech,
-  not measured on a player; the sniff of circular breathing is not in the model; the drone is as steady as the bore
+- **The breath**: the turbulence between the lips and in the nose takes [SS87]'s constants, found by listening to
+  synthetic speech, not measured on a player; the nose's passages and resonances are not measured; the drone is as steady as the bore
   makes it (cycle-to-cycle jitter 0.008 %): nothing measured says how a player's breath wavers.
 - **Real bore profiles**: never published, unknown even to the experimenters [S07]. The studio's instruments are
   profiles chosen within the measured ranges, a choice said as such.

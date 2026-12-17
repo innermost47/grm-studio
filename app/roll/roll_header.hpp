@@ -20,7 +20,7 @@
 #include "app/widgets/choice_stepper.hpp"
 #include "app/widgets/icon_button.hpp"
 #include "models/conductor.hpp"
-#include "models/handpan/hand_pan_part.hpp"
+#include "models/instrument_body.hpp"
 #include "models/handpan/pattern.hpp"
 
 namespace grms::ui
@@ -56,7 +56,7 @@ public:
 private:
     // the part composed, its bars and signature
     const handpan::Pattern* pattern() const;
-    void set_parts(const std::function<int(std::vector<handpan::HandPanPart>&, Conductor&)>& edit);
+    void set_parts(const std::function<int(InstrumentBody&, Conductor&)>& edit);
 
     StudioAudio& audio_;
     std::size_t instrument_ = 0;

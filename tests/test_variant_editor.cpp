@@ -13,6 +13,7 @@
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/conductor/variant_editor.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -24,7 +25,8 @@ int main()
     handpan::HandPanPart groove{"Groove", handpan::PatternEditor::blank({4, 4}, 1)};
     groove.pattern.hits = {{0, 0}};
     Composition c;
-    c.parts = {{groove}, {}}; // a hand pan with a groove, another with nothing
+    c.instruments = {test::playing({groove}), test::playing({})}; // a hand pan with a groove, another with nothing
+    std::vector<handpan::HandPanPart>& parts = test::pan(c.instruments[0]).parts;
     Section verse, chorus;
     verse.variants = {{{0, Section::NO_PART}}};
     verse.repeats = 4;
@@ -34,33 +36,33 @@ int main()
     const int b = VariantEditor::add(c, 0, 0);
     const Section& made = c.conductor.sections[0];
     report.expect(b == 1 && made.variant_count() == 2 && made.part_of(0, 1) == 1 && made.part_of(1, 1) == Section::NO_PART &&
-                      c.parts[0].size() == 2 && c.parts[0][1].name == "Groove B" &&
-                      c.parts[0][1].pattern == groove.pattern,
+                      parts.size() == 2 && parts[1].name == "Groove B" &&
+                      parts[1].pattern == groove.pattern,
                   "a new variant: the parts of A copied (\"Groove B\"), a rest a rest");
-    c.parts[0][1].pattern.hits.push_back({12, 3});
-    report.expect(c.parts[0][0].pattern == groove.pattern && c.conductor.sections[1].part_of(0) == 0,
+    parts[1].pattern.hits.push_back({12, 3});
+    report.expect(parts[0].pattern == groove.pattern && c.conductor.sections[1].part_of(0) == 0,
                   "the copy changed alone; the other card still plays the groove");
 
-    report.expect(VariantEditor::add(c, 0, 1) == 2 && c.parts[0][2].name == "Groove C" &&
-                      c.parts[0][2].pattern == c.parts[0][1].pattern,
+    report.expect(VariantEditor::add(c, 0, 1) == 2 && parts[2].name == "Groove C" &&
+                      parts[2].pattern == parts[1].pattern,
                   "a variant of B: named after the groove, not \"Groove B C\"");
     report.expect(VariantEditor::add(c, 0, 0) == 3 && VariantEditor::add(c, 0, 0) == -1 &&
                       c.conductor.sections[0].variant_count() == 4,
                   "four variants at most");
 
-    const std::size_t before = c.parts[0].size();
+    const std::size_t before = parts.size();
     report.expect(VariantEditor::copy(c, 0, 1, 3) == 3 && c.conductor.sections[0].variant_count() == 4 &&
-                      c.parts[0].size() == before &&
-                      c.parts[0][static_cast<std::size_t>(c.conductor.sections[0].part_of(0, 3))].pattern ==
-                          c.parts[0][1].pattern &&
-                      c.parts[0][static_cast<std::size_t>(c.conductor.sections[0].part_of(0, 3))].name == "Groove D",
+                      parts.size() == before &&
+                      parts[static_cast<std::size_t>(c.conductor.sections[0].part_of(0, 3))].pattern ==
+                          parts[1].pattern &&
+                      parts[static_cast<std::size_t>(c.conductor.sections[0].part_of(0, 3))].name == "Groove D",
                   "B copied onto D: D's own part takes B's hits in place, no part left over");
     Section shared = c.conductor.sections[0];
     c.conductor.sections.push_back(shared); // a card that plays the same parts: D's no longer only D's
-    const std::size_t shared_before = c.parts[0].size();
-    report.expect(VariantEditor::copy(c, 0, 0, 3) == 3 && c.parts[0].size() == shared_before + 1 &&
-                      c.parts[0][static_cast<std::size_t>(c.conductor.sections[2].part_of(0, 3))].pattern ==
-                          c.parts[0][1].pattern,
+    const std::size_t shared_before = parts.size();
+    report.expect(VariantEditor::copy(c, 0, 0, 3) == 3 && parts.size() == shared_before + 1 &&
+                      parts[static_cast<std::size_t>(c.conductor.sections[2].part_of(0, 3))].pattern ==
+                          parts[1].pattern,
                   "a part another card plays too: copied, not changed under that card");
     c.conductor.sections.pop_back();
     report.expect(VariantEditor::copy(c, 0, 1, 1) == -1 && VariantEditor::copy(c, 0, 7, 0) == -1 &&

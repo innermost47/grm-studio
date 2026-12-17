@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <variant>
 
 #include "app/widgets/choice_steps.hpp"
 #include "app/widgets/instrument_name.hpp"
@@ -88,15 +89,18 @@ void ConductorStrip::refresh()
             int& shown = shown_[i];
             shown = std::clamp(shown, 0, section.variant_count() - 1);
             std::vector<SectionCard::Row> rows;
-            for (std::size_t p = 0; p < setup.project.hand_pans.size(); ++p)
+            for (std::size_t p = 0; p < setup.project.instruments.size(); ++p)
             {
-                const handpan::PlacedHandPan& pan = setup.project.hand_pans[p];
-                SectionCard::Row row{InstrumentName::of(pan), {}, nullptr, static_cast<int>(pan.settings.notes.size())};
+                const PlacedInstrument& placed = setup.project.instruments[p];
+                const handpan::HandPanBody* pan = std::get_if<handpan::HandPanBody>(&placed.body);
+                SectionCard::Row row{InstrumentName::of(placed), {}, nullptr,
+                                     pan != nullptr ? static_cast<int>(pan->settings.notes.size()) : 0};
                 const int part = section.part_of(p, shown);
-                if (part >= 0 && part < static_cast<int>(pan.parts.size()))
+                if (part >= 0 && part < PartListEditor::count(placed.body))
                 {
-                    row.part = juce::String(pan.parts[static_cast<std::size_t>(part)].name);
-                    row.pattern = &pan.parts[static_cast<std::size_t>(part)].pattern;
+                    row.part = juce::String(PartListEditor::name(placed.body, part));
+                    if (pan != nullptr) // its hits drawn small
+                        row.pattern = &pan->parts[static_cast<std::size_t>(part)].pattern;
                 }
                 row.composed = composing_ && p == *composing_ && composed >= 0 && section.plays(p, composed);
                 row.picked = p == picked_;
@@ -195,9 +199,9 @@ void ConductorStrip::show_variant(int section, int variant)
 void ConductorStrip::step_part(int section, std::size_t instrument, int step)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.instruments.size())
         return;
-    const int parts = static_cast<int>(session->setup().project.hand_pans[instrument].parts.size());
+    const int parts = PartListEditor::count(session->setup().project.instruments[instrument].body);
     const int variant = shown_variant(section);
     const int now = session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
     // the choices: a rest, then each part
@@ -210,14 +214,14 @@ void ConductorStrip::step_part(int section, std::size_t instrument, int step)
 void ConductorStrip::compose_row(int section, std::size_t instrument)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size() || section < 0 ||
+    if (session == nullptr || instrument >= session->setup().project.instruments.size() || section < 0 ||
         section >= static_cast<int>(session->setup().project.conductor.sections.size()))
         return;
     const Section& played = session->setup().project.conductor.sections[static_cast<std::size_t>(section)];
     const int variant = std::clamp(shown_variant(section), 0, played.variant_count() - 1);
     if (played.part_of(instrument, variant) < 0)
         edit_composition([&](Composition& c) {
-            const int made = PartListEditor::add(c.parts[instrument], played.signature);
+            const int made = PartListEditor::add(c.instruments[instrument].body, played.signature);
             ConductorEditor::set_part(c.conductor, section, instrument, made, variant);
         });
     if (on_compose)
@@ -247,7 +251,7 @@ void ConductorStrip::resized()
 void ConductorStrip::layout()
 {
     StudioSession* session = audio_.session();
-    const std::size_t rows = session != nullptr ? session->setup().project.hand_pans.size() : 0;
+    const std::size_t rows = session != nullptr ? session->setup().project.instruments.size() : 0;
     const int height = SectionCard::preferred_height(rows);
     const int gap = dragging_ && pressed_ >= 0
                         ? SectionCard::width(cards_[static_cast<std::size_t>(pressed_)]->folded()) + spacing::MD

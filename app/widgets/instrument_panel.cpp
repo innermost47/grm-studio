@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <variant>
 
 #include "app/style/typefaces.hpp"
 #include "constants/angles.hpp"
@@ -31,13 +32,19 @@ juce::String degrees(double value)
     return juce::String(static_cast<int>(std::lround(std::remainder(value, 360.0)))) + juce::String::fromUTF8("\xc2\xb0");
 }
 
-// the instrument picked, if the session has it
-const handpan::PlacedHandPan* picked_of(StudioAudio& audio, std::size_t instrument)
+// the hand pan picked, if the session has it
+const PlacedInstrument* picked_of(StudioAudio& audio, std::size_t instrument)
 {
     const StudioSession* session = audio.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
+    if (session == nullptr || session->hand_pan_body(instrument) == nullptr)
         return nullptr;
-    return &session->setup().project.hand_pans[instrument];
+    return &session->setup().project.instruments[instrument];
+}
+
+// what the hand pan `pan` was chosen to be
+const handpan::Settings& settings_of(const PlacedInstrument& pan)
+{
+    return std::get<handpan::HandPanBody>(pan.body).settings;
 }
 } // namespace
 
@@ -78,8 +85,8 @@ void InstrumentPanel::advance(double seconds)
 
 void InstrumentPanel::refresh()
 {
-    const handpan::PlacedHandPan* pan = picked_of(audio_, instrument_);
-    const std::size_t fields = pan != nullptr ? pan->settings.notes.size() : 0;
+    const PlacedInstrument* pan = picked_of(audio_, instrument_);
+    const std::size_t fields = pan != nullptr ? settings_of(*pan).notes.size() : 0;
     while (notes_.size() > fields)
         notes_.pop_back();
     while (notes_.size() < fields)
@@ -97,12 +104,12 @@ void InstrumentPanel::refresh()
     height_.setVisible(pan != nullptr);
     if (pan != nullptr)
     {
-        const std::string found = handpan::ScaleFinder::name(pan->settings.notes);
+        const std::string found = handpan::ScaleFinder::name(settings_of(*pan).notes);
         scale_.show(found.empty() ? juce::String("custom") : juce::String(found), found.empty());
         for (std::size_t f = 0; f < fields; ++f)
-            notes_[f]->show(juce::String::fromUTF8(notes::name_of_midi(pan->settings.notes[f]).c_str()));
-        height_.show(metres(pan->pose.position.z) + (pan->settings.on_lap ? " on the lap" : " on a stand"),
-                     pan->settings.on_lap);
+            notes_[f]->show(juce::String::fromUTF8(notes::name_of_midi(settings_of(*pan).notes[f]).c_str()));
+        height_.show(metres(pan->pose.position.z) + (settings_of(*pan).on_lap ? " on the lap" : " on a stand"),
+                     settings_of(*pan).on_lap);
     }
     resized();
     repaint();
@@ -111,10 +118,10 @@ void InstrumentPanel::refresh()
 void InstrumentPanel::step_scale(int step)
 {
     StudioSession* session = audio_.session();
-    const handpan::PlacedHandPan* pan = picked_of(audio_, instrument_);
+    const PlacedInstrument* pan = picked_of(audio_, instrument_);
     if (session == nullptr || pan == nullptr)
         return;
-    const std::optional<std::vector<int>> notes = handpan::ScaleFinder::stepped(pan->settings.notes, step);
+    const std::optional<std::vector<int>> notes = handpan::ScaleFinder::stepped(settings_of(*pan).notes, step);
     if (!notes)
         return;
     session->set_notes(instrument_, *notes);
@@ -125,10 +132,10 @@ void InstrumentPanel::step_scale(int step)
 void InstrumentPanel::step_note(std::size_t field, int step)
 {
     StudioSession* session = audio_.session();
-    const handpan::PlacedHandPan* pan = picked_of(audio_, instrument_);
-    if (session == nullptr || pan == nullptr || field >= pan->settings.notes.size())
+    const PlacedInstrument* pan = picked_of(audio_, instrument_);
+    if (session == nullptr || pan == nullptr || field >= settings_of(*pan).notes.size())
         return;
-    std::vector<int> notes = pan->settings.notes;
+    std::vector<int> notes = settings_of(*pan).notes;
     const int tuned = std::clamp(notes[field] + step, handpan::NOTE_LOWEST, handpan::NOTE_HIGHEST);
     if (tuned == notes[field])
         return;
@@ -141,7 +148,7 @@ void InstrumentPanel::step_note(std::size_t field, int step)
 void InstrumentPanel::step_height(int step)
 {
     StudioSession* session = audio_.session();
-    const handpan::PlacedHandPan* pan = picked_of(audio_, instrument_);
+    const PlacedInstrument* pan = picked_of(audio_, instrument_);
     if (session == nullptr || pan == nullptr)
         return;
     const double height = std::round(pan->pose.position.z / stand::HEIGHT_STEP + step) * stand::HEIGHT_STEP;
@@ -213,7 +220,7 @@ void InstrumentPanel::paint(juce::Graphics& g)
     g.drawVerticalLine(0, 0.0f, static_cast<float>(getHeight()));
     g.drawHorizontalLine(0, 0.0f, static_cast<float>(getWidth()));
     StudioSession* session = audio_.session();
-    const handpan::PlacedHandPan* pan = picked_of(audio_, instrument_);
+    const PlacedInstrument* pan = picked_of(audio_, instrument_);
     if (session == nullptr || pan == nullptr)
         return;
 
@@ -225,7 +232,7 @@ void InstrumentPanel::paint(juce::Graphics& g)
                juce::Rectangle<float>(area.getX(), y, area.getWidth(), typography::SMALL + spacing::SM),
                juce::Justification::centredLeft);
     y += typography::SMALL + spacing::SM;
-    const std::size_t fields = pan->settings.notes.size();
+    const std::size_t fields = settings_of(*pan).notes.size();
     g.setColour(juce::Colour(colours::TEXT));
     g.setFont(Typefaces::get().body(typography::BODY));
     g.drawText(juce::String::fromUTF8("steel \xc2\xb7 ") + juce::String(static_cast<int>(fields)) +

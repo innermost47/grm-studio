@@ -3,9 +3,9 @@
 //
 // The variants of a card (Anthony, 16/12/2026): a variant made takes up the parts of the one it comes from, copied, so
 // that it is changed alone ("Groove" played in A, a copy "Groove B" in B); a variant copied onto another slot replaces
-// what that slot played: a part only that slot plays takes the copied part's hits in place (no part left over), another
-// gets a copy. A rest stays a rest. The copies are put at the end of each instrument's
-// parts (session/parts/part_list_editor.hpp): no other card changes.
+// what that slot played: a part only that slot plays takes the copied part's content in place (no part left over),
+// another gets a copy. A rest stays a rest. The copies are put at the end of each instrument's parts
+// (session/parts/part_list_editor.hpp): no other card changes.
 #pragma once
 
 #include <cstddef>
@@ -47,25 +47,25 @@ public:
             return -1;
         const int slot = to >= 0 && to < count ? to : count;
         SectionVariant copied;
-        for (std::size_t instrument = 0; instrument < composition.parts.size(); ++instrument)
+        for (std::size_t instrument = 0; instrument < composition.instruments.size(); ++instrument)
         {
             const int part = source.part_of(instrument, from);
-            PartListEditor::Parts& parts = composition.parts[instrument];
-            if (part < 0 || part >= static_cast<int>(parts.size()))
+            InstrumentBody& body = composition.instruments[instrument].body;
+            const int parts = PartListEditor::count(body);
+            if (part < 0 || part >= parts)
             {
                 copied.parts.push_back(Section::NO_PART);
                 continue;
             }
             const int replaced = source.part_of(instrument, slot);
-            if (replaced >= 0 && replaced < static_cast<int>(parts.size()) && replaced != part &&
-                players(conductor, instrument, replaced) == 1)
+            if (replaced >= 0 && replaced < parts && replaced != part && players(conductor, instrument, replaced) == 1)
             {
-                parts[static_cast<std::size_t>(replaced)].pattern = parts[static_cast<std::size_t>(part)].pattern;
+                PartListEditor::take_content(body, replaced, part);
                 copied.parts.push_back(replaced);
                 continue;
             }
-            copied.parts.push_back(PartListEditor::copy_as(
-                parts, part, base_name(parts[static_cast<std::size_t>(part)].name) + " " + letter(slot)));
+            copied.parts.push_back(
+                PartListEditor::copy_as(body, part, base_name(PartListEditor::name(body, part)) + " " + letter(slot)));
         }
         return ConductorEditor::set_variant(conductor, section, slot, copied);
     }

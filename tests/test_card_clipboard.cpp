@@ -12,6 +12,7 @@
 #include "models/section.hpp"
 #include "session/conductor/card_clipboard.hpp"
 #include "session/conductor/conductor_editor.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -40,7 +41,9 @@ int main()
     test::TestReport report("card_clipboard");
 
     Composition c;
-    c.parts = {{{"Groove", handpan::PatternEditor::blank({4, 4}, 1)}, {"Fill", handpan::PatternEditor::blank({4, 4}, 1)}}};
+    c.instruments = {test::playing(
+        {{"Groove", handpan::PatternEditor::blank({4, 4}, 1)}, {"Fill", handpan::PatternEditor::blank({4, 4}, 1)}})};
+    const std::vector<handpan::HandPanPart>& parts = test::pan(c.instruments[0]).parts;
     c.conductor.sections = {card("A", {{{0}}}), card("B", {{{0}}, {{1}}}), card("C", {{{Section::NO_PART}}})};
 
     CardClipboard clipboard;
@@ -60,19 +63,19 @@ int main()
     CardClipboard::duplicate(c.conductor);
     report.expect(names(c.conductor) == std::vector<std::string>{"A", "B", "B", "C", "A", "B"} &&
                       c.conductor.selected_first == 2 && c.conductor.sections[2] == c.conductor.sections[1] &&
-                      c.parts[0].size() == 2,
+                      parts.size() == 2,
                   "B duplicated right after it, playing the same parts");
 
     CardClipboard::clone(c);
     const Section& clone = c.conductor.sections[3];
-    report.expect(names(c.conductor)[3] == "B" && c.parts[0].size() == 4 && clone.part_of(0, 0) == 2 &&
-                      clone.part_of(0, 1) == 3 && c.parts[0][2].name == "Groove 2" && c.parts[0][3].name == "Fill 2" &&
-                      c.parts[0][2].pattern == c.parts[0][0].pattern,
+    report.expect(names(c.conductor)[3] == "B" && parts.size() == 4 && clone.part_of(0, 0) == 2 &&
+                      clone.part_of(0, 1) == 3 && parts[2].name == "Groove 2" && parts[3].name == "Fill 2" &&
+                      parts[2].pattern == parts[0].pattern,
                   "B cloned: its own copies of the groove and the fill (\"Groove 2\", \"Fill 2\")");
 
     ConductorEditor::select(c.conductor, 0, 3);
     CardClipboard::clone(c);
-    report.expect(c.conductor.sections.size() == 11 && c.parts[0].size() == 8 &&
+    report.expect(c.conductor.sections.size() == 11 && parts.size() == 8 &&
                       c.conductor.sections[4].part_of(0) == c.conductor.sections[5].part_of(0) &&
                       c.conductor.sections[4].part_of(0) != 0,
                   "cards sharing a part cloned together share its one copy");
@@ -87,7 +90,7 @@ int main()
                   "nothing selected: pasted at the end");
 
     Composition other; // another project: one instrument with one part
-    other.parts = {{{"Only", handpan::PatternEditor::blank({4, 4}, 1)}}};
+    other.instruments = {test::playing({{"Only", handpan::PatternEditor::blank({4, 4}, 1)}})};
     ConductorEditor::select(c.conductor, 1, 1); // B plays parts 0 and 1
     clipboard.copy(c.conductor);
     clipboard.paste(other);

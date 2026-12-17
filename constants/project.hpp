@@ -8,7 +8,7 @@
 namespace grms::project
 {
 inline constexpr const char* FORMAT = "GRM Studio project";
-inline constexpr int VERSION = 1;
+inline constexpr int VERSION = 2; // 2: "instruments", each saying its kind (1: "hand_pans")
 inline constexpr const char* EXTENSION = ".grms";
 inline constexpr const char* UNTITLED = "Untitled";
 inline constexpr int RECENT_MAX = 10; // projects the studio remembers having opened

@@ -20,6 +20,7 @@
 #include "scene/room/room_finishes.hpp"
 #include "session/players/stand_editor.hpp"
 #include "session/room/room_editor.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -37,7 +38,7 @@ Composition corner_player()
     player.place = {{7.0, 5.0, 0.0}, 30.0};
     c.players = {player};
     const std::vector<int> kurd(handpan::D_KURD.begin(), handpan::D_KURD.end());
-    StandEditor::add_hand_pan(c, 0, kurd);
+    StandEditor::add(c, 0, test::hand_pan(kurd));
     return c;
 }
 } // namespace
@@ -61,7 +62,7 @@ int main()
     const Composition before = grown;
     RoomEditor::resize(grown, {12.0, 9.0, 4.0});
     report.expect(grown.room.size == Vector3{12.0, 9.0, 4.0} && grown.players == before.players &&
-                      grown.hand_pans == before.hand_pans && grown.room.faces == before.room.faces,
+                      grown.instruments == before.instruments && grown.room.faces == before.room.faces,
                   "a room grown: no one moves, the faces kept");
 
     Composition shrunk = corner_player();
@@ -69,8 +70,8 @@ int main()
     const Pose& moved = shrunk.players[0].place;
     const Vector3 travel{moved.position.x - before.players[0].place.position.x,
                          moved.position.y - before.players[0].place.position.y, 0.0};
-    const Pose& pan = shrunk.hand_pans[0].pose;
-    const Pose& pan_before = before.hand_pans[0].pose;
+    const Pose& pan = shrunk.instruments[0].pose;
+    const Pose& pan_before = before.instruments[0].pose;
     report.expect(std::fabs(moved.position.x - (4.0 - margin)) < CLOSE &&
                       std::fabs(moved.position.y - (4.0 - margin)) < CLOSE && moved.yaw == 30.0 &&
                       std::fabs(pan.position.x - pan_before.position.x - travel.x) < CLOSE &&
@@ -111,12 +112,12 @@ int main()
     RoomEditor::move_face(front, RoomFace::front, 2.0);
     report.expect(front.room.size == Vector3{10.0, 6.0, 2.8} && front.origin == Vector3{} &&
                       front.players == before.players &&
-                      front.hand_pans == before.hand_pans,
+                      front.instruments == before.instruments,
                   "the front wall moved out: the room 2 m longer, no one moved");
     Composition back = corner_player();
     RoomEditor::move_face(back, RoomFace::back, 2.0);
     const Pose& carried = back.players[0].place;
-    const Pose& carried_pan = back.hand_pans[0].pose;
+    const Pose& carried_pan = back.instruments[0].pose;
     report.expect(back.room.size == Vector3{10.0, 6.0, 2.8} && back.origin == Vector3{-2.0, 0.0, 0.0} &&
                       std::fabs(carried.position.x - 9.0) < CLOSE && carried.position.y == 5.0 &&
                       std::fabs(carried_pan.position.x - pan_before.position.x - 2.0) < CLOSE,

@@ -14,6 +14,7 @@
 #include "scene/geometry/frame.hpp"
 #include "session/players/stand_installer.hpp"
 #include "session/project/project_file.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -113,9 +114,9 @@ int main()
         "{\"format\": \"GRM Studio project\", \"version\": 1, \"project\": {\"room\": {\"size\": [8, 6, 2.8]},"
         " \"players\": [{}, {}], \"hand_pans\": [{\"notes\": [50], \"pose\": {\"position\": [4.5, 3.4, 0.8]}},"
         " {\"notes\": [50], \"pose\": {\"position\": [2, 1, 0.8], \"yaw\": 90}, \"player\": 1}]}}");
-    report.expect(near(unplaced.players[1].place, StandInstaller::place_for(pan, unplaced.hand_pans[1].pose)) &&
+    report.expect(near(unplaced.players[1].place, StandInstaller::place_for(pan, unplaced.instruments[1].pose)) &&
                       std::fabs(unplaced.players[1].place.yaw - 90.0) < CLOSE &&
-                      near(unplaced.players[0].place, StandInstaller::place_for(pan, unplaced.hand_pans[0].pose)),
+                      near(unplaced.players[0].place, StandInstaller::place_for(pan, unplaced.instruments[0].pose)),
                   "a player a file gave no place behind their first hand pan, facing the way it faces");
     return report.finish();
 }

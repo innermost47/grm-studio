@@ -3,7 +3,7 @@
 //
 // What a project is, what its file keeps (session/project/project_file.hpp): the room and its name, its air, the head
 // heard through, the listener, the players and the instruments standing in the room (each played by one of them: a
-// player may play several hand pans, each with its parts), and the piece the conductor directs (models/conductor.hpp)
+// player may play several, each with its parts), and the piece the conductor directs (models/conductor.hpp)
 // at its tempo. Not the machine it plays on (models/studio_setup.hpp).
 #pragma once
 
@@ -13,8 +13,8 @@
 #include "constants/transport.hpp"
 #include "models/air_conditions.hpp"
 #include "models/conductor.hpp"
-#include "models/handpan/placed_hand_pan.hpp"
 #include "models/listener_head.hpp"
+#include "models/placed_instrument.hpp"
 #include "models/player.hpp"
 #include "models/pose.hpp"
 #include "models/shoebox_room.hpp"
@@ -29,7 +29,7 @@ struct StudioProject
     ListenerHead head = ListenerHead::kemar;
     Pose listener;
     std::vector<Player> players{Player{}};
-    std::vector<handpan::PlacedHandPan> hand_pans;
+    std::vector<PlacedInstrument> instruments;
     Conductor conductor;
     double tempo = transport::TEMPO_DEFAULT; // BPM
 

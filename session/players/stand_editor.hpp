@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // What the players' cards change to who plays (Anthony, 16/12/2026), on what is composed (models/composition.hpp) so
-// that each change is one step of the studio's history: a hand pan added to a player's stand when their body can
-// play it with the rest (modules/players/stand_planner.hpp), installed beside what they have
-// (session/players/stand_installer.hpp) and named after the others; a hand pan taken away (forgotten by every card,
-// its parts with it) or given to another player (installed in their stand); a player added beside the last one,
-// facing the same way, or taken away with their instruments (never the last one); a player moved, their stand
-// following, or seated or standing, their stand installed again; players and instruments renamed.
+// that each change is one step of the studio's history: an instrument of any kind added to a player's stand when their
+// body can play it with the rest (modules/players/stand_planner.hpp), installed beside what they have
+// (session/players/stand_installer.hpp) as its kind installs, and named after the others; an instrument taken away
+// (forgotten by every card, its parts with it) or given to another player (installed in their stand); a player added
+// beside the last one, facing the same way, or taken away with their instruments (never the last one); a player
+// moved, their stand following, or seated or standing, their stand installed again; players and instruments renamed.
 #pragma once
 
 #include <algorithm>
@@ -26,6 +26,7 @@
 #include "models/stand_entry.hpp"
 #include "models/stand_plan.hpp"
 #include "models/vector3.hpp"
+#include "modules/instruments/instrument_bodies.hpp"
 #include "modules/players/stand_planner.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/parts/ghost_choices.hpp"
@@ -51,45 +52,43 @@ public:
         return {};
     }
 
-    // a hand pan of `notes` added to `player`'s stand, installed beside what they have: its index, or none when their
-    // body cannot play it with the rest
-    static std::optional<std::size_t> add_hand_pan(Composition& c, std::size_t player, const std::vector<int>& notes)
+    // an instrument that is `body` added to `player`'s stand, installed beside what they have: its index, or none when
+    // their body cannot play it with the rest
+    static std::optional<std::size_t> add(Composition& c, std::size_t player, InstrumentBody body)
     {
-        if (!admit(c, player, catalogue::HAND_PAN).admitted())
+        const InstrumentKind& kind = InstrumentBodies::kind(body);
+        if (!admit(c, player, kind).admitted())
             return std::nullopt;
-        handpan::PlacedHandPan pan;
-        pan.name = free_name(c);
-        pan.settings.notes = notes;
-        pan.player = player;
-        c.hand_pans.push_back(pan);
-        c.parts.emplace_back();
-        install(c, c.hand_pans.size() - 1, count_of(c, player) - 1);
-        return c.hand_pans.size() - 1;
+        PlacedInstrument added;
+        added.name = free_name(c, kind);
+        added.body = std::move(body);
+        added.player = player;
+        c.instruments.push_back(std::move(added));
+        install(c, c.instruments.size() - 1, count_of(c, player) - 1);
+        return c.instruments.size() - 1;
     }
 
-    // hand pan `instrument` taken away, and its parts; the cards forget it
-    static void remove_hand_pan(Composition& c, std::size_t instrument)
+    // instrument `instrument` taken away, and its parts; the cards forget it
+    static void remove(Composition& c, std::size_t instrument)
     {
-        if (instrument >= c.hand_pans.size())
+        if (instrument >= c.instruments.size())
             return;
-        c.hand_pans.erase(c.hand_pans.begin() + static_cast<std::ptrdiff_t>(instrument));
-        if (instrument < c.parts.size())
-            c.parts.erase(c.parts.begin() + static_cast<std::ptrdiff_t>(instrument));
+        c.instruments.erase(c.instruments.begin() + static_cast<std::ptrdiff_t>(instrument));
         ConductorEditor::remove_instrument(c.conductor, instrument);
-        GhostChoices::forget(c.hand_pans, instrument);
+        GhostChoices::forget(c.instruments, instrument);
     }
 
-    // hand pan `instrument` given to `player`, installed in their stand; false when their body cannot play it there
-    static bool give_hand_pan(Composition& c, std::size_t instrument, std::size_t player)
+    // instrument `instrument` given to `player`, installed in their stand; false when their body cannot play it there
+    static bool give(Composition& c, std::size_t instrument, std::size_t player)
     {
-        if (instrument >= c.hand_pans.size() || player >= c.players.size())
+        if (instrument >= c.instruments.size() || player >= c.players.size())
             return false;
-        if (c.hand_pans[instrument].player == player)
+        if (c.instruments[instrument].player == player)
             return true;
-        if (!admit(c, player, catalogue::HAND_PAN).admitted())
+        if (!admit(c, player, InstrumentBodies::kind(c.instruments[instrument].body)).admitted())
             return false;
         const std::size_t slot = count_of(c, player);
-        c.hand_pans[instrument].player = player;
+        c.instruments[instrument].player = player;
         install(c, instrument, slot);
         return true;
     }
@@ -109,13 +108,13 @@ public:
     {
         if (c.players.size() <= 1 || player >= c.players.size())
             return false;
-        for (std::size_t i = c.hand_pans.size(); i > 0; --i)
-            if (c.hand_pans[i - 1].player == player)
-                remove_hand_pan(c, i - 1);
+        for (std::size_t i = c.instruments.size(); i > 0; --i)
+            if (c.instruments[i - 1].player == player)
+                remove(c, i - 1);
         c.players.erase(c.players.begin() + static_cast<std::ptrdiff_t>(player));
-        for (handpan::PlacedHandPan& pan : c.hand_pans)
-            if (pan.player > player)
-                --pan.player;
+        for (PlacedInstrument& instrument : c.instruments)
+            if (instrument.player > player)
+                --instrument.player;
         return true;
     }
 
@@ -123,19 +122,19 @@ public:
     static void move_player(Composition& c, std::size_t player, const Pose& place)
     {
         Player& moved = c.players.at(player);
-        for (handpan::PlacedHandPan& pan : c.hand_pans)
-            if (pan.player == player)
-                pan.pose = StandInstaller::follow(moved.place, place, pan.pose);
+        for (PlacedInstrument& instrument : c.instruments)
+            if (instrument.player == player)
+                instrument.pose = StandInstaller::follow(moved.place, place, instrument.pose);
         moved.place = place;
     }
 
-    // hand pan `instrument`, on a stand, raised or lowered to `height` (m), or as near to it as a human plays it
-    // (StandInstaller::comfortable); whether it moved: not on the lap (it follows the body), nor out of its player's
-    // reach
+    // instrument `instrument`, on a stand, raised or lowered to `height` (m), or as near to it as a human plays it
+    // (StandInstaller::comfortable); whether it moved: not on the body (it follows it), nor out of its player's reach
     static bool set_height(Composition& c, std::size_t instrument, double height)
     {
-        const handpan::PlacedHandPan& pan = c.hand_pans.at(instrument);
-        return !pan.settings.on_lap && raise_all(c, {instrument}, height - pan.pose.position.z) != 0.0;
+        const PlacedInstrument& placed = c.instruments.at(instrument);
+        return !InstrumentBodies::on_body(placed.body) &&
+               raise_all(c, {instrument}, height - placed.pose.position.z) != 0.0;
     }
 
     // the instruments of `player`'s stand that stand on a stand (not on the body) raised together by `rise` (m), as
@@ -143,22 +142,40 @@ public:
     static double raise_stand(Composition& c, std::size_t player, double rise)
     {
         std::vector<std::size_t> raised;
-        for (std::size_t i = 0; i < c.hand_pans.size(); ++i)
-            if (c.hand_pans[i].player == player && !c.hand_pans[i].settings.on_lap)
+        for (std::size_t i = 0; i < c.instruments.size(); ++i)
+            if (c.instruments[i].player == player && !InstrumentBodies::on_body(c.instruments[i].body))
                 raised.push_back(i);
         return raise_all(c, raised, rise);
     }
 
-    // the heights hand pan `instrument` may stand at, for its player
+    // the heights instrument `instrument` may stand at, for its player
     static HeightRange heights(const Composition& c, std::size_t instrument)
     {
-        return StandInstaller::comfortable(catalogue::HAND_PAN, c.players.at(c.hand_pans.at(instrument).player).posture);
+        const PlacedInstrument& placed = c.instruments.at(instrument);
+        return StandInstaller::comfortable(InstrumentBodies::kind(placed.body), c.players.at(placed.player).posture);
+    }
+
+    // whether `a` and `b` have the same players playing the same instruments, standing where they stand (only what is
+    // composed for them may differ)
+    static bool same_stand(const Composition& a, const Composition& b)
+    {
+        if (a.players != b.players || a.instruments.size() != b.instruments.size())
+            return false;
+        for (std::size_t i = 0; i < a.instruments.size(); ++i)
+        {
+            PlacedInstrument same = b.instruments[i];
+            same.body = a.instruments[i].body;
+            if (!(same == a.instruments[i]) ||
+                !InstrumentBodies::same_build(a.instruments[i].body, b.instruments[i].body))
+                return false;
+        }
+        return true;
     }
 
     // whether `a` and `b` have the same players playing the same instruments, only standing elsewhere
     static bool only_moved(const Composition& a, const Composition& b)
     {
-        if (a.players.size() != b.players.size() || a.hand_pans.size() != b.hand_pans.size())
+        if (a.players.size() != b.players.size() || a.instruments.size() != b.instruments.size())
             return false;
         for (std::size_t p = 0; p < a.players.size(); ++p)
         {
@@ -167,12 +184,13 @@ public:
             if (!(same == a.players[p]))
                 return false;
         }
-        for (std::size_t i = 0; i < a.hand_pans.size(); ++i)
+        for (std::size_t i = 0; i < a.instruments.size(); ++i)
         {
-            handpan::PlacedHandPan same = b.hand_pans[i];
-            same.pose = a.hand_pans[i].pose;
-            same.parts = a.hand_pans[i].parts;
-            if (!(same == a.hand_pans[i]))
+            PlacedInstrument same = b.instruments[i];
+            same.pose = a.instruments[i].pose;
+            same.body = a.instruments[i].body;
+            if (!(same == a.instruments[i]) ||
+                !InstrumentBodies::same_build(a.instruments[i].body, b.instruments[i].body))
                 return false;
         }
         return true;
@@ -183,8 +201,8 @@ public:
     {
         c.players.at(player).posture = posture;
         std::size_t slot = 0;
-        for (std::size_t i = 0; i < c.hand_pans.size(); ++i)
-            if (c.hand_pans[i].player == player)
+        for (std::size_t i = 0; i < c.instruments.size(); ++i)
+            if (c.instruments[i].player == player)
                 install(c, i, slot++);
     }
 
@@ -193,9 +211,9 @@ public:
         c.players.at(player).name = name;
     }
 
-    static void rename_hand_pan(Composition& c, std::size_t instrument, const std::string& name)
+    static void rename(Composition& c, std::size_t instrument, const std::string& name)
     {
-        c.hand_pans.at(instrument).name = name;
+        c.instruments.at(instrument).name = name;
     }
 
 private:
@@ -203,19 +221,18 @@ private:
     static std::vector<StandEntry> stand_of(const Composition& c, std::size_t player)
     {
         std::vector<StandEntry> stand;
-        for (const handpan::PlacedHandPan& pan : c.hand_pans)
-            if (pan.player == player)
-                stand.push_back({&catalogue::HAND_PAN, false});
+        for (const PlacedInstrument& instrument : c.instruments)
+            if (instrument.player == player)
+                stand.push_back({&InstrumentBodies::kind(instrument.body), false});
         return stand;
     }
 
     static std::size_t count_of(const Composition& c, std::size_t player)
     {
-        return static_cast<std::size_t>(std::ranges::count(c.hand_pans, player, &handpan::PlacedHandPan::player));
+        return static_cast<std::size_t>(std::ranges::count(c.instruments, player, &PlacedInstrument::player));
     }
 
-    // hand pan `instrument` installed as its player's `slot`-th at its place of their body
-    // hand pans `raised` raised together by `rise`, held so that each stays within its heights; not at all when one
+    // instruments `raised` raised together by `rise`, held so that each stays within its heights; not at all when one
     // would then be out of its player's reach: the rise made
     static double raise_all(Composition& c, const std::vector<std::size_t>& raised, double rise)
     {
@@ -223,7 +240,7 @@ private:
         for (const std::size_t i : raised)
         {
             const HeightRange range = heights(c, i);
-            const double now = c.hand_pans[i].pose.position.z;
+            const double now = c.instruments[i].pose.position.z;
             lowest = std::max(lowest, range.lowest - now);
             highest = std::min(highest, range.highest - now);
         }
@@ -232,31 +249,34 @@ private:
         const double made = std::clamp(rise, lowest, highest);
         for (const std::size_t i : raised)
         {
-            Pose pose = c.hand_pans[i].pose;
+            const PlacedInstrument& placed = c.instruments[i];
+            Pose pose = placed.pose;
             pose.position.z += made;
-            if (!StandInstaller::reachable(c.players.at(c.hand_pans[i].player), catalogue::HAND_PAN, pose))
+            if (!StandInstaller::reachable(c.players.at(placed.player), InstrumentBodies::kind(placed.body), pose))
                 return 0.0;
         }
         for (const std::size_t i : raised)
-            c.hand_pans[i].pose.position.z += made;
+            c.instruments[i].pose.position.z += made;
         return made;
     }
 
+    // instrument `instrument` installed as its player's `slot`-th at its kind's place of their body
     static void install(Composition& c, std::size_t instrument, std::size_t slot)
     {
-        handpan::PlacedHandPan& pan = c.hand_pans[instrument];
-        const Installed installed = StandInstaller::install(c.players.at(pan.player), catalogue::HAND_PAN, slot);
-        pan.pose = installed.pose;
-        pan.settings.on_lap = installed.on_body;
+        PlacedInstrument& placed = c.instruments[instrument];
+        const Installed installed =
+            StandInstaller::install(c.players.at(placed.player), InstrumentBodies::kind(placed.body), slot);
+        placed.pose = installed.pose;
+        InstrumentBodies::set_on_body(placed.body, installed.on_body);
     }
 
     // "Hand pan N", N the first no instrument is named with
-    static std::string free_name(const Composition& c)
+    static std::string free_name(const Composition& c, const InstrumentKind& kind)
     {
         for (std::size_t n = 0;; ++n)
         {
-            const std::string name = StandNames::instrument(catalogue::HAND_PAN, n);
-            if (std::ranges::none_of(c.hand_pans, [&](const handpan::PlacedHandPan& p) { return p.name == name; }))
+            const std::string name = StandNames::instrument(kind, n);
+            if (std::ranges::none_of(c.instruments, [&](const PlacedInstrument& p) { return p.name == name; }))
                 return name;
         }
     }

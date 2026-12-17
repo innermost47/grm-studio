@@ -21,6 +21,7 @@
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
 #include "models/vector3.hpp"
+#include "modules/instruments/instrument_bodies.hpp"
 
 namespace grms::ui
 {
@@ -36,9 +37,9 @@ void RoomView::refresh()
         repaint();
         return;
     }
-    for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
+    for (std::size_t i = 0; i < session->setup().project.instruments.size(); ++i)
     {
-        poses_.push_back(session->setup().project.hand_pans[i].pose);
+        poses_.push_back(session->setup().project.instruments[i].pose);
         if (const auto model = session->hand_pan(i))
             figures_.emplace_back(model->sound(), poses_.back(), i);
     }
@@ -131,9 +132,9 @@ void RoomView::advance(double seconds)
     take_touches(*session, elapsed);
     const NowPlaying now = session->now_playing();
     const StudioProject& project = session->setup().project;
-    states_.resize(project.hand_pans.size());
+    states_.resize(project.instruments.size());
     for (std::size_t i = 0; i < states_.size(); ++i)
-        states_[i] = InstrumentName::state(project.hand_pans, i, project.conductor, now);
+        states_[i] = InstrumentName::state(project.instruments, i, project.conductor, now);
     for (std::size_t i = 0; i < glow_db_.size(); ++i)
     {
         const float peak = session->radiated(figures_[i].instrument());
@@ -230,7 +231,7 @@ void RoomView::paint_labels(juce::Graphics& g, const RoomCamera& view) const
         if (!at)
             continue;
         const std::size_t instrument = figures_[i].instrument();
-        const handpan::PlacedHandPan& pan = session->setup().project.hand_pans[instrument];
+        const PlacedInstrument& pan = session->setup().project.instruments[instrument];
         const juce::String name = juce::String::fromUTF8(pan.name.c_str()).toUpperCase();
         const juce::String detail = instrument < states_.size() ? states_[instrument] : juce::String();
         const juce::Font title = Typefaces::get().heading(typography::SMALL);
@@ -261,8 +262,9 @@ void RoomView::paint_guides(juce::Graphics& g, const RoomCamera& view, StandGuid
         return;
     const StudioProject& project = audio_.session()->setup().project;
     const std::size_t pressed = figures_[*pressed_].instrument();
-    const Player& player = project.players.at(project.hand_pans[pressed].player);
-    const Installation& installation = catalogue::HAND_PAN.installation;
+    const Player& player = project.players.at(project.instruments[pressed].player);
+    const InstrumentKind& kind = InstrumentBodies::kind(project.instruments[pressed].body);
+    const Installation& installation = kind.installation;
     if (drag_ == Drag::moving)
         StandGuides::paint_move(g, view, pose_at_press_, poses_[pressed], installation.radius, project.room.size,
                                 layer);
@@ -271,14 +273,14 @@ void RoomView::paint_guides(juce::Graphics& g, const RoomCamera& view, StandGuid
                                 player.place.yaw - player_at_press_.yaw, installation.radius, layer);
     else // raised: the instrument pressed, or every one of the stand on a stand
     {
-        const HeightRange heights = StandInstaller::comfortable(catalogue::HAND_PAN, player.posture);
+        const HeightRange heights = StandInstaller::comfortable(kind, player.posture);
         const double at_elbow = StandInstaller::elbow_height(player.posture) - installation.hands_above;
-        for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
+        for (std::size_t i = 0; i < project.instruments.size(); ++i)
         {
-            const handpan::PlacedHandPan& pan = project.hand_pans[i];
-            const bool raised = drag_ == Drag::raising
-                                    ? i == pressed
-                                    : pan.player == project.hand_pans[pressed].player && !pan.settings.on_lap;
+            const PlacedInstrument& pan = project.instruments[i];
+            const bool raised = drag_ == Drag::raising ? i == pressed
+                                                       : pan.player == project.instruments[pressed].player &&
+                                                             !InstrumentBodies::on_body(pan.body);
             if (raised)
                 StandGuides::paint_height(g, view, pan.pose, installation.radius, heights, at_elbow, layer);
         }
@@ -392,7 +394,7 @@ void RoomView::mouseDown(const juce::MouseEvent& event)
             if (StudioSession* session = audio_.session())
             {
                 const StudioProject& project = session->setup().project;
-                player_at_press_ = project.players.at(project.hand_pans[instrument].player).place;
+                player_at_press_ = project.players.at(project.instruments[instrument].player).place;
             }
             return;
         }
@@ -438,14 +440,14 @@ void RoomView::mouseDrag(const juce::MouseEvent& event)
         if (drag_ == Drag::raising)
             session->set_height(raised, height_at_press_ + metres);
         else
-            lifted_ += session->raise_stand(session->setup().project.hand_pans[raised].player, metres - lifted_);
+            lifted_ += session->raise_stand(session->setup().project.instruments[raised].player, metres - lifted_);
         refresh();
         if (on_moved)
             on_moved();
         return;
     }
     const std::size_t instrument = figures_[*pressed_].instrument();
-    const std::size_t player = session->setup().project.hand_pans[instrument].player;
+    const std::size_t player = session->setup().project.instruments[instrument].player;
     if (drag_ == Drag::rotating) // the player turned where they stand, their stand turning round them
     {
         Pose turned = player_at_press_;

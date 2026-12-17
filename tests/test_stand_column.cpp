@@ -24,6 +24,7 @@
 #include "constants/ui/studio_layout.hpp"
 #include "support/simulated_machine.hpp"
 #include "support/simulated_studio.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -84,26 +85,27 @@ int main()
         ui::PlayerCard& second = *stand.card(1);
         second.add_button().onClick();
         session.wait_idle();
-        report.expect(project.players.size() == 2 && project.hand_pans.size() == 2 &&
-                          project.hand_pans[1].player == 1 && second.shown().rows.size() == 1 &&
+        report.expect(project.players.size() == 2 && project.instruments.size() == 2 &&
+                          project.instruments[1].player == 1 && second.shown().rows.size() == 1 &&
                           stand.picked() == 1 && view.panel().picked() == 1,
                       "a player added, a hand pan added to them, picked in the panel");
 
         second.scale(0).on_step(1);
         session.wait_idle();
-        const bool stepped = project.hand_pans[1].settings.notes == scale(1) &&
+        const bool stepped = test::pan(project.instruments[1]).settings.notes == scale(1) &&
                              second.scale(0).text() == handpan::SCALES[1].name &&
                              view.panel().scale().text() == handpan::SCALES[1].name;
         view.undo();
-        report.expect(stepped && project.hand_pans[1].settings.notes == scale(0) && second.scale(0).text() == "D Kurd",
+        report.expect(stepped && test::pan(project.instruments[1]).settings.notes == scale(0) &&
+                          second.scale(0).text() == "D Kurd",
                       "the scale stepped on the instrument's row, shown there and in the panel; undone");
         two_pans = session.setup();
 
         second.remove_button(0).onClick();
-        const bool asked = view.question() != nullptr && project.hand_pans.size() == 2;
+        const bool asked = view.question() != nullptr && project.instruments.size() == 2;
         view.answer(0);
         session.wait_idle();
-        report.expect(asked && project.hand_pans.size() == 1 && stand.card(1)->shown().rows.empty(),
+        report.expect(asked && project.instruments.size() == 1 && stand.card(1)->shown().rows.empty(),
                       "a hand pan taken away once the question is answered");
         stand.card(1)->remove_button().onClick();
         view.answer(1);
@@ -118,28 +120,28 @@ int main()
         stand.pick(0);
         panel.scale().on_step(-1);
         session.wait_idle();
-        const bool panel_scale = project.hand_pans[0].settings.notes == scale(handpan::SCALES.size() - 1);
+        const bool panel_scale = test::pan(project.instruments[0]).settings.notes == scale(handpan::SCALES.size() - 1);
         panel.scale().on_step(1);
-        const int ding = project.hand_pans[0].settings.notes[0];
+        const int ding = test::pan(project.instruments[0]).settings.notes[0];
         panel.note(0).on_step(1);
         session.wait_idle();
-        report.expect(panel_scale && project.hand_pans[0].settings.notes[0] == ding + 1 &&
+        report.expect(panel_scale && test::pan(project.instruments[0]).settings.notes[0] == ding + 1 &&
                           panel.note(0).text() != "D3",
                       "the panel: the scale stepped (round the list), the ding a semitone up");
-        const double lap = project.hand_pans[0].pose.position.z;
+        const double lap = project.instruments[0].pose.position.z;
         panel.height().on_step(1);
-        const bool on_lap = project.hand_pans[0].pose.position.z == lap;
+        const bool on_lap = project.instruments[0].pose.position.z == lap;
         stand.card(0)->posture().on_step(1);
-        const double standing = project.hand_pans[0].pose.position.z;
+        const double standing = project.instruments[0].pose.position.z;
         panel.height().on_step(1);
         report.expect(on_lap && project.players[0].posture == Posture::standing &&
-                          project.hand_pans[0].pose.position.z > standing,
+                          project.instruments[0].pose.position.z > standing,
                       "the height: kept on the lap, raised on the stand once standing");
-        const double before_stand = project.hand_pans[0].pose.position.z;
+        const double before_stand = project.instruments[0].pose.position.z;
         ui::ChoiceStepper& stand_height = stand.card(0)->stand();
         const bool shown_stand = stand_height.isVisible() && stand_height.text().startsWith("stand");
         stand.card(0)->stand().on_step(1);
-        report.expect(shown_stand && project.hand_pans[0].pose.position.z > before_stand,
+        report.expect(shown_stand && project.instruments[0].pose.position.z > before_stand,
                       "the whole stand raised a step from the player's card");
     }
     {

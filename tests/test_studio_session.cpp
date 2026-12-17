@@ -38,6 +38,7 @@
 #include "modules/players/two_hands.hpp"
 #include "session/studio_session.hpp"
 #include "support/simulated_machine.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 #include "support/test_rooms.hpp"
 
@@ -110,10 +111,10 @@ int main()
     setup.block = BLOCK;
     setup.threads = 2;
     setup.project.listener = {{4.5, 3.0, 1.2}, 180.0};
-    handpan::PlacedHandPan pan;
-    pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    PlacedInstrument pan;
+    test::pan(pan).settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     pan.pose = {{3.0, 3.0, 0.8}};
-    setup.project.hand_pans.push_back(pan);
+    setup.project.instruments.push_back(pan);
 
     {
         const StudioSession measured(GRMS_SADIE2_DIR, setup);
@@ -286,11 +287,11 @@ int main()
     report.expect(refused, "a head not measured at the rate asked is refused");
 
     StudioSetup two = setup;
-    handpan::PlacedHandPan celtic;
+    PlacedInstrument celtic;
     const auto celtic_notes = notes_of<handpan::SCALE_NOTES>(handpan::SCALES[1]);
-    celtic.settings.notes.assign(celtic_notes.begin(), celtic_notes.end());
+    test::pan(celtic).settings.notes.assign(celtic_notes.begin(), celtic_notes.end());
     celtic.pose = {{3.0, 2.2, 0.8}};
-    two.project.hand_pans.push_back(celtic);
+    two.project.instruments.push_back(celtic);
     StudioSession both(GRMS_SADIE2_DIR, two);
     both.wait_idle();
     report.expect(both.costs() == *two.costs && both.setup().costs == two.costs,
@@ -343,7 +344,7 @@ int main()
     try
     {
         StudioSetup orphan = two;
-        orphan.project.hand_pans[1].player = 1;
+        orphan.project.instruments[1].player = 1;
         StudioSession wrong(GRMS_SADIE2_DIR, orphan);
     }
     catch (const std::invalid_argument&)
@@ -379,7 +380,7 @@ int main()
     report.expect(walked && edited.graph().posted() == staged &&
                       edited.setup().project.players[0].place.position.x == stepped.position.x - 0.5,
                   "a player walking with their stand: no one restaged (what their hands hold goes on), a step undone");
-    edited.remove_hand_pan(1);
+    edited.remove_instrument(1);
     edited.wait_idle();
     report.expect(back && again && edited.instruments().size() == 1 && points() == 10 &&
                       heard(edited, handpan::D_KURD[0]) > 0.0f,
@@ -410,12 +411,14 @@ int main()
     small.choose_loaded({true, true});
     report.expect(!small.loaded(0) && !small.left_out(0) && small.loaded(1),
                   "both chosen on a machine that hears one: the one beyond what it hears unplayed");
-    const std::vector<int> retuned = setup.project.hand_pans[0].settings.notes;
+    const std::vector<int> retuned = test::pan(setup.project.instruments[0]).settings.notes;
     small.set_notes(1, retuned);
     small.wait_idle();
-    const bool tuned = small.loaded(1) && small.setup().project.hand_pans[1].settings.notes == retuned;
+    const bool tuned = small.loaded(1) && test::pan(small.setup().project.instruments[1]).settings.notes == retuned;
     small.undo();
-    report.expect(tuned && small.loaded(1) && small.setup().project.hand_pans[1].settings != setup.project.hand_pans[0].settings,
+    report.expect(tuned && small.loaded(1) &&
+                      test::pan(small.setup().project.instruments[1]).settings !=
+                          test::pan(setup.project.instruments[0]).settings,
                   "a hand pan's notes changed, solved again and played; undone");
     return report.finish();
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "app/widgets/removal_question.hpp"
@@ -76,7 +77,7 @@ StudioView::StudioView(StudioAudio& audio)
 void StudioView::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
+    if (session == nullptr || session->hand_pan_body(instrument) == nullptr) // the hand pan roll
         return;
     roll_panel_.compose(instrument, section, variant);
     stand_.pick(instrument); // the instrument composed is the one picked everywhere
@@ -88,7 +89,7 @@ void StudioView::compose(std::size_t instrument, int section, int variant)
 void StudioView::open_instrument(std::size_t instrument)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
+    if (session == nullptr || session->hand_pan_body(instrument) == nullptr) // the hand pan roll
         return;
     Conductor c = session->setup().project.conductor;
     if (c.sections.empty())
@@ -280,10 +281,11 @@ bool StudioView::keyPressed(const juce::KeyPress& key)
         return true;
     StudioSession* session = audio_.session();
     const juce::juce_wchar c = key.getTextCharacter();
-    if (session == nullptr || session->setup().project.hand_pans.empty() || c < '1' || c > '9')
+    const handpan::HandPanBody* first = session != nullptr ? session->hand_pan_body(0) : nullptr;
+    if (first == nullptr || c < '1' || c > '9')
         return false;
     const auto field = static_cast<std::size_t>(c - '1');
-    const std::vector<int>& notes = session->setup().project.hand_pans.front().settings.notes;
+    const std::vector<int>& notes = first->settings.notes;
     if (field >= notes.size())
         return false;
     audio_.play(0, notes[field], room_view::STRIKE_VELOCITY);
@@ -334,7 +336,7 @@ void StudioView::session_opened()
     const StudioSession* session = audio_.session();
     if (session == nullptr)
         return;
-    for (std::size_t i = 0; i < session->setup().project.hand_pans.size(); ++i)
+    for (std::size_t i = 0; i < session->setup().project.instruments.size(); ++i)
         if (!session->loaded(i) && !session->left_out(i))
         {
             choose_loaded();
@@ -350,11 +352,12 @@ void StudioView::choose_loaded()
     close_chooser();
     const StudioProject& project = session->setup().project;
     std::vector<LoadChooser::Entry> entries;
-    for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
+    for (std::size_t i = 0; i < project.instruments.size(); ++i)
     {
-        const handpan::PlacedHandPan& pan = project.hand_pans[i];
-        const std::size_t points = StudioSession::points_of(pan.settings.notes.size());
-        const std::string scale = handpan::ScaleFinder::name(pan.settings.notes);
+        const PlacedInstrument& pan = project.instruments[i];
+        const handpan::Settings& settings = std::get<handpan::HandPanBody>(pan.body).settings;
+        const std::size_t points = StudioSession::points_of(settings.notes.size());
+        const std::string scale = handpan::ScaleFinder::name(settings.notes);
         LoadCard::Shown shown{pan.name, scale.empty() ? juce::String("custom scale") : juce::String(scale),
                               project.players.at(pan.player).name, static_cast<int>(points),
                               session->load(points) - session->load(0)};
@@ -363,7 +366,7 @@ void StudioView::choose_loaded()
         const double rate = session->setup().sample_rate;
         entries.push_back(
             {std::move(shown),
-             model != nullptr ? model->sound() : handpan::HandpanInstrument::solve(pan.settings, rate).sound(),
+             model != nullptr ? model->sound() : handpan::HandpanInstrument::solve(settings, rate).sound(),
              session->loaded(i)});
     }
     chooser_ = std::make_unique<LoadChooser>(std::move(entries),

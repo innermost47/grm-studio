@@ -21,6 +21,7 @@
 #include "session/players/stand_editor.hpp"
 #include "session/players/stand_installer.hpp"
 #include "support/stand_kinds.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -45,8 +46,8 @@ Composition one_player()
     player.place = {{4.0, 3.0, 0.0}, 0.0};
     c.players = {player};
     const std::vector<int> kurd(handpan::D_KURD.begin(), handpan::D_KURD.end());
-    StandEditor::add_hand_pan(c, 0, kurd);
-    c.parts[0] = {{"Groove", {}}};
+    StandEditor::add(c, 0, test::hand_pan(kurd));
+    test::pan(c.instruments[0]).parts = {{"Groove", {}}};
     Section card;
     card.variants = {{{0}}};
     c.conductor.sections = {card};
@@ -59,14 +60,16 @@ int main()
     test::TestReport report("stand_editor");
     const std::vector<int> kurd(handpan::D_KURD.begin(), handpan::D_KURD.end());
     Composition c = one_player();
-    report.expect(c.hand_pans.size() == 1 && c.hand_pans[0].name == "Hand pan 1" && c.hand_pans[0].settings.on_lap &&
-                      near(c.hand_pans[0].pose, StandInstaller::install(c.players[0], catalogue::HAND_PAN, 0).pose),
+    report.expect(c.instruments.size() == 1 && c.instruments[0].name == "Hand pan 1" &&
+                      test::pan(c.instruments[0]).settings.on_lap &&
+                      near(c.instruments[0].pose, StandInstaller::install(c.players[0], catalogue::HAND_PAN, 0).pose),
                   "a hand pan added to a stand: on the seated player's lap, named");
 
-    const std::optional<std::size_t> second = StandEditor::add_hand_pan(c, 0, kurd);
-    report.expect(second == 1 && c.hand_pans[1].name == "Hand pan 2" && !c.hand_pans[1].settings.on_lap &&
-                      c.parts.size() == 2 && c.parts[1].empty() &&
-                      near(c.hand_pans[1].pose, StandInstaller::install(c.players[0], catalogue::HAND_PAN, 1).pose),
+    const std::optional<std::size_t> second = StandEditor::add(c, 0, test::hand_pan(kurd));
+    report.expect(second == 1 && c.instruments[1].name == "Hand pan 2" &&
+                      !test::pan(c.instruments[1]).settings.on_lap &&
+                      c.instruments.size() == 2 && test::pan(c.instruments[1]).parts.empty() &&
+                      near(c.instruments[1].pose, StandInstaller::install(c.players[0], catalogue::HAND_PAN, 1).pose),
                   "a second one beside the first, on a stand, no parts yet");
 
     const Admission guitar = StandEditor::admit(c, 0, test::stand_kinds::GUITAR);
@@ -78,7 +81,7 @@ int main()
     std::size_t held = 2;
     while (StandEditor::admit(crowded, 0, catalogue::HAND_PAN).admitted() && held < 16)
     {
-        StandEditor::add_hand_pan(crowded, 0, {62, 69});
+        StandEditor::add(crowded, 0, test::hand_pan({62, 69}));
         ++held;
     }
     report.expect(StandEditor::admit(crowded, 0, catalogue::HAND_PAN).refused == Admission::Refused::reach &&
@@ -86,12 +89,13 @@ int main()
                   "three hand pans, before and on either side; a fourth would lie behind the shoulders, refused so");
 
     c.conductor.sections[0].variants = {{{0, 0}}};
-    StandEditor::remove_hand_pan(c, 0);
-    report.expect(c.hand_pans.size() == 1 && c.hand_pans[0].name == "Hand pan 2" && c.parts.size() == 1 &&
-                      c.parts[0].empty() && c.conductor.sections[0].variants[0].parts == std::vector<int>{0},
+    StandEditor::remove(c, 0);
+    report.expect(c.instruments.size() == 1 && c.instruments[0].name == "Hand pan 2" &&
+                      test::pan(c.instruments[0]).parts.empty() &&
+                      c.conductor.sections[0].variants[0].parts == std::vector<int>{0},
                   "a hand pan taken away: its parts with it, every card forgetting it");
-    StandEditor::add_hand_pan(c, 0, kurd);
-    report.expect(c.hand_pans[1].name == "Hand pan 1", "a new one named with the first name free");
+    StandEditor::add(c, 0, test::hand_pan(kurd));
+    report.expect(c.instruments[1].name == "Hand pan 1", "a new one named with the first name free");
 
     const std::size_t newcomer = StandEditor::add_player(c, ROOM);
     report.expect(newcomer == 1 && c.players[1].name == "Player 2" &&
@@ -102,30 +106,32 @@ int main()
     report.expect(near(c.players[third].place, {{4.0, ROOM.y - 0.5 - body::PLAYERS_APART, 0.0}, 0.0}),
                   "on their right when the wall is on their left");
 
-    report.expect(StandEditor::give_hand_pan(c, 1, newcomer) && c.hand_pans[1].player == newcomer &&
-                      c.hand_pans[1].settings.on_lap &&
-                      near(c.hand_pans[1].pose, StandInstaller::install(c.players[newcomer], catalogue::HAND_PAN, 0).pose),
+    report.expect(StandEditor::give(c, 1, newcomer) && c.instruments[1].player == newcomer &&
+                      test::pan(c.instruments[1]).settings.on_lap &&
+                      near(c.instruments[1].pose,
+                           StandInstaller::install(c.players[newcomer], catalogue::HAND_PAN, 0).pose),
                   "a hand pan given to another player: installed in their stand, on their lap");
 
     const Pose to{{2.0, 2.0, 0.0}, 90.0};
-    const Pose expected = StandInstaller::follow(c.players[newcomer].place, to, c.hand_pans[1].pose);
+    const Pose expected = StandInstaller::follow(c.players[newcomer].place, to, c.instruments[1].pose);
     const Composition unmoved = c;
     StandEditor::move_player(c, newcomer, to);
-    report.expect(near(c.players[newcomer].place, to) && near(c.hand_pans[1].pose, expected) &&
+    report.expect(near(c.players[newcomer].place, to) && near(c.instruments[1].pose, expected) &&
                       StandEditor::only_moved(unmoved, c),
                   "a player moved, their stand following: only moved");
 
     StandEditor::set_posture(c, newcomer, Posture::standing);
-    report.expect(!c.hand_pans[1].settings.on_lap &&
-                      std::fabs(c.hand_pans[1].pose.position.z - StandInstaller::height(BodyPlace::before_hips)) < CLOSE,
+    report.expect(!test::pan(c.instruments[1]).settings.on_lap &&
+                      std::fabs(c.instruments[1].pose.position.z - StandInstaller::height(BodyPlace::before_hips)) <
+                          CLOSE,
                   "a player standing: their hand pan on a stand at the height of their hips");
 
-    const double hips = c.hand_pans[1].pose.position.z;
+    const double hips = c.instruments[1].pose.position.z;
     Composition seated = c;
     StandEditor::set_posture(seated, newcomer, Posture::seated);
-    const bool lap_kept = seated.hand_pans[1].settings.on_lap && !StandEditor::set_height(seated, 1, 1.0);
-    const bool raised = StandEditor::set_height(c, 1, 1.0) && std::fabs(c.hand_pans[1].pose.position.z - 1.0) < CLOSE;
-    report.expect(lap_kept && raised && hips != c.hand_pans[1].pose.position.z,
+    const bool lap_kept = test::pan(seated.instruments[1]).settings.on_lap && !StandEditor::set_height(seated, 1, 1.0);
+    const bool raised = StandEditor::set_height(c, 1, 1.0) && std::fabs(c.instruments[1].pose.position.z - 1.0) < CLOSE;
+    report.expect(lap_kept && raised && hips != c.instruments[1].pose.position.z,
                   "a hand pan on a stand raised; one on the lap follows the body");
 
     // where a human plays: the hands from 25 cm under the elbow to 10 cm above it [PH06]
@@ -133,39 +139,39 @@ int main()
     const double hands = catalogue::HAND_PAN.installation.hands_above;
     const HeightRange range = StandEditor::heights(c, 1);
     const bool highest = StandEditor::set_height(c, 1, 2.5) &&
-                         std::fabs(c.hand_pans[1].pose.position.z + hands - (elbow + 0.10)) < CLOSE &&
+                         std::fabs(c.instruments[1].pose.position.z + hands - (elbow + 0.10)) < CLOSE &&
                          !StandEditor::set_height(c, 1, 3.0);
     const bool lowest = StandEditor::set_height(c, 1, 0.05) &&
-                        std::fabs(c.hand_pans[1].pose.position.z + hands - (elbow - 0.25)) < CLOSE;
+                        std::fabs(c.instruments[1].pose.position.z + hands - (elbow - 0.25)) < CLOSE;
     report.expect(highest && lowest && range.holds(StandInstaller::height(BodyPlace::before_hips)) &&
                       elbow > 0.95 && elbow < 1.15,
                   "asked too high or too low: held where a human still plays it, 10 cm over the elbow, 25 cm under; "
                   "installed within that");
 
     // the whole stand raised: each within its heights, the rise stopped where the first can go no further
-    StandEditor::add_hand_pan(c, newcomer, {});
-    const double first_z = c.hand_pans[1].pose.position.z, second_z = c.hand_pans.back().pose.position.z;
+    StandEditor::add(c, newcomer, test::hand_pan({}));
+    const double first_z = c.instruments[1].pose.position.z, second_z = c.instruments.back().pose.position.z;
     const double made = StandEditor::raise_stand(c, newcomer, 1.0);
     report.expect(made > 0.0 && made < 1.0 &&
-                      std::fabs(c.hand_pans[1].pose.position.z - (first_z + made)) < CLOSE &&
-                      std::fabs(c.hand_pans.back().pose.position.z - (second_z + made)) < CLOSE &&
-                      std::fabs(std::max(c.hand_pans[1].pose.position.z, c.hand_pans.back().pose.position.z) -
+                      std::fabs(c.instruments[1].pose.position.z - (first_z + made)) < CLOSE &&
+                      std::fabs(c.instruments.back().pose.position.z - (second_z + made)) < CLOSE &&
+                      std::fabs(std::max(c.instruments[1].pose.position.z, c.instruments.back().pose.position.z) -
                                 range.highest) < CLOSE,
                   "the whole stand raised together, stopped where the first can go no further");
-    StandEditor::remove_hand_pan(c, c.hand_pans.size() - 1);
+    StandEditor::remove(c, c.instruments.size() - 1);
 
     StandEditor::rename_player(c, 0, "Percussion");
-    StandEditor::rename_hand_pan(c, 0, "Kurd");
-    report.expect(c.players[0].name == "Percussion" && c.hand_pans[0].name == "Kurd" &&
+    StandEditor::rename(c, 0, "Kurd");
+    report.expect(c.players[0].name == "Percussion" && c.instruments[0].name == "Kurd" &&
                       !StandEditor::only_moved(unmoved, c),
                   "renamed: more than moved");
 
-    report.expect(StandEditor::remove_player(c, newcomer) && c.players.size() == 2 && c.hand_pans.size() == 1 &&
-                      c.hand_pans[0].player == 0,
+    report.expect(StandEditor::remove_player(c, newcomer) && c.players.size() == 2 && c.instruments.size() == 1 &&
+                      c.instruments[0].player == 0,
                   "a player taken away with their instruments");
-    StandEditor::give_hand_pan(c, 0, 1);
-    report.expect(StandEditor::remove_player(c, 0) && c.players.size() == 1 && c.hand_pans.size() == 1 &&
-                      c.hand_pans[0].player == 0 && !StandEditor::remove_player(c, 0),
+    StandEditor::give(c, 0, 1);
+    report.expect(StandEditor::remove_player(c, 0) && c.players.size() == 1 && c.instruments.size() == 1 &&
+                      c.instruments[0].player == 0 && !StandEditor::remove_player(c, 0),
                   "the players after them move up one; the last one never taken away");
     return report.finish();
 }

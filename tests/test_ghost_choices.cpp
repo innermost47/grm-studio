@@ -10,10 +10,11 @@
 #include "constants/session.hpp"
 #include "models/composition.hpp"
 #include "models/ghost_choice.hpp"
-#include "models/handpan/placed_hand_pan.hpp"
+#include "models/placed_instrument.hpp"
 #include "models/player.hpp"
 #include "session/parts/ghost_choices.hpp"
 #include "session/players/stand_editor.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -26,7 +27,7 @@ int main()
     players[0].place.position = {4.0, 3.0, 0.0};
     players[1].place.position = {5.5, 3.0, 0.0};
     players[2].place.position = {1.0, 3.0, 0.0};
-    std::vector<handpan::PlacedHandPan> pans(4);
+    std::vector<PlacedInstrument> pans(4);
     pans[0].player = 0;
     pans[0].pose.position = {4.3, 3.0, 0.6};
     pans[1].player = 0; // the same player's other one
@@ -46,10 +47,9 @@ int main()
 
     Composition c;
     c.players = players;
-    c.hand_pans = pans;
-    c.parts.resize(pans.size());
-    StandEditor::remove_hand_pan(c, 1);
-    report.expect(c.hand_pans[0].others ==
+    c.instruments = pans;
+    StandEditor::remove(c, 1);
+    report.expect(c.instruments[0].others ==
                       std::vector<GhostChoice>{GhostChoice::nearby, GhostChoice::nearby, GhostChoice::shown},
                   "an instrument taken away forgotten, the later ones moved down");
     return report.finish();

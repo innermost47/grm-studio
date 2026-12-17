@@ -42,9 +42,9 @@ void PlaceView::refresh()
         if (!dragged_)
             framed_ = size_;
         listener_ = project.listener;
-        for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
+        for (std::size_t i = 0; i < project.instruments.size(); ++i)
         {
-            poses_.push_back(project.hand_pans[i].pose);
+            poses_.push_back(project.instruments[i].pose);
             if (const auto model = session->hand_pan(i))
                 figures_.emplace_back(model->sound(), poses_.back(), i);
         }

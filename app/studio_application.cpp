@@ -32,13 +32,11 @@ StudioSetup StudioApplication::first_setup()
     Player& player = setup.project.players[0];
     player.name = StandNames::player(0);
     player.place = session::FIRST_PLAYER;
-    handpan::PlacedHandPan pan;
-    pan.name = StandNames::instrument(catalogue::HAND_PAN, 0);
-    pan.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
+    handpan::HandPanBody body;
+    body.settings.notes.assign(handpan::D_KURD.begin(), handpan::D_KURD.end());
     const Installed installed = StandInstaller::install(player, catalogue::HAND_PAN, 0);
-    pan.pose = installed.pose;
-    pan.settings.on_lap = installed.on_body;
-    setup.project.hand_pans.push_back(pan);
+    body.settings.on_lap = installed.on_body;
+    setup.project.instruments.push_back({StandNames::instrument(catalogue::HAND_PAN, 0), body, installed.pose, 0, {}});
     Section first; // one card to start from
     first.name = "A";
     first.bars = conductor::SECTION_BARS_DEFAULT;

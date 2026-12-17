@@ -3,10 +3,11 @@
 //
 // A project (models/studio_project.hpp) as a JSON value, and back (session/project/project_file.hpp writes it). Every
 // value read is checked: a number out of its range, a part, field, variant or player that does not exist refuse the
-// whole project (JsonError, saying where: "hand_pans[0].parts[1].pattern.hits[3].field"), never half of it opened. A
-// member missing takes its default (models/), so a project stays readable when the form grows; a member unknown is
-// left. Enums are written by name; a room's materials by their place in the table, which only grows
-// (models/surface_material_id.hpp).
+// whole project (JsonError, saying where: "instruments[0].parts[1].pattern.hits[3].field"), never half of it opened.
+// A member missing takes its default (models/), so a project stays readable when the form grows; a member unknown is
+// left. Each instrument says its kind (constants/catalogue.hpp: its id), then what that kind is made of; a project of
+// the first form ("hand_pans") is read as hand pans. Enums are written by name; a room's materials by their place in
+// the table, which only grows (models/surface_material_id.hpp).
 #pragma once
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <limits>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "constants/catalogue.hpp"
@@ -28,7 +30,10 @@
 #include "kit/json_reader.hpp"
 #include "kit/json_value.hpp"
 #include "models/ghost_choice.hpp"
+#include "models/instrument_body.hpp"
 #include "models/studio_project.hpp"
+#include "modules/instruments/instrument_bodies.hpp"
+#include "session/parts/part_list_editor.hpp"
 #include "session/players/stand_installer.hpp"
 #include "session/players/stand_names.hpp"
 #include "models/surface_material_id.hpp"
@@ -49,9 +54,9 @@ public:
                              .set("tap_rate", JsonValue::of(player.hands.tap_rate))
                              .set("place", of(player.place))
                              .set("posture", name(player.posture, POSTURES)));
-        JsonValue pans = JsonValue::array();
-        for (const handpan::PlacedHandPan& pan : project.hand_pans)
-            pans.push(of(pan));
+        JsonValue instruments = JsonValue::array();
+        for (const PlacedInstrument& instrument : project.instruments)
+            instruments.push(of(instrument));
         JsonValue sections = JsonValue::array();
         for (const Section& section : project.conductor.sections)
             sections.push(of(section));
@@ -65,7 +70,7 @@ public:
             .set("head", name(project.head, HEADS))
             .set("listener", of(project.listener))
             .set("players", std::move(players))
-            .set("hand_pans", std::move(pans))
+            .set("instruments", std::move(instruments))
             .set("conductor", JsonValue::object()
                                   .set("sections", std::move(sections))
                                   .set("loop", JsonValue::of(project.conductor.loop))
@@ -95,17 +100,19 @@ public:
         }
         if (read.players.empty())
             throw JsonError("players: a project has at least one player");
-        std::size_t pans = 0;
-        read.hand_pans = list<handpan::PlacedHandPan>(value, "hand_pans", [&](const JsonValue& item) {
-            return hand_pan(item, read.players.size(), pans++);
-        });
+        const bool first_form = value.find("instruments") == nullptr;
+        std::size_t index = 0;
+        read.instruments =
+            list<PlacedInstrument>(value, first_form ? "hand_pans" : "instruments", [&](const JsonValue& item) {
+                return instrument(item, first_form, read.players.size(), index++);
+            });
         for (const std::size_t p : unplaced) // behind their first instrument, as if they had installed it
         {
-            const auto first = std::ranges::find(read.hand_pans, p, &handpan::PlacedHandPan::player);
-            if (first != read.hand_pans.end())
-                read.players[p].place = StandInstaller::place_for(catalogue::HAND_PAN, first->pose);
+            const auto first = std::ranges::find(read.instruments, p, &PlacedInstrument::player);
+            if (first != read.instruments.end())
+                read.players[p].place = StandInstaller::place_for(InstrumentBodies::kind(first->body), first->pose);
         }
-        read.conductor = inside("conductor", [&] { return conductor(member(value, "conductor"), read.hand_pans); });
+        read.conductor = inside("conductor", [&] { return conductor(member(value, "conductor"), read.instruments); });
         read.tempo = number(value, "tempo", fallback.tempo, transport::TEMPO_MIN, transport::TEMPO_MAX);
         return read;
     }
@@ -165,7 +172,22 @@ private:
         return JsonValue::array().push(whole(signature.numerator)).push(whole(signature.denominator));
     }
 
-    static JsonValue of(const handpan::PlacedHandPan& pan)
+    static JsonValue of(const PlacedInstrument& instrument)
+    {
+        JsonValue others = JsonValue::array();
+        for (const GhostChoice choice : instrument.others)
+            others.push(name(choice, GHOSTS));
+        JsonValue written = JsonValue::object()
+                                .set("kind", JsonValue::of(std::string(InstrumentBodies::kind(instrument.body).id)))
+                                .set("name", JsonValue::of(instrument.name));
+        std::visit([&written](const auto& body) { of(body, written); }, instrument.body);
+        return written.set("pose", of(instrument.pose))
+            .set("player", whole(static_cast<long long>(instrument.player)))
+            .set("others", std::move(others));
+    }
+
+    // what a hand pan is made of, set on `written`
+    static void of(const handpan::HandPanBody& pan, JsonValue& written)
     {
         JsonValue notes = JsonValue::array();
         for (const int note : pan.settings.notes)
@@ -192,21 +214,13 @@ private:
                            .set("bars", whole(part.pattern.bars))
                            .set("hits", std::move(hits)));
         }
-        JsonValue others = JsonValue::array();
-        for (const GhostChoice choice : pan.others)
-            others.push(name(choice, GHOSTS));
-        return JsonValue::object()
-            .set("name", JsonValue::of(pan.name))
-            .set("notes", std::move(notes))
+        written.set("notes", std::move(notes))
             .set("on_lap", JsonValue::of(pan.settings.on_lap))
             .set("temperature", JsonValue::of(pan.settings.temperature))
             .set("instrument_seed", whole(pan.settings.instrument_seed))
             .set("stereo_width", JsonValue::of(pan.settings.stereo_width))
             .set("mistuning_amount", JsonValue::of(pan.settings.mistuning_amount))
-            .set("pose", of(pan.pose))
-            .set("player", whole(static_cast<long long>(pan.player)))
-            .set("parts", std::move(parts))
-            .set("others", std::move(others));
+            .set("parts", std::move(parts));
     }
 
     static JsonValue of(const Section& section)
@@ -337,11 +351,27 @@ private:
         return read;
     }
 
-    // hand pan `index` of the project (named after it when its name is missing)
-    static handpan::PlacedHandPan hand_pan(const JsonValue& object, std::size_t players, std::size_t index)
+    // instrument `index` of the project (named after it when its name is missing); of the first form, a hand pan
+    static PlacedInstrument instrument(const JsonValue& object, bool first_form, std::size_t players, std::size_t index)
     {
-        handpan::PlacedHandPan read;
-        read.name = text(object, "name", StandNames::instrument(catalogue::HAND_PAN, index));
+        PlacedInstrument read;
+        const std::string kind = first_form ? catalogue::HAND_PAN.id : text(object, "kind", "");
+        if (kind == catalogue::HAND_PAN.id)
+            read.body = hand_pan(object);
+        else
+            throw JsonError(".kind: \"" + kind + "\" is not an instrument this studio plays");
+        read.name = text(object, "name", StandNames::instrument(InstrumentBodies::kind(read.body), index));
+        read.pose = inside("pose", [&] { return pose(member(object, "pose")); });
+        read.player = static_cast<std::size_t>(
+            integer(object, "player", 0, 0, static_cast<long long>(players) - 1));
+        read.others = list<GhostChoice>(object, "others", [](const JsonValue& item) { return spelled(item, GHOSTS); });
+        return read;
+    }
+
+    // what a hand pan is made of
+    static handpan::HandPanBody hand_pan(const JsonValue& object)
+    {
+        handpan::HandPanBody read;
         handpan::Settings& settings = read.settings;
         settings.notes = list<int>(object, "notes", [](const JsonValue& note) {
             return static_cast<int>(integer(note, 0, midi::NOTES - 1));
@@ -354,29 +384,26 @@ private:
             static_cast<unsigned>(integer(object, "instrument_seed", settings.instrument_seed, 0, UINT32_MAX));
         settings.stereo_width = number(object, "stereo_width", settings.stereo_width, 0.0, 1.0);
         settings.mistuning_amount = number(object, "mistuning_amount", settings.mistuning_amount, 0.0, ANY);
-        read.pose = inside("pose", [&] { return pose(member(object, "pose")); });
-        read.player = static_cast<std::size_t>(
-            integer(object, "player", 0, 0, static_cast<long long>(players) - 1));
         const auto fields = static_cast<int>(settings.notes.size());
         read.parts = list<handpan::HandPanPart>(object, "parts",
                                                 [&](const JsonValue& item) { return part(item, fields); });
-        read.others = list<GhostChoice>(object, "others", [](const JsonValue& item) { return spelled(item, GHOSTS); });
         return read;
     }
 
-    static Section section(const JsonValue& object, const std::vector<handpan::PlacedHandPan>& pans)
+    static Section section(const JsonValue& object, const std::vector<PlacedInstrument>& instruments)
     {
         Section read;
         read.name = text(object, "name", read.name);
         std::size_t instrument = 0;
         const auto played = [&](const JsonValue& index) {
-            const long long parts = instrument < pans.size() ? static_cast<long long>(pans[instrument].parts.size()) : 0;
+            const long long parts =
+                instrument < instruments.size() ? PartListEditor::count(instruments[instrument].body) : 0;
             return static_cast<int>(integer(index, Section::NO_PART, parts - 1));
         };
         std::vector<SectionVariant> variants = list<SectionVariant>(object, "variants", [&](const JsonValue& item) {
             SectionVariant variant;
             const std::vector<JsonValue>& parts = item.items();
-            if (parts.size() > pans.size())
+            if (parts.size() > instruments.size())
                 throw JsonError(": more parts than instruments");
             for (instrument = 0; instrument < parts.size(); ++instrument)
                 variant.parts.push_back(inside("[" + std::to_string(instrument) + "]",
@@ -399,10 +426,11 @@ private:
         return read;
     }
 
-    static Conductor conductor(const JsonValue& object, const std::vector<handpan::PlacedHandPan>& pans)
+    static Conductor conductor(const JsonValue& object, const std::vector<PlacedInstrument>& instruments)
     {
         Conductor read;
-        read.sections = list<Section>(object, "sections", [&](const JsonValue& item) { return section(item, pans); });
+        read.sections =
+            list<Section>(object, "sections", [&](const JsonValue& item) { return section(item, instruments); });
         read.loop = boolean(object, "loop", read.loop);
         const int last = static_cast<int>(read.sections.size()) - 1;
         read.selected_first = small(object, "selected_first", read.selected_first, -1, last);

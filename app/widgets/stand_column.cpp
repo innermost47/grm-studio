@@ -15,6 +15,7 @@
 #include "constants/ui/stand.hpp"
 #include "constants/ui/typography.hpp"
 #include "instruments/handpan/scale_finder.hpp"
+#include "modules/instruments/instrument_bodies.hpp"
 
 namespace grms::ui
 {
@@ -63,7 +64,7 @@ std::optional<std::size_t> StandColumn::instrument_of(std::size_t player, std::s
     if (session == nullptr)
         return std::nullopt;
     std::size_t seen = 0;
-    const auto& pans = session->setup().project.hand_pans;
+    const auto& pans = session->setup().project.instruments;
     for (std::size_t i = 0; i < pans.size(); ++i)
         if (pans[i].player == player && seen++ == row)
             return i;
@@ -124,8 +125,8 @@ void StandColumn::wire(std::size_t player)
         const auto instrument = instrument_of(player, row);
         if (session == nullptr || !instrument)
             return;
-        session->remove_hand_pan(*instrument);
-        if (picked_ > *instrument || picked_ >= session->setup().project.hand_pans.size())
+        session->remove_instrument(*instrument);
+        if (picked_ > *instrument || picked_ >= session->setup().project.instruments.size())
             picked_ = picked_ > 0 ? picked_ - 1 : 0;
         changed();
         if (on_pick)
@@ -134,10 +135,11 @@ void StandColumn::wire(std::size_t player)
     card.on_scale = [this, player](std::size_t row, int step) {
         StudioSession* session = audio_.session();
         const auto instrument = instrument_of(player, row);
-        if (session == nullptr || !instrument)
+        const handpan::HandPanBody* pan =
+            session != nullptr && instrument ? session->hand_pan_body(*instrument) : nullptr;
+        if (pan == nullptr)
             return;
-        const std::vector<int>& now = session->setup().project.hand_pans[*instrument].settings.notes;
-        const std::optional<std::vector<int>> notes = handpan::ScaleFinder::stepped(now, step);
+        const std::optional<std::vector<int>> notes = handpan::ScaleFinder::stepped(pan->settings.notes, step);
         if (!notes)
             return;
         session->set_notes(*instrument, *notes);
@@ -147,7 +149,7 @@ void StandColumn::wire(std::size_t player)
         StudioSession* session = audio_.session();
         if (const auto instrument = instrument_of(player, row); session != nullptr && instrument)
         {
-            session->rename_hand_pan(*instrument, name.toStdString());
+            session->rename_instrument(*instrument, name.toStdString());
             changed();
         }
     };
@@ -168,24 +170,28 @@ void StandColumn::refresh()
     if (session != nullptr)
     {
         const StudioProject& project = session->setup().project;
-        picked_ = std::min(picked_, project.hand_pans.empty() ? 0 : project.hand_pans.size() - 1);
+        picked_ = std::min(picked_, project.instruments.empty() ? 0 : project.instruments.size() - 1);
         const std::size_t points = StudioSession::points_of(handpan::D_KURD.size());
         for (std::size_t p = 0; p < players; ++p)
         {
             PlayerCard::Shown shown;
             shown.name = project.players[p].name;
             shown.posture = posture_of(project.players[p].posture);
-            for (const handpan::PlacedHandPan& pan : project.hand_pans) // its first instrument on a stand
-                if (pan.player == p && !pan.settings.on_lap)
+            for (const PlacedInstrument& pan : project.instruments) // its first instrument on a stand
+                if (pan.player == p && !InstrumentBodies::on_body(pan.body))
                 {
                     shown.stand = "stand " + juce::String(pan.pose.position.z, 2) + " m";
                     break;
                 }
             shown.removable = players > 1;
-            for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
-                if (project.hand_pans[i].player == p)
-                    shown.rows.push_back({project.hand_pans[i].name, scale_of(project.hand_pans[i].settings.notes),
+            for (std::size_t i = 0; i < project.instruments.size(); ++i)
+                if (project.instruments[i].player == p)
+                {
+                    const handpan::HandPanBody* pan = session->hand_pan_body(i);
+                    shown.rows.push_back({project.instruments[i].name,
+                                          pan != nullptr ? scale_of(pan->settings.notes) : juce::String(),
                                           i == picked_, session->loaded(i)});
+                }
             shown.adds = catalogue::HAND_PAN.name;
             shown.refusal = AdmissionText::of(session->admit(p, catalogue::HAND_PAN, points), catalogue::HAND_PAN,
                                               session->capacity());

@@ -41,9 +41,9 @@ void RollNavigator::show(std::size_t instrument, int section, int variant)
         for (std::size_t p = 0; p < project.players.size(); ++p)
         {
             rows_.push_back({Kind::player, juce::String::fromUTF8(project.players[p].name.c_str())});
-            for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
-                if (project.hand_pans[i].player == p)
-                    rows_.push_back({Kind::instrument, juce::String::fromUTF8(project.hand_pans[i].name.c_str()), -1,
+            for (std::size_t i = 0; i < project.instruments.size(); ++i)
+                if (project.instruments[i].player == p)
+                    rows_.push_back({Kind::instrument, juce::String::fromUTF8(project.instruments[i].name.c_str()), -1,
                                      0, i});
         }
     }

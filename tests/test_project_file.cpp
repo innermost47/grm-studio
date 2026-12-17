@@ -2,16 +2,18 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A project saved and opened again (session/project/project_file.hpp; Anthony, 16/12/2026): the same project, to the
-// last bit (room, air, head, listener, players with their names, places and postures, named hand pans with their parts and every kind of hit, cards with their
-// variants and order, loop, tempo); a member missing at its default; a file of another kind, of a newer form, or with
-// a part, field, variant or player that does not exist refused, saying where; saved over the last file, nothing left
-// beside it.
+// last bit (room, air, head, listener, players with their names, places and postures, named instruments of their kind,
+// hand pans with their parts and every kind of hit, cards with their variants and order, loop, tempo); a member
+// missing at its default; a project of the first form (hand pans, 17/12/2026) read the same; a file of another kind,
+// of a newer form, or with a part, field, variant, player or instrument kind that does not exist refused, saying
+// where; saved over the last file, nothing left beside it.
 #include <filesystem>
 #include <fstream>
 #include <string>
 
 #include "models/studio_project.hpp"
 #include "session/project/project_file.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -32,12 +34,12 @@ StudioProject a_project()
     p.listener = {{0.1, -0.2, 1.2}, 187.25, -3.0, 0.5};
     p.players = {Player{"Percussion", PlayerHands{}, {{1.0, 2.0, 0.0}, 30.0}, Posture::standing},
                  Player{"Player 2", PlayerHands{Handedness::left_handed, 0.8, 9.5}, {}, Posture::seated}};
-    handpan::PlacedHandPan kurd;
-    kurd.settings.notes = {50, 57, 58, 60, 62, 64, 65, 67, 69};
-    kurd.settings.on_lap = true;
-    kurd.settings.instrument_seed = 4000000000u;
-    kurd.settings.stereo_width = 1.0 / 3.0;
-    kurd.settings.mistuning_amount = 0.1;
+    PlacedInstrument kurd;
+    test::pan(kurd).settings.notes = {50, 57, 58, 60, 62, 64, 65, 67, 69};
+    test::pan(kurd).settings.on_lap = true;
+    test::pan(kurd).settings.instrument_seed = 4000000000u;
+    test::pan(kurd).settings.stereo_width = 1.0 / 3.0;
+    test::pan(kurd).settings.mistuning_amount = 0.1;
     kurd.pose = {{1.5, -0.4, 0.8}, 180.0, 10.0, 0.0};
     handpan::HandPanPart groove{"Groove", {}};
     groove.pattern.signature = {6, 8};
@@ -48,13 +50,13 @@ StudioProject a_project()
                            {5, 2, 0.5, -0.5, 0.5, HandChoice::right, handpan::HitKind::muted, 3, 0.75},
                            {11, 7, 0.0, 0.0, 0.6, HandChoice::automatic, handpan::HitKind::harmonic_fifth, 2, 0.4},
                            {23, 8, 0.25, 0.0, 0.7, HandChoice::automatic, handpan::HitKind::harmonic_octave, 1, 1.0}};
-    kurd.parts = {groove, {"Fill", {}}};
-    handpan::PlacedHandPan celtic;
-    celtic.settings.notes = {50, 57, 60, 62, 64, 65, 67, 69, 72};
+    test::pan(kurd).parts = {groove, {"Fill", {}}};
+    PlacedInstrument celtic;
+    test::pan(celtic).settings.notes = {50, 57, 60, 62, 64, 65, 67, 69, 72};
     celtic.pose = {{2.0, 1.1, 0.8}, -90.0, 0.0, 0.0};
     celtic.player = 1;
     kurd.others = {GhostChoice::nearby, GhostChoice::hidden}; // what its roll shows of the celtic
-    p.hand_pans = {kurd, celtic};
+    p.instruments = {kurd, celtic};
     Section intro;
     intro.name = "Intro";
     intro.variants = {{{0, Section::NO_PART}}};
@@ -103,8 +105,9 @@ int main()
     const std::string written = ProjectFile::write(project);
     report.expect(ProjectFile::read(written) == project && ProjectFile::write(ProjectFile::read(written)) == written,
                   "the project read back the same, to the last bit, and written the same again");
-    report.expect(written.starts_with("{\n  \"format\": \"GRM Studio project\",\n  \"version\": 1,\n"),
-                  "the file says what it is and its form's version first");
+    report.expect(written.starts_with("{\n  \"format\": \"GRM Studio project\",\n  \"version\": 2,\n") &&
+                      written.find("\"instruments\": [\n      {\n        \"kind\": \"hand_pan\",") != std::string::npos,
+                  "the file says what it is and its form's version first, each instrument its kind first");
 
     StudioProject defaults;
     defaults.room.size = {8.0, 6.0, 2.8};
@@ -119,14 +122,21 @@ int main()
         " \"players\": [{}, {}], \"hand_pans\": [{\"notes\": [50], \"pose\": {}},"
         " {\"notes\": [50], \"pose\": {}, \"player\": 1}]}}");
     report.expect(unnamed.players.size() == 2 && unnamed.players[1].name == "Player 2" &&
-                      unnamed.players[1].posture == Posture::seated && unnamed.hand_pans.size() == 2 &&
-                      unnamed.hand_pans[1].name == "Hand pan 2",
+                      unnamed.players[1].posture == Posture::seated && unnamed.instruments.size() == 2 &&
+                      unnamed.instruments[1].name == "Hand pan 2",
                   "a player or hand pan with no name named after its place, a player with no posture seated");
+    // the same project as the first form wrote it: hand pans, no kind
+    std::string hand_pans = replaced(written, "\"version\": 2", "\"version\": 1");
+    hand_pans = replaced(hand_pans, "\"instruments\":", "\"hand_pans\":");
+    for (std::size_t at; (at = hand_pans.find("\"kind\": \"hand_pan\",")) != std::string::npos;)
+        hand_pans.erase(at, std::string("\"kind\": \"hand_pan\",").size());
+    report.expect(ProjectFile::read(hand_pans) == project,
+                  "a project of the first form read the same: its hand pans the instruments");
 
     report.expect(refusal("{\"format\": \"something else\", \"version\": 1, \"project\": {}}") ==
                           "not a GRM Studio project" &&
                       refusal("[]") == "not a GRM Studio project" &&
-                      refusal("{\"format\": \"GRM Studio project\", \"version\": 2, \"project\": {}}")
+                      refusal("{\"format\": \"GRM Studio project\", \"version\": 3, \"project\": {}}")
                           .starts_with("a project saved by a newer GRM Studio"),
                   "a file of another kind, or of a newer form, refused");
 
@@ -135,16 +145,18 @@ int main()
     const std::string no_variant = replaced(written, "[0, 0, 2, 1]", "[0, 0, 3, 1]");
     const std::string no_player = replaced(written, "\"player\": 1", "\"player\": 2");
     const std::string no_kind = replaced(written, "\"kind\": \"muted\"", "\"kind\": \"slapped\"");
-    report.expect(refusal(no_field).starts_with("hand_pans[0].parts[0].hits[4].field: ") &&
+    const std::string no_instrument = replaced(written, "\"kind\": \"hand_pan\"", "\"kind\": \"theremin\"");
+    report.expect(refusal(no_field).starts_with("instruments[0].parts[0].hits[4].field: ") &&
                       refusal(no_part).starts_with("conductor.sections[1].variants[1][0]: ") &&
                       refusal(no_variant).starts_with("conductor.sections[1].order[2]: ") &&
-                      refusal(no_player).starts_with("hand_pans[1].player: ") &&
-                      refusal(no_kind).starts_with("hand_pans[0].parts[0].hits[2].kind: "),
-                  "a field, part, variant, player or kind that does not exist refused, saying where (" +
-                      refusal(no_part) + ")");
+                      refusal(no_player).starts_with("instruments[1].player: ") &&
+                      refusal(no_kind).starts_with("instruments[0].parts[0].hits[2].kind: ") &&
+                      refusal(no_instrument).starts_with("instruments[0].kind: "),
+                  "a field, part, variant, player, hit or instrument kind that does not exist refused, saying where (" +
+                      refusal(no_instrument) + ")");
     report.expect(refusal(replaced(written, "\"tempo\": 103.5", "\"tempo\": 1000")).starts_with("tempo: ") &&
                       refusal(replaced(written, "\"bars\": 2,\n            \"hits\"", "\"bars\": 0,\n            \"hits\""))
-                          .starts_with("hand_pans[0].parts[0].bars: ") &&
+                          .starts_with("instruments[0].parts[0].bars: ") &&
                       refusal(replaced(written, "\"signature\": [7, 8]", "\"signature\": [7, 6]"))
                           .starts_with("conductor.sections[1].signature: "),
                   "a value out of its range refused (tempo, bars, the beat's note)");

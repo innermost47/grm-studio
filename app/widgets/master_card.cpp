@@ -46,13 +46,13 @@ void MasterCard::refresh()
         columns_ = SongCompiler::repeats(c);
         for (const Section& section : c.sections)
             names_.push_back(juce::String::fromUTF8(section.name.c_str()));
-        for (std::size_t i = 0; i < project.hand_pans.size(); ++i)
+        for (std::size_t i = 0; i < project.instruments.size(); ++i)
         {
-            const handpan::PlacedHandPan& pan = project.hand_pans[i];
-            instruments_.push_back(juce::String::fromUTF8(pan.name.c_str()));
+            const PlacedInstrument& placed = project.instruments[i];
+            instruments_.push_back(juce::String::fromUTF8(placed.name.c_str()));
             std::vector<juce::String> named;
-            for (const handpan::HandPanPart& part : pan.parts)
-                named.push_back(juce::String::fromUTF8(part.name.c_str()));
+            for (int part = 0; part < PartListEditor::count(placed.body); ++part)
+                named.push_back(juce::String::fromUTF8(PartListEditor::name(placed.body, part).c_str()));
             part_names_.push_back(std::move(named));
             std::vector<int> played;
             for (const RepeatSpan& column : columns_)

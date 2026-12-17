@@ -55,8 +55,10 @@
 #include "models/section.hpp"
 #include "models/shoebox_room.hpp"
 #include "session/conductor/song_compiler.hpp"
+#include "session/parts/part_list_editor.hpp"
 #include "support/mouse_events.hpp"
 #include "support/simulated_studio.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -123,7 +125,7 @@ int main()
         const juce::Point<float> first_row = row_point(0);
         strip.mouseDoubleClick(test::mouse(verse, first_row, first_row, test::LEFT, false, 2));
         ui::HandPanRollPanel& panel = view.roll_panel();
-        const std::vector<handpan::HandPanPart>& parts = session.setup().project.hand_pans[0].parts;
+        const std::vector<handpan::HandPanPart>& parts = test::pan(session.setup().project.instruments[0]).parts;
         report.expect(parts.size() == 2 && session.setup().project.conductor.sections[1].part_of(0) == 1 &&
                           panel.section() == 1 && panel.roll().part() == 1,
                       "a double click on a rest row: a new part played there, composed");
@@ -134,7 +136,7 @@ int main()
         report.expect(session.transport().shown_beat() < 1.0, "the card played from its start");
 
         panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({4, 2}); });
-        report.expect(session.setup().project.hand_pans[0].parts[1].pattern.hits.size() == 1,
+        report.expect(test::pan(session.setup().project.instruments[0]).parts[1].pattern.hits.size() == 1,
                       "a hit drawn: in the card's part at once");
         run(6.0); // longer than the piece: the clock runs on, looped on the card
         panel.leave();
@@ -205,13 +207,13 @@ int main()
         const Section& varied = session.setup().project.conductor.sections[0];
         const int copy = varied.part_of(0, 1);
         report.expect(varied.variant_count() == 2 && strip.shown_variant(0) == 1 && copy >= 0 &&
-                          session.setup().project.hand_pans[0].parts[static_cast<std::size_t>(copy)].name == "Groove B",
+                          PartListEditor::name(session.setup().project.instruments[0].body, copy) == "Groove B",
                       "a card's variant made: a copy of its parts, shown");
         strip.compose_row(0, 0);
         panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({14, 5}); });
         report.expect(panel.section() == 0 && panel.roll().part() == copy &&
                           session.listening() == Listening{0, Listening::TUTTI, 1} &&
-                          session.setup().project.hand_pans[0].parts[0].pattern.hits.size() == 2,
+                          test::pan(session.setup().project.instruments[0]).parts[0].pattern.hits.size() == 2,
                       "the variant composed: its copy changed alone, it alone looped");
         strip.card(0)->on_order(1, 1);
         report.expect(session.setup().project.conductor.sections[0].variant_at(1) == 1,
@@ -286,28 +288,28 @@ int main()
             room.mouseUp(test::mouse(room, to, from, mods, true));
             guided += shown && !room.guiding() ? 1 : 0;
         };
-        const Pose stood = project.players[0].place, held = project.hand_pans[0].pose;
+        const Pose stood = project.players[0].place, held = project.instruments[0].pose;
         drag(shift, {60.0f, 0.0f});
         const bool turned_stand = project.players[0].place.position == stood.position &&
                                   project.players[0].place.yaw != stood.yaw &&
-                                  project.hand_pans[0].pose.yaw != held.yaw;
+                                  project.instruments[0].pose.yaw != held.yaw;
         view.undo();
-        report.expect(turned_stand && project.players[0].place == stood && project.hand_pans[0].pose == held,
+        report.expect(turned_stand && project.players[0].place == stood && project.instruments[0].pose == held,
                       "an instrument Shift-dragged: its player turned where they stand, the stand with them; one "
                       "step undone");
 
         // Ctrl-dragged up: raised on its stand, once its player stands
         session.set_posture(0, Posture::standing);
         view.refresh();
-        const double standing = project.hand_pans[0].pose.position.z;
+        const double standing = project.instruments[0].pose.position.z;
         drag(ctrl, {0.0f, -20.0f});
-        const bool raised = project.hand_pans[0].pose.position.z > standing &&
+        const bool raised = project.instruments[0].pose.position.z > standing &&
                             project.players[0].place.position == stood.position;
         view.undo();
         drag(ctrl.withFlags(juce::ModifierKeys::altModifier), {0.0f, -20.0f});
-        const bool lifted = project.hand_pans[0].pose.position.z > standing;
+        const bool lifted = project.instruments[0].pose.position.z > standing;
         view.undo();
-        report.expect(raised && lifted && project.hand_pans[0].pose.position.z == standing,
+        report.expect(raised && lifted && project.instruments[0].pose.position.z == standing,
                       "an instrument Ctrl-dragged up: raised on its stand, its player where they were; with Alt too, "
                       "its whole stand; each one step undone");
         drag(juce::ModifierKeys::leftButtonModifier, {30.0f, 10.0f});
@@ -320,11 +322,12 @@ int main()
         run(0.05);
         report.expect(!session.transport().shown_playing() &&
                           view.room().state(0) ==
-                              juce::String(handpan::ScaleFinder::name(project.hand_pans[0].settings.notes)),
+                              juce::String(
+                                  handpan::ScaleFinder::name(test::pan(project.instruments[0]).settings.notes)),
                       "over the instrument in the room, stopped: its scale");
 
         // a second hand pan: picked by a click on its row of a card, then the first by a click on it in the room
-        const auto added = session.add_hand_pan(session.add_player(), project.hand_pans[0].settings.notes);
+        const auto added = session.add_hand_pan(session.add_player(), test::pan(project.instruments[0]).settings.notes);
         view.refresh();
         const juce::Point<float> second_row = row_point(1);
         strip.mouseDown(test::mouse(*strip.card(0), second_row, second_row, test::LEFT, false));
@@ -374,11 +377,11 @@ int main()
         const bool editing = header.parts().editor().isVisible();
         header.parts().editor().setText("Renamed", juce::dontSendNotification);
         header.parts().editor().onReturnKey();
-        const bool renamed = session.setup().project.hand_pans[1].parts[1].name == "Renamed" &&
+        const bool renamed = test::pan(session.setup().project.instruments[1]).parts[1].name == "Renamed" &&
                              header.parts().text() == "Renamed" && !header.parts().editor().isVisible();
-        const int bars = session.setup().project.hand_pans[1].parts[1].pattern.bars;
+        const int bars = test::pan(session.setup().project.instruments[1]).parts[1].pattern.bars;
         header.bars().on_step(1);
-        const int more = session.setup().project.hand_pans[1].parts[1].pattern.bars;
+        const int more = test::pan(session.setup().project.instruments[1]).parts[1].pattern.bars;
         report.expect(named && stepped && last_held && editing && renamed && more > bars &&
                           header.bars().text() == ui::MusicText::bars(more),
                       "the roll's header: the part stepped in place and played by the card, renamed by its pencil, "

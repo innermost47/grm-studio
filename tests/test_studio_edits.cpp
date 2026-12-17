@@ -22,6 +22,7 @@
 #include "session/conductor/conductor_editor.hpp"
 #include "support/mouse_events.hpp"
 #include "support/simulated_studio.hpp"
+#include "support/hand_pan_bodies.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -53,7 +54,7 @@ int main()
         view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
 
         Composition start = session.composition();
-        start.parts = {{{"Groove", handpan::PatternEditor::blank({4, 4}, 1)}}};
+        test::pan(start.instruments[0]).parts = {{"Groove", handpan::PatternEditor::blank({4, 4}, 1)}};
         start.conductor.sections[0].variants = {{{0}}};
         session.set_composition(start);
         Conductor chosen = session.setup().project.conductor;
@@ -61,7 +62,7 @@ int main()
         session.set_conductor(chosen);
         view.refresh();
         const auto cards = [&] { return session.setup().project.conductor.sections.size(); };
-        const auto parts = [&] { return session.setup().project.hand_pans[0].parts.size(); };
+        const auto parts = [&] { return test::pan(session.setup().project.instruments[0]).parts.size(); };
         const auto card_part = [&](std::size_t card) {
             return session.setup().project.conductor.sections[card].part_of(0);
         };
@@ -70,7 +71,7 @@ int main()
         report.expect(cards() == 2 && card_part(1) == 0 && parts() == 1, "Ctrl+D: the card duplicated, the same part");
         view.keyPressed(juce::KeyPress('d', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
         report.expect(cards() == 3 && card_part(2) == 1 && parts() == 2 &&
-                          session.setup().project.hand_pans[0].parts[1].name == "Groove 2",
+                          test::pan(session.setup().project.instruments[0]).parts[1].name == "Groove 2",
                       "Ctrl+Shift+D: the card cloned, its own copy of the part");
         view.keyPressed(CTRL('c'));
         view.keyPressed(CTRL('v'));
@@ -91,7 +92,7 @@ int main()
 
         view.compose(0, 0);
         ui::HandPanRoll& roll = view.roll_panel().roll();
-        const auto hits = [&] { return session.setup().project.hand_pans[0].parts[0].pattern.hits; };
+        const auto hits = [&] { return test::pan(session.setup().project.instruments[0]).parts[0].pattern.hits; };
         const auto press = [&](juce::Point<float> from, juce::Point<float> to) {
             roll.mouseDown(mouse(roll, from, from, LEFT, false));
             if (to != from)

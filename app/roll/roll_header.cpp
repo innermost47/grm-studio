@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "app/style/typefaces.hpp"
@@ -52,30 +53,29 @@ RollHeader::RollHeader(StudioAudio& audio)
             on_back();
     };
     new_part_.onClick = [this] {
-        const int part = part_;
-        set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor& conductor) {
-            const bool any = part >= 0 && part < static_cast<int>(parts.size());
+        const handpan::Pattern* shown = pattern();
+        set_parts([&](InstrumentBody& body, Conductor& conductor) {
             const TimeSignature signature =
-                any ? parts[static_cast<std::size_t>(part)].pattern.signature
-                    : (section_ >= 0 && section_ < static_cast<int>(conductor.sections.size())
-                           ? conductor.sections[static_cast<std::size_t>(section_)].signature
-                           : TimeSignature{});
-            return PartListEditor::add(parts, signature);
+                shown != nullptr ? shown->signature
+                                 : (section_ >= 0 && section_ < static_cast<int>(conductor.sections.size())
+                                        ? conductor.sections[static_cast<std::size_t>(section_)].signature
+                                        : TimeSignature{});
+            return PartListEditor::add(body, signature);
         });
     };
     duplicate_.onClick = [this] {
         const int part = part_;
-        set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor&) { return PartListEditor::duplicate(parts, part); });
+        set_parts([&](InstrumentBody& body, Conductor&) { return PartListEditor::duplicate(body, part); });
     };
     remove_.onClick = [this] {
         const int part = part_;
         const std::size_t instrument = instrument_;
         RemovalQuestion::ask(*this, "Remove the part " + parts_.text() + "? The cards that play it rest instead.",
                              [this, part, instrument] {
-                                 set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor& conductor) {
-                                     PartListEditor::remove(parts, conductor, instrument, part);
-                                     return parts.empty() ? Section::NO_PART
-                                                          : std::min(part, static_cast<int>(parts.size()) - 1);
+                                 set_parts([&](InstrumentBody& body, Conductor& conductor) {
+                                     PartListEditor::remove(body, conductor, instrument, part);
+                                     const int left = PartListEditor::count(body);
+                                     return left == 0 ? Section::NO_PART : std::min(part, left - 1);
                                  });
                              });
     };
@@ -85,18 +85,19 @@ RollHeader::RollHeader(StudioAudio& audio)
     };
     parts_.on_step = [this](int step) {
         StudioSession* session = audio_.session();
-        if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size() || part_ < 0)
+        if (session == nullptr || instrument_ >= session->setup().project.instruments.size() || part_ < 0)
             return;
-        const std::size_t count = session->setup().project.hand_pans[instrument_].parts.size();
+        const auto count =
+            static_cast<std::size_t>(PartListEditor::count(session->setup().project.instruments[instrument_].body));
         const auto chosen = static_cast<int>(ChoiceSteps::stepped(count, static_cast<std::size_t>(part_), step));
         if (chosen != part_)
-            set_parts([chosen](std::vector<handpan::HandPanPart>&, Conductor&) { return chosen; });
+            set_parts([chosen](InstrumentBody&, Conductor&) { return chosen; });
     };
     parts_.on_rename = [this](const juce::String& typed) {
         const std::string name = typed.toStdString();
         const int renamed = part_;
-        set_parts([&](std::vector<handpan::HandPanPart>& parts, Conductor&) {
-            PartListEditor::rename(parts, renamed, name);
+        set_parts([&](InstrumentBody& body, Conductor&) {
+            PartListEditor::rename(body, renamed, name);
             return renamed;
         });
     };
@@ -118,9 +119,9 @@ RollHeader::RollHeader(StudioAudio& audio)
     };
     left_handed_.onClick = [this] {
         StudioSession* session = audio_.session();
-        if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
+        if (session == nullptr || instrument_ >= session->setup().project.instruments.size())
             return;
-        const std::size_t player = session->setup().project.hand_pans[instrument_].player;
+        const std::size_t player = session->setup().project.instruments[instrument_].player;
         PlayerHands hands = session->setup().project.players.at(player).hands;
         hands.handedness = left_handed_.getToggleState() ? Handedness::left_handed : Handedness::right_handed;
         session->set_player(player, hands);
@@ -137,9 +138,9 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
     part_ = part;
     solo_.setToggleState(solo, juce::dontSendNotification);
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size())
+    if (session == nullptr || instrument >= session->setup().project.instruments.size())
         return;
-    const handpan::PlacedHandPan& pan = session->setup().project.hand_pans[instrument];
+    const PlacedInstrument& pan = session->setup().project.instruments[instrument];
     const std::vector<Section>& sections = session->setup().project.conductor.sections;
     juce::String card;
     if (section >= 0 && section < static_cast<int>(sections.size()))
@@ -151,7 +152,7 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
     }
     title_.setText(card + InstrumentName::of(pan), juce::dontSendNotification);
     const handpan::Pattern* shown = pattern();
-    parts_.show(shown != nullptr ? juce::String(pan.parts[static_cast<std::size_t>(part)].name) : juce::String("rest"),
+    parts_.show(shown != nullptr ? juce::String(PartListEditor::name(pan.body, part)) : juce::String("rest"),
                 shown == nullptr);
     bars_.show(shown != nullptr ? MusicText::bars(shown->bars) : juce::String(), shown == nullptr);
     signature_.show(shown != nullptr ? MusicText::signature(shown->signature) : juce::String(), shown == nullptr);
@@ -165,25 +166,26 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
 const handpan::Pattern* RollHeader::pattern() const
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
+    const handpan::HandPanBody* pan = session != nullptr ? session->hand_pan_body(instrument_) : nullptr;
+    if (pan == nullptr)
         return nullptr;
-    const std::vector<handpan::HandPanPart>& parts = session->setup().project.hand_pans[instrument_].parts;
+    const std::vector<handpan::HandPanPart>& parts = pan->parts;
     return part_ >= 0 && part_ < static_cast<int>(parts.size()) ? &parts[static_cast<std::size_t>(part_)].pattern
                                                                 : nullptr;
 }
 
-void RollHeader::set_parts(const std::function<int(std::vector<handpan::HandPanPart>&, Conductor&)>& edit)
+void RollHeader::set_parts(const std::function<int(InstrumentBody&, Conductor&)>& edit)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument_ >= session->setup().project.hand_pans.size())
+    if (session == nullptr || instrument_ >= session->setup().project.instruments.size())
         return;
-    std::vector<handpan::HandPanPart> parts = session->setup().project.hand_pans[instrument_].parts;
+    InstrumentBody body = session->setup().project.instruments[instrument_].body;
     Conductor conductor = session->setup().project.conductor;
-    const int shown = edit(parts, conductor);
+    const int shown = edit(body, conductor);
     ConductorEditor::set_part(conductor, section_, instrument_, shown, variant_); // the card plays the part composed
     if (conductor != session->setup().project.conductor)
         session->set_conductor(conductor);
-    session->set_parts(instrument_, parts);
+    std::visit([&](const auto& edited) { session->set_parts(instrument_, edited.parts); }, body);
     if (on_changed)
         on_changed();
     if (on_part)

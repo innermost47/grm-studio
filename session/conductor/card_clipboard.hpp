@@ -49,8 +49,8 @@ public:
         for (Section& section : pasted)
             for (SectionVariant& variant : section.variants)
                 for (std::size_t i = 0; i < variant.parts.size(); ++i)
-                    if (i >= composition.parts.size() ||
-                        variant.parts[i] >= static_cast<int>(composition.parts[i].size()))
+                    if (i >= composition.instruments.size() ||
+                        variant.parts[i] >= PartListEditor::count(composition.instruments[i].body))
                         variant.parts[i] = Section::NO_PART;
         insert(composition.conductor, std::move(pasted));
         return true;
@@ -74,10 +74,10 @@ public:
             return false;
         std::vector<Section> clones(conductor.sections.begin() + conductor.selected_first,
                                     conductor.sections.begin() + conductor.selected_last + 1);
-        std::vector<std::map<int, int>> copied(composition.parts.size()); // a part's copy, by instrument
+        std::vector<std::map<int, int>> copied(composition.instruments.size()); // a part's copy, by instrument
         for (Section& section : clones)
             for (SectionVariant& variant : section.variants)
-                for (std::size_t i = 0; i < variant.parts.size() && i < composition.parts.size(); ++i)
+                for (std::size_t i = 0; i < variant.parts.size() && i < composition.instruments.size(); ++i)
                 {
                     int& part = variant.parts[i];
                     if (part == Section::NO_PART)
@@ -85,10 +85,9 @@ public:
                     auto found = copied[i].find(part);
                     if (found == copied[i].end())
                     {
-                        std::vector<handpan::HandPanPart>& parts = composition.parts[i];
-                        const int copy = part < static_cast<int>(parts.size())
-                                             ? PartListEditor::copy_as(parts, part,
-                                                                       parts[static_cast<std::size_t>(part)].name)
+                        InstrumentBody& body = composition.instruments[i].body;
+                        const int copy = part < PartListEditor::count(body)
+                                             ? PartListEditor::copy_as(body, part, PartListEditor::name(body, part))
                                              : Section::NO_PART;
                         found = copied[i].emplace(part, copy).first;
                     }

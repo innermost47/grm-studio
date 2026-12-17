@@ -48,7 +48,7 @@ HandPanRollPanel::HandPanRollPanel(StudioAudio& audio)
 void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || instrument >= session->setup().project.hand_pans.size() || section < 0 ||
+    if (session == nullptr || session->hand_pan_body(instrument) == nullptr || section < 0 ||
         section >= static_cast<int>(session->setup().project.conductor.sections.size()))
         return;
     instrument_ = instrument;

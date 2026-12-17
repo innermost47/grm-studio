@@ -42,7 +42,8 @@ public:
     void request(const handpan::SolveRequest& request) { worker_.request(request); }
 
     // message thread: blocks until every request made so far is solved (offline renders, tests)
-    void wait_idle() const { worker_.wait_idle(); }
+    void wait_idle() const override { worker_.wait_idle(); }
+    bool solved() const override { return worker_.shown_model() != nullptr; }
 
     // message thread: the last instrument solved (null before the first)
     std::shared_ptr<const handpan::HandpanModel> model() const { return worker_.shown_model(); }

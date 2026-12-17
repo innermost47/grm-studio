@@ -237,7 +237,7 @@ void InstrumentPanel::paint(juce::Graphics& g)
     g.setFont(Typefaces::get().body(typography::BODY));
     g.drawText(juce::String::fromUTF8("steel \xc2\xb7 ") + juce::String(static_cast<int>(fields)) +
                    juce::String::fromUTF8(" fields \xc2\xb7 ") +
-                   juce::String(static_cast<int>(StudioSession::points_of(fields))) + " points" +
+                   juce::String(static_cast<int>(StudioSession::points_of(pan->body))) + " points" +
                    (session->loaded(instrument_) ? juce::String() : juce::String::fromUTF8(" \xc2\xb7 not played")),
                juce::Rectangle<float>(area.getX(), y, area.getWidth(), typography::BODY + spacing::SM),
                juce::Justification::centredLeft);

@@ -39,13 +39,21 @@ public:
     }
 
     // message thread: who plays, from the next block on
-    void set_hands(const PlayerHands& hands) { hands_box_.post(std::make_unique<PlayerHands>(hands)); }
+    void set_hands(const PlayerHands& hands) override { hands_box_.post(std::make_unique<PlayerHands>(hands)); }
 
     // message thread: where each field of each hand pan stands, from the next block on
-    void set_reach(const PlayerReach& reach) { reach_box_.post(std::make_unique<PlayerReach>(reach)); }
+    void set_reach(const PlayerReach& reach) override { reach_box_.post(std::make_unique<PlayerReach>(reach)); }
 
     // message thread: the hands each hand pan is played with, from the next block on
-    void set_limbs(const StandLimbs& limbs) { limbs_box_.post(std::make_unique<StandLimbs>(limbs)); }
+    void set_limbs(const StandLimbs& limbs) override { limbs_box_.post(std::make_unique<StandLimbs>(limbs)); }
+
+    bool has_note(int note) const override
+    {
+        for (std::size_t p = 0; p < pans_.count(); ++p)
+            if (pans_.sound(p) != nullptr && pans_.sound(p)->field_of(note) >= 0)
+                return true;
+        return false;
+    }
 
     const std::vector<std::size_t>& instruments() const override { return pans_.instruments; }
 

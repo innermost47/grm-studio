@@ -356,7 +356,7 @@ void StudioView::choose_loaded()
     {
         const PlacedInstrument& pan = project.instruments[i];
         const handpan::Settings& settings = std::get<handpan::HandPanBody>(pan.body).settings;
-        const std::size_t points = StudioSession::points_of(settings.notes.size());
+        const std::size_t points = StudioSession::points_of(pan.body);
         const std::string scale = handpan::ScaleFinder::name(settings.notes);
         LoadCard::Shown shown{pan.name, scale.empty() ? juce::String("custom scale") : juce::String(scale),
                               project.players.at(pan.player).name, static_cast<int>(points),

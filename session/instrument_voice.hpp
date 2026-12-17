@@ -4,7 +4,8 @@
 // An instrument as the audio graph plays it (session/audio_graph.hpp): one output per point it radiates from, the
 // newest model its solver posted, taken at the start of a block; its player (session/instrument_player.hpp) plays it. On the audio thread it never
 // allocates, locks or solves; on the message thread it tells where its points are, in its own axes, and the modes the
-// room's air may couple to another instrument's (session/sympathy/air_sympathy.hpp; none by default).
+// room's air may couple to another instrument's (session/sympathy/air_sympathy.hpp; none by default), and whether
+// what its solver was last asked is solved (a voice without a solver always is).
 #pragma once
 
 #include <complex>
@@ -24,6 +25,10 @@ public:
     // message thread: the points it radiates from, in its own axes (models/instrument_placement.hpp); none before its
     // first model
     virtual std::vector<SourcePlacement> points() const = 0;
+
+    // message thread: blocks until what its solver was asked is solved; whether it solved (a model to play)
+    virtual void wait_idle() const {}
+    virtual bool solved() const { return true; }
 
     // the most points it may radiate from, whatever its model (the graph's buffers are sized once)
     virtual int max_points() const = 0;

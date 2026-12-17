@@ -15,6 +15,7 @@
 #include "constants/ui/stand.hpp"
 #include "constants/ui/typography.hpp"
 #include "instruments/handpan/scale_finder.hpp"
+#include "session/kinds/hand_pan_session.hpp"
 #include "modules/instruments/instrument_bodies.hpp"
 
 namespace grms::ui
@@ -171,7 +172,7 @@ void StandColumn::refresh()
     {
         const StudioProject& project = session->setup().project;
         picked_ = std::min(picked_, project.instruments.empty() ? 0 : project.instruments.size() - 1);
-        const std::size_t points = StudioSession::points_of(handpan::D_KURD.size());
+        const std::size_t points = HandPanSession::points(handpan::D_KURD.size());
         for (std::size_t p = 0; p < players; ++p)
         {
             PlayerCard::Shown shown;

@@ -33,6 +33,7 @@
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/conductor.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
+#include "session/kinds/hand_pan_session.hpp"
 #include "models/conductor.hpp"
 #include "models/section_variant.hpp"
 #include "models/handpan/hand_pan_part.hpp"
@@ -234,7 +235,7 @@ int main()
         // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)
         grms::StudioSetup smaller = session.setup();
         const auto points = static_cast<std::size_t>(
-            PLAYED_PANS * static_cast<double>(grms::StudioSession::points_of(grms::handpan::D_KURD.size())));
+            PLAYED_PANS * static_cast<double>(grms::HandPanSession::points(grms::handpan::D_KURD.size())));
         smaller.scene_share *= session.load(points);
         grms::ui::StudioAudio small_audio(smaller, false);
         small_audio.open_now(RATE, BLOCK);

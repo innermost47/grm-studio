@@ -36,6 +36,7 @@
 #include "models/stand_plan.hpp"
 #include "models/studio_setup.hpp"
 #include "modules/players/two_hands.hpp"
+#include "session/kinds/hand_pan_session.hpp"
 #include "session/studio_session.hpp"
 #include "support/simulated_machine.hpp"
 #include "support/hand_pan_bodies.hpp"
@@ -354,7 +355,7 @@ int main()
     report.expect(unplayed, "a hand pan no player of the session plays is refused");
 
     // the stand changed while the graph plays: one step of the history each way
-    const std::size_t pan_points_kurd = StudioSession::points_of(handpan::D_KURD.size());
+    const std::size_t pan_points_kurd = HandPanSession::points(handpan::D_KURD.size());
     StudioSession edited(GRMS_SADIE2_DIR, setup);
     edited.wait_idle();
     const bool admitted = edited.admit(0, catalogue::HAND_PAN, pan_points_kurd).admitted();
@@ -393,7 +394,7 @@ int main()
     tight.costs = test::simulated_machine(RATE, BLOCK, tight.threads, 1.0);
     StudioSession small(GRMS_SADIE2_DIR, tight);
     small.wait_idle();
-    const std::size_t pan_points = StudioSession::points_of(handpan::D_KURD.size());
+    const std::size_t pan_points = HandPanSession::points(handpan::D_KURD.size());
     report.expect(small.capacity() >= pan_points && small.capacity() < 2 * pan_points && small.loaded(0) &&
                       !small.loaded(1) && small.load(pan_points) <= 1.0 && small.load(2 * pan_points) > 1.0 &&
                       !small.admit(0, catalogue::HAND_PAN, pan_points).admitted(),

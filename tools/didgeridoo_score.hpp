@@ -28,6 +28,8 @@
 #include <numbers>
 
 #include "constants/didgeridoo/articulation.hpp"
+#include "constants/didgeridoo/calls.hpp"
+#include "constants/didgeridoo/lanes.hpp"
 #include "constants/didgeridoo/player.hpp"
 #include "constants/didgeridoo/shapes.hpp"
 #include "models/didgeridoo/playing.hpp"
@@ -76,7 +78,7 @@ private:
     static constexpr double PI = std::numbers::pi;
     static constexpr double BEAT = 0.5;                         // s, 120 beats a minute
     static constexpr double STEP = BEAT / 4.0;                  // a sixteenth
-    static constexpr double ACCENT = 0.25, ACCENT_DECAY = 0.08; // a beat's push, and how fast it fades (s)
+    static constexpr double ACCENT_DECAY = 0.08; // s, how fast a beat's push fades
     static constexpr double TOOT_HOLD = 0.2; // s, the lips set while the air is stopped
     static constexpr std::array<double, 7> TOOTS{12.5, 13.5, 14.0, 15.0, 35.0, 36.0, 37.0};
     static constexpr double START = 0.2, END = 37.4, RELEASE = 0.4; // s
@@ -84,17 +86,14 @@ private:
     // the howls: when, how long; the voice from low into falsetto and down; the vibrato; the lips lipped down
     static constexpr std::array<double, 2> HOWLS{15.8, 18.1};
     static constexpr double HOWL = 1.9;                                            // s
-    static constexpr double HOWL_LOW = 170.0, HOWL_HIGH = 560.0, HOWL_END = 250.0; // Hz
     static constexpr double VIBRATO = 5.5, VIBRATO_DEPTH = 0.025;                  // Hz, fraction of the pitch
-    static constexpr double LIPPED_DOWN = 0.97; // the lips' tension under the howl's top
     // the kookaburra: syllables at 8 a second, climbing from 360 to 640 Hz, then a chuckle falling to 300 Hz
     static constexpr double CACKLE = 20.25, CACKLE_TOP = 22.2, CHUCKLE_END = 23.8; // s
     static constexpr double SYLLABLE = 0.125;                                      // s
-    static constexpr double CACKLE_LOW = 360.0, CACKLE_HIGH = 640.0, CHUCKLE_LOW = 300.0; // Hz
     // the barks: short, falling, the breath pushed; a growl between them
     static constexpr std::array<double, 4> BARKS{24.3, 24.75, 25.7, 26.1};
-    static constexpr double BARK = 0.18, BARK_HIGH = 330.0, BARK_LOW = 190.0, BARK_PUSH = 0.4;
-    static constexpr double GROWL_FROM = 24.2, GROWL_TO = 26.6, GROWL_DEPTH = 0.45, GROWL_ABOVE = 1.25;
+    static constexpr double BARK = 0.18; // s
+    static constexpr double GROWL_FROM = 24.2, GROWL_TO = 26.6; // s
     // singing over the last groove, a breath between its two phrases
     static constexpr std::array<double, 2> SUNG_FROM{29.0, 31.0};
     static constexpr std::array<double, 2> SUNG_TO{30.7, 32.7};
@@ -155,7 +154,7 @@ private:
         if (!grooving(t))
             return 0.0;
         const double since = std::fmod(t, BEAT);
-        return ACCENT * std::exp(-since / ACCENT_DECAY);
+        return didgeridoo::ACCENT * std::exp(-since / ACCENT_DECAY);
     }
 
     static double waver(double t)
@@ -194,7 +193,7 @@ private:
                 return toot_tension_;
         for (const double howl : HOWLS) // lipped down under the howl's top
             if (in(t, howl, howl + HOWL))
-                return 1.0 - (1.0 - LIPPED_DOWN) * std::sin(PI * ramp(t, howl, howl + HOWL));
+                return 1.0 - didgeridoo::LIPS_BEND * std::sin(PI * ramp(t, howl, howl + HOWL));
         return 1.0;
     }
 
@@ -210,12 +209,15 @@ private:
             if (in(t, bark, bark + BARK)) // out of the growl and back into it
             {
                 const double x = ramp(t, bark, bark + BARK);
-                return {glide(BARK_HIGH, BARK_LOW, smooth(x)), GROWL_DEPTH + (1.0 - GROWL_DEPTH) * std::sin(PI * x),
-                        BARK_PUSH * std::sin(PI * x)};
+                const double depth = didgeridoo::GROWL_DEPTH + (1.0 - didgeridoo::GROWL_DEPTH) * std::sin(PI * x);
+                return {glide(didgeridoo::BARK_HIGH, didgeridoo::BARK_LOW, smooth(x)), depth,
+                        didgeridoo::BARK_PUSH * std::sin(PI * x)};
             }
         if (in(t, GROWL_FROM, GROWL_TO)) // the voice a little above the drone, the folds half closing
-            return voiced({GROWL_ABOVE * drone_ * (1.0 + 0.03 * std::sin(2.0 * PI * 3.0 * t)), GROWL_DEPTH, 0.0}, t,
-                          GROWL_FROM, GROWL_TO);
+        {
+            const double pitch = didgeridoo::GROWL_ABOVE * drone_ * (1.0 + 0.03 * std::sin(2.0 * PI * 3.0 * t));
+            return voiced({pitch, didgeridoo::GROWL_DEPTH, 0.0}, t, GROWL_FROM, GROWL_TO);
+        }
         for (std::size_t phrase = 0; phrase < SUNG_FROM.size(); ++phrase) // a fifth above [W24]
             if (in(t, SUNG_FROM[phrase], SUNG_TO[phrase]))
                 return voiced({drone_ * didgeridoo::SUNG_EXAMPLE_VOICE / didgeridoo::SUNG_EXAMPLE_DRONE, 1.0, 0.0},
@@ -233,15 +235,15 @@ private:
     static Call howling(double since)
     {
         const double rise = HOWL / 3.0, fall = HOWL * 0.6;
-        double pitch = HOWL_HIGH;
+        double pitch = didgeridoo::HOWL_HIGH;
         if (since < rise)
-            pitch = glide(HOWL_LOW, HOWL_HIGH, smooth(since / rise));
+            pitch = glide(didgeridoo::HOWL_LOW, didgeridoo::HOWL_HIGH, smooth(since / rise));
         else if (since >= fall)
-            pitch = glide(HOWL_HIGH, HOWL_END, smooth((since - fall) / (HOWL - fall)));
+            pitch = glide(didgeridoo::HOWL_HIGH, didgeridoo::HOWL_END, smooth((since - fall) / (HOWL - fall)));
         const double vibrato =
             1.0 + VIBRATO_DEPTH * ramp(since, rise * 0.5, rise) * std::sin(2.0 * PI * VIBRATO * since);
         const double swell = std::sin(PI * since / HOWL);
-        return {pitch * vibrato, 0.6 + 0.4 * swell, 0.15 * swell};
+        return {pitch * vibrato, 0.6 + 0.4 * swell, didgeridoo::HOWL_PUSH * swell};
     }
 
     // syllables climbing to the top of the cackle, then a chuckle falling; each one voiced in a burst that bends up
@@ -249,10 +251,11 @@ private:
     static Call cackling(double t)
     {
         const double syllable = std::fmod(t - CACKLE, SYLLABLE) / SYLLABLE;
-        const double burst = std::pow(std::sin(PI * std::min(syllable / 0.7, 1.0)), 2.0);
+        const double burst = std::pow(std::sin(PI * std::min(syllable / didgeridoo::SYLLABLE_OPEN, 1.0)), 2.0);
+        using didgeridoo::CACKLE_HIGH, didgeridoo::CACKLE_LOW, didgeridoo::CHUCKLE_LOW;
         const double pitch = t < CACKLE_TOP ? glide(CACKLE_LOW, CACKLE_HIGH, ramp(t, CACKLE, CACKLE_TOP))
                                             : glide(CACKLE_HIGH, CHUCKLE_LOW, ramp(t, CACKLE_TOP, CHUCKLE_END));
-        return {pitch * (1.0 + 0.08 * std::sin(PI * syllable)), burst, 0.3 * burst};
+        return {pitch * (1.0 + 0.08 * std::sin(PI * syllable)), burst, didgeridoo::CACKLE_PUSH * burst};
     }
 };
 } // namespace grms::tools

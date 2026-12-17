@@ -25,6 +25,7 @@
 #include "constants/parts.hpp"
 #include "constants/transport.hpp"
 #include "kit/json_error.hpp"
+#include "kit/json_reader.hpp"
 #include "kit/json_value.hpp"
 #include "models/ghost_choice.hpp"
 #include "models/studio_project.hpp"
@@ -34,7 +35,7 @@
 
 namespace grms
 {
-class ProjectJson
+class ProjectJson : private JsonReader
 {
 public:
     static JsonValue of(const StudioProject& project)
@@ -133,16 +134,6 @@ private:
 
     // ---- written
 
-    static JsonValue whole(long long value) { return JsonValue::of(static_cast<double>(value)); }
-
-    template <typename E, std::size_t N>
-    static JsonValue name(E value, const std::array<std::pair<E, const char*>, N>& names)
-    {
-        for (const auto& [known, spelled] : names)
-            if (known == value)
-                return JsonValue::of(std::string(spelled));
-        throw JsonError("a value with no name");
-    }
 
     static JsonValue of(const Vector3& v)
     {
@@ -242,117 +233,6 @@ private:
     }
 
     // ---- read
-
-    // what `read` gives, its errors said inside `where`
-    template <typename Read>
-    static auto inside(const std::string& where, Read&& read) -> decltype(read())
-    {
-        try
-        {
-            return read();
-        }
-        catch (const JsonError& e)
-        {
-            const std::string what = e.what();
-            const bool joined = what.starts_with("[") || what.starts_with(".") || what.starts_with(":");
-            throw JsonError(where + (joined ? "" : ".") + what);
-        }
-    }
-
-    // an object's member, or an empty object (every member then at its default) when it has none
-    static const JsonValue& member(const JsonValue& object, const char* key)
-    {
-        static const JsonValue none = JsonValue::object();
-        const JsonValue* found = object.find(key);
-        return found != nullptr ? *found : none;
-    }
-
-    static double number(const JsonValue& object, const char* key, double fallback, double min, double max)
-    {
-        const JsonValue* found = object.find(key);
-        if (found == nullptr)
-            return fallback;
-        return inside(key, [&] {
-            const double value = found->as_number();
-            if (value < min || value > max)
-                throw JsonError(": " + std::to_string(value) + " out of [" + std::to_string(min) + ", " +
-                                std::to_string(max) + "]");
-            return value;
-        });
-    }
-
-    static long long integer(const JsonValue& value, long long min, long long max)
-    {
-        const double number = value.as_number();
-        if (std::floor(number) != number || number < static_cast<double>(min) || number > static_cast<double>(max))
-            throw JsonError(": " + std::to_string(number) + " is not a whole number in [" + std::to_string(min) +
-                            ", " + std::to_string(max) + "]");
-        return static_cast<long long>(number);
-    }
-
-    static long long integer(const JsonValue& object, const char* key, long long fallback, long long min,
-                             long long max)
-    {
-        const JsonValue* found = object.find(key);
-        if (found == nullptr)
-            return fallback;
-        return inside(key, [&] { return integer(*found, min, max); });
-    }
-
-    static int small(const JsonValue& object, const char* key, int fallback, int min, int max)
-    {
-        return static_cast<int>(integer(object, key, fallback, min, max));
-    }
-
-    static bool boolean(const JsonValue& object, const char* key, bool fallback)
-    {
-        const JsonValue* found = object.find(key);
-        return found == nullptr ? fallback : inside(key, [&] { return found->as_bool(); });
-    }
-
-    static std::string text(const JsonValue& object, const char* key, const std::string& fallback)
-    {
-        const JsonValue* found = object.find(key);
-        return found == nullptr ? fallback : inside(key, [&] { return found->as_text(); });
-    }
-
-    template <typename E, std::size_t N>
-    static E choice(const JsonValue& object, const char* key, E fallback,
-                    const std::array<std::pair<E, const char*>, N>& names)
-    {
-        const JsonValue* found = object.find(key);
-        if (found == nullptr)
-            return fallback;
-        return inside(key, [&] { return spelled(*found, names); });
-    }
-
-    // the value `names` spells as `value`
-    template <typename E, std::size_t N>
-    static E spelled(const JsonValue& value, const std::array<std::pair<E, const char*>, N>& names)
-    {
-        const std::string& spelling = value.as_text();
-        for (const auto& [known, spelled_as] : names)
-            if (spelling == spelled_as)
-                return known;
-        throw JsonError(": \"" + spelling + "\" is not one of its names");
-    }
-
-    // an array member's items, each read inside "key[i]" (none when it is missing)
-    template <typename T, typename Read>
-    static std::vector<T> list(const JsonValue& object, const char* key, Read&& read)
-    {
-        std::vector<T> out;
-        const JsonValue* found = object.find(key);
-        if (found == nullptr)
-            return out;
-        inside(key, [&] {
-            const std::vector<JsonValue>& items = found->items();
-            for (std::size_t i = 0; i < items.size(); ++i)
-                out.push_back(inside("[" + std::to_string(i) + "]", [&] { return read(items[i]); }));
-            return 0;
-        });
-        return out;
-    }
 
     static Vector3 vector(const JsonValue& object, const char* key, const Vector3& fallback)
     {

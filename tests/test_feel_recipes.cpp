@@ -33,6 +33,7 @@ constexpr std::size_t K = KNOTS_PER_BEAT;
 class TestInstrument final : public FeelInstrument
 {
 public:
+    std::string_view kind() const override { return "test"; }
     std::span<const LaneSpec> lanes() const override { return specs_; }
     std::span<const LaneShape> shapes(std::size_t) const override { return CommonShapes::all(); }
 

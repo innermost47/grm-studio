@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "instruments/didgeridoo/didgeridoo_lanes.hpp"
@@ -31,6 +32,8 @@ public:
             shapes_[lane].insert(shapes_[lane].end(), own.begin(), own.end());
         }
     }
+
+    std::string_view kind() const override { return "didgeridoo"; }
 
     std::span<const feel::LaneSpec> lanes() const override { return DidgeridooLanes::specs(); }
 

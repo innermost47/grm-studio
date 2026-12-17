@@ -20,6 +20,13 @@ inline constexpr double MOTION_ROUGH = 2.0, MOTION_SMOOTH = 0.35;
 // the bend of a recipe's shape: x^(2^(BEND_POWER bend)), bend from -1 to 1
 inline constexpr double BEND_POWER = 2.0;
 
+// ---- a Feel profile's file (modules/feel/profile_file.hpp): what it says it is, the version of its form, its extension
+inline constexpr const char* PROFILE_FORMAT = "GRM Studio Feel profile";
+inline constexpr int PROFILE_VERSION = 1;
+inline constexpr const char* PROFILE_EXTENSION = ".grmfeel";
+// the largest seed a file holds exactly (a JSON number is a double: integers exact up to 2^53)
+inline constexpr double LARGEST_SEED = 9007199254740992.0;
+
 // ---- the shapes every instrument offers (modules/feel/common_shapes.hpp)
 // "Meter": the weight of each level of the bar (modules/feel/meter_levels.hpp), GRM Guitar's METER_WEIGHTS
 inline constexpr double METER_WEIGHTS[] = {1.0, 0.75, 0.55, 0.3, 0.1};

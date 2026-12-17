@@ -8,6 +8,12 @@
 // What leaves the open end is the bore's transfer of that flow [F06] Eq. (26); the loop gives its rate of change, the
 // volume acceleration a listener hears from a point.
 //
+// The air rushing between the lips is turbulent when they open wide (modules/exciters/turbulence/turbulence_noise.hpp):
+// a jet into a duct with no obstacle in its way, as the glottis's is into the tract, so that its noise is the
+// aspiration's, a pressure in series with the pressure across the lips [SS87] Eqs. (1), (19) (a choice: no
+// measurement of a player's lips gives it); each opening breathes. The lips are solved on the laminar loop
+// (models/didgeridoo/air_flow.hpp): a turbulent drone is a draw, its measures no longer smooth in what is solved.
+//
 // The player (models/didgeridoo/playing.hpp): the pressure behind the tract, the lips' tension (a smaller part of
 // them vibrating: lighter, as stiff, their natural frequency raised, the opening a pressure holds them at kept, the
 // gain K = A / m growing as its square; a choice, no source measures it), the tongue between the
@@ -24,10 +30,13 @@
 #include "instruments/didgeridoo/tongue_modes.hpp"
 #include "models/air_conditions.hpp"
 #include "models/bore_response.hpp"
+#include "models/didgeridoo/air_flow.hpp"
 #include "models/didgeridoo/lip_calibration.hpp"
 #include "models/didgeridoo/playing.hpp"
 #include "models/lip_settings.hpp"
+#include "constants/turbulence.hpp"
 #include "modules/exciters/lips/lip_valve.hpp"
+#include "modules/exciters/turbulence/turbulence_noise.hpp"
 #include "modules/propagation/air_density.hpp"
 #include "modules/resonators/modal_response_player.hpp"
 
@@ -37,10 +46,11 @@ class DidgeridooLoop
 {
 public:
     DidgeridooLoop(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& lips, double sample_rate,
-                   const AirConditions& air = {})
+                   const AirConditions& air = {}, AirFlow air_flow = AirFlow::turbulent)
         : tongues_(tongues),
           lips_{lips.tuning * first_mode(bore), lips.quality, lips.rest_area, lips.gain}, sample_rate_(sample_rate),
-          density_(AirDensity::of(air))
+          density_(AirDensity::of(air)), turbulent_(air_flow == AirFlow::turbulent),
+          turbulence_(turbulence::ASPIRATION_GAIN, turbulence::ASPIRATION_CRITICAL_REYNOLDS, density_, sample_rate)
     {
         bore_.prepare(bore.input, sample_rate);
         radiated_.prepare(bore.radiated, sample_rate);
@@ -76,10 +86,13 @@ public:
             voice_phase_ -= std::floor(voice_phase_);
             area *= folds();
         }
-        // p_M - p_D = p_L - (Z_V + Z_D) U: what is known before this sample's flow, and what the flow takes away
-        const double known = playing_.pressure - tract_.history() - bore_.history();
+        // p_M - p_D + p_n = p_L - (Z_V + Z_D) U + p_n: what is known before this sample's flow, the turbulence's
+        // pressure with it, and what the flow takes away
+        noise_ = turbulent_ ? turbulence_.pressure(area) : 0.0;
+        const double known = playing_.pressure - tract_.history() - bore_.history() + noise_;
         const double drop = tract_.gain() + bore_.gain();
         flow_ = bernoulli(area, known, drop);
+        turbulence_.follow(flow_);
         mouth_ = playing_.pressure - tract_.push(flow_);
         bore_pressure_ = bore_.push(flow_);
         valve_.step(mouth_ - bore_pressure_);
@@ -90,6 +103,7 @@ public:
     }
 
     double flow() const { return flow_; }                    // m3/s through the lips
+    double noise_pressure() const { return noise_; }         // Pa of turbulence across the lips
     double area() const { return valve_.area(); }            // m2
     double mouth_pressure() const { return mouth_; }         // Pa
     double bore_pressure() const { return bore_pressure_; }  // Pa
@@ -129,10 +143,12 @@ private:
     LipSettings lips_;
     double sample_rate_;
     double density_;
+    bool turbulent_;
     Playing playing_{};
     ModalResponsePlayer tract_, bore_, radiated_;
     LipValve valve_;
+    TurbulenceNoise turbulence_;
     double voice_phase_ = 0.0;
-    double flow_ = 0.0, mouth_ = 0.0, bore_pressure_ = 0.0, leaving_ = 0.0;
+    double flow_ = 0.0, noise_ = 0.0, mouth_ = 0.0, bore_pressure_ = 0.0, leaving_ = 0.0;
 };
 } // namespace grms::didgeridoo

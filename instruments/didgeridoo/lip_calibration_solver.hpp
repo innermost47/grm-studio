@@ -77,8 +77,8 @@ public:
             {
                 // the two tongues at once
                 auto tongue_low = std::async(std::launch::async,
-                                             [&] { return DroneProbe::of(bore, tongues, c, 0.0, sample_rate); });
-                LipMotion tongue_high = DroneProbe::of(bore, tongues, c, 1.0, sample_rate);
+                                             [&] { return DroneProbe::of(bore, tongues, c, 0.0, sample_rate, AirFlow::laminar); });
+                LipMotion tongue_high = DroneProbe::of(bore, tongues, c, 1.0, sample_rate, AirFlow::laminar);
                 found = played->emplace(key, std::pair{tongue_high, tongue_low.get()}).first;
             }
             return found->second;

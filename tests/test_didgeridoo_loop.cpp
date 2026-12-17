@@ -4,7 +4,8 @@
 // The didgeridoo's loop with the lips the build solved: a modal response played in time is the response; the lips
 // stepped exactly ring at their natural frequency and settle where the pressure holds them; on the calibration bore,
 // at every sample rate, the drone plays what players' drones measured (frequency, lips closed half the cycle, their
-// widest opening, the fall of its harmonics, flow, mouth pressure).
+// widest opening, the fall of its harmonics, flow, mouth pressure), turbulent as it is heard; the turbulence breathes
+// between the harmonics, only while the lips are open.
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -25,6 +26,7 @@
 #include "modules/resonators/bore_impedance.hpp"
 #include "modules/resonators/bore_modes.hpp"
 #include "modules/resonators/modal_response_player.hpp"
+#include "kit/spectrum_probe.hpp"
 #include "support/sample_rates.hpp"
 #include "support/test_report.hpp"
 
@@ -34,6 +36,8 @@ using namespace grms::didgeridoo;
 namespace
 {
 constexpr double TWO_PI = 2.0 * std::numbers::pi;
+// how far the turbulence lifts the floor between the drone's harmonics at least (dB): a laminar drone has none
+constexpr double BREATH_RISE = 20.0;
 
 // a response played in time answers a sine as the response says, in level and phase
 void check_player(test::TestReport& report)
@@ -136,6 +140,39 @@ void check_drone(test::TestReport& report)
         }
     }
 }
+// the noise floor between the harmonics, 4 to 8 kHz, of a drone a second long after a second of onset
+double breath_floor(const BoreResponse& response, const TongueModes& tongues, AirFlow air_flow, bool& closed_silent)
+{
+    constexpr double FS = 48000.0;
+    DidgeridooLoop loop(response, tongues, SOLVED_LIPS, FS, {}, air_flow);
+    Playing playing;
+    playing.pressure = SOLVED_LIPS.lung_pressure;
+    loop.play(playing);
+    std::vector<float> heard;
+    closed_silent = true;
+    for (int i = 0; i < 2 * static_cast<int>(FS); ++i)
+    {
+        const double area = loop.area(); // the opening this sample's flow goes through
+        const double acceleration = loop.step();
+        closed_silent = closed_silent && (area > 0.0 || loop.noise_pressure() == 0.0);
+        if (i >= static_cast<int>(FS))
+            heard.push_back(static_cast<float>(acceleration));
+    }
+    return SpectrumProbe(heard, FS).floor(4000.0, 8000.0, 0.0, 1.0);
+}
+
+void check_breath(test::TestReport& report)
+{
+    const BoreImpedance bore({{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS});
+    const BoreResponse response = BoreModes::of(bore, BAND_LOW, BAND_HIGH);
+    const TongueModes tongues(VocalTractNetwork::low_tongue(), VocalTractNetwork::high_tongue());
+    bool laminar_silent = false, turbulent_silent = false;
+    const double laminar = breath_floor(response, tongues, AirFlow::laminar, laminar_silent);
+    const double turbulent = breath_floor(response, tongues, AirFlow::turbulent, turbulent_silent);
+    std::printf("  floor between the harmonics, 4-8 kHz: laminar %.1f dB, turbulent %.1f dB\n", laminar, turbulent);
+    report.expect(turbulent - laminar > BREATH_RISE, "the turbulence breathes between the harmonics");
+    report.expect(turbulent_silent, "no turbulence while the lips are closed");
+}
 } // namespace
 
 int main()
@@ -144,5 +181,6 @@ int main()
     check_player(report);
     check_valve(report);
     check_drone(report);
+    check_breath(report);
     return report.finish();
 }

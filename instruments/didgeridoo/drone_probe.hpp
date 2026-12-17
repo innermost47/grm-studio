@@ -26,9 +26,9 @@ public:
     static constexpr double MEASURE = 0.5; // s, about 35 cycles
 
     static LipMotion of(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& calibration,
-                        double tongue, double sample_rate)
+                        double tongue, double sample_rate, AirFlow air_flow = AirFlow::turbulent)
     {
-        DidgeridooLoop loop(bore, tongues, calibration, sample_rate);
+        DidgeridooLoop loop(bore, tongues, calibration, sample_rate, {}, air_flow);
         Playing playing;
         playing.pressure = calibration.lung_pressure;
         playing.tongue = tongue;

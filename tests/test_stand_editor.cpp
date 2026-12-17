@@ -8,12 +8,14 @@
 // instruments, never the last one; moved, their stand following; standing, their stand installed again; raised
 // alone or with the whole stand, only where a human plays (the hands near the elbow); renamed. A didgeridoo beside a
 // hand pan: at the lips, straight before the player (the first of its place), its bore down to the floor, a second
-// refused (one pair of lips); standing, too short to reach the floor at its steepest: on its support, no hand on it.
+// refused (one pair of lips); standing, too short to reach the floor at its steepest: on its support, no hand on it;
+// its bore made longer: off its support, down to the floor again.
 #include <cmath>
 #include <numbers>
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "constants/body.hpp"
@@ -204,5 +206,19 @@ int main()
                       std::fabs(mouth.instruments[0].pose.position.z - StandInstaller::height(BodyPlace::before_hips)) <
                           CLOSE,
                   "standing: the bore at its steepest short of the floor, on its support; the hand pan at the hips");
+
+    // its bore changed: installed again for its length, its wall and tree kept with it
+    didgeridoo::BoreDesign longer;
+    longer.length = 2.0;
+    const bool changed = StandEditor::set_bore(mouth, 1, longer, didgeridoo::BoreWall::termite, 7);
+    const auto& bored = std::get<didgeridoo::DidgeridooBody>(mouth.instruments[1].body);
+    report.expect(changed && bored.design == longer && bored.wall == didgeridoo::BoreWall::termite && bored.tree == 7 &&
+                      !bored.supported &&
+                      std::fabs(2.0 * std::sin(-mouth.instruments[1].pose.pitch * std::numbers::pi / 180.0) -
+                                StandInstaller::height(BodyPlace::standing_lips)) < CLOSE,
+                  "a longer bore: standing, it reaches the floor again, off its support");
+    report.expect(!StandEditor::set_bore(mouth, 1, longer, didgeridoo::BoreWall::termite, 7) &&
+                      !StandEditor::set_bore(mouth, 0, longer, didgeridoo::BoreWall::smooth, 0),
+                  "the same bore again, or a hand pan: nothing changed");
     return report.finish();
 }

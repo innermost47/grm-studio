@@ -12,8 +12,10 @@
 // for each kind of the catalogue: a didgeridoo added to the hand pan's player, its row saying its bore, no stepper; a
 // second one refused, the reason written (one mouth); on the machine that hears one hand pan, the didgeridoo still
 // offered.
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -24,11 +26,14 @@
 #include "app/studio_view.hpp"
 #include "app/room/didgeridoo_figure.hpp"
 #include "app/room/instrument_figures.hpp"
+#include "app/widgets/didgeridoo_controls.hpp"
+#include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/name_label.hpp"
 #include "support/mouse_events.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
+#include "instruments/didgeridoo/bore_designer.hpp"
 #include "models/didgeridoo/didgeridoo_body.hpp"
 #include "constants/ui/load.hpp"
 #include "constants/ui/studio_layout.hpp"
@@ -105,7 +110,7 @@ int main()
         session.wait_idle();
         const bool stepped = test::pan(project.instruments[1]).settings.notes == scale(1) &&
                              second.scale(0).text() == handpan::SCALES[1].name &&
-                             view.panel().scale().text() == handpan::SCALES[1].name;
+                             view.panel().hand_pan()->scale().text() == handpan::SCALES[1].name;
         view.undo();
         report.expect(stepped && test::pan(project.instruments[1]).settings.notes == scale(0) &&
                           second.scale(0).text() == "D Kurd",
@@ -192,28 +197,72 @@ int main()
         const int half = drawn.getWidth() / 2;
         report.expect(inked(0, half / 2) > 0 && inked(drawn.getWidth() - half / 2, drawn.getWidth()) > 0,
                       "its picture: the bore across the card, from one side to the other");
+
+        // its panel: its bore chosen in place, each step held on a worker, the interface never waiting
+        ui::InstrumentPanel& bore_panel = view.panel();
+        bore_panel.pick(1);
+        ui::DidgeridooControls* bore = bore_panel.didgeridoo();
+        const auto design = [&] { return std::get<didgeridoo::DidgeridooBody>(project.instruments[1].body).design; };
+        // (read again each time: the session's instruments are replaced as a whole by each change)
+        report.expect(bore != nullptr && bore_panel.hand_pan() == nullptr && bore->length().text() == "1.50 m" &&
+                          bore->mouth().text() == "40 mm" && bore->end().text() == "90 mm" &&
+                          bore->flare().text() == "1.00 m" && bore->wall().text() == "smooth" &&
+                          !bore->tree().isEnabled(),
+                      "the didgeridoo's panel: its length, its mouth and open end, where it flares, its wall");
+        if (bore != nullptr)
+        {
+            const auto asked_at = std::chrono::steady_clock::now();
+            bore->mouth().on_step(1);
+            const double waited =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - asked_at).count();
+            const bool waiting = bore->holding() && bore->mouth().text() == "42 mm" && design().mouth_diameter == 0.040;
+            bore->wait_held();
+            bore_panel.advance(1.0);
+            didgeridoo::BoreDesign wider;
+            wider.mouth_diameter = 0.042;
+            report.expect(waiting && waited < 50.0 && !bore->holding() &&
+                              design() == didgeridoo::BoreDesigner::held(wider) && bore->mouth().text() == "42 mm",
+                          "a wider mouth: asked at once (" + std::to_string(waited) +
+                              " ms), shown dimmed, held on the worker, then the bore changed");
+            bore->length().on_step(2);
+            bore->wait_held();
+            bore_panel.advance(2.0);
+            const bool longer = std::fabs(design().length - 1.6) < 1e-9 && bore->length().text() == "1.60 m";
+            view.undo();
+            report.expect(longer && std::fabs(design().length - 1.5) < 1e-9 && view.undo() &&
+                              design().mouth_diameter == 0.040,
+                          "its length two steps longer, held at once; each change one step undone");
+            bore_panel.refresh();
+            bore->wall().on_step(1);
+            const auto gnawed = [&] { return std::get<didgeridoo::DidgeridooBody>(project.instruments[1].body); };
+            const bool eaten = gnawed().wall == didgeridoo::BoreWall::termite &&
+                               bore->wall().text() == "termite-eaten" && bore->tree().isEnabled();
+            bore->tree().on_step(1);
+            report.expect(eaten && gnawed().tree == 1 && bore->tree().text() == "1",
+                          "its wall termite-eaten, at once; then another tree");
+        }
         session.remove_instrument(1);
         session.wait_idle();
 
         // the panel, on the first hand pan
         ui::InstrumentPanel& panel = view.panel();
         stand.pick(0);
-        panel.scale().on_step(-1);
+        panel.hand_pan()->scale().on_step(-1);
         session.wait_idle();
         const bool panel_scale = test::pan(project.instruments[0]).settings.notes == scale(handpan::SCALES.size() - 1);
-        panel.scale().on_step(1);
+        panel.hand_pan()->scale().on_step(1);
         const int ding = test::pan(project.instruments[0]).settings.notes[0];
-        panel.note(0).on_step(1);
+        panel.hand_pan()->note(0).on_step(1);
         session.wait_idle();
         report.expect(panel_scale && test::pan(project.instruments[0]).settings.notes[0] == ding + 1 &&
-                          panel.note(0).text() != "D3",
+                          panel.hand_pan()->note(0).text() != "D3",
                       "the panel: the scale stepped (round the list), the ding a semitone up");
         const double lap = project.instruments[0].pose.position.z;
-        panel.height().on_step(1);
+        panel.hand_pan()->height().on_step(1);
         const bool on_lap = project.instruments[0].pose.position.z == lap;
         stand.card(0)->posture().on_step(1);
         const double standing = project.instruments[0].pose.position.z;
-        panel.height().on_step(1);
+        panel.hand_pan()->height().on_step(1);
         report.expect(on_lap && project.players[0].posture == Posture::standing &&
                           project.instruments[0].pose.position.z > standing,
                       "the height: kept on the lap, raised on the stand once standing");

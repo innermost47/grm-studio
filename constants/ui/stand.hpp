@@ -20,4 +20,8 @@ inline constexpr float PICKED_TINT = 0.12f; // opacity of the accent behind the 
 inline constexpr int NOTE_COLUMNS = 4;      // the fields' notes chosen in place, in a grid
 inline constexpr int VALUE_ROW = 22;       // a row of the panel: a name on the left, its value on the right
 inline constexpr double HEIGHT_STEP = 0.01; // m, a step of an instrument's height
+// a didgeridoo's bore chosen in place (app/widgets/didgeridoo_controls.hpp), held within what was measured
+inline constexpr double BORE_LENGTH_STEP = 0.05;   // m
+inline constexpr double BORE_DIAMETER_STEP = 0.002; // m, at its mouth or its open end
+inline constexpr double FLARE_STEP = 0.05;          // of its length, where its flare starts
 } // namespace grms::ui::stand

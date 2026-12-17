@@ -15,7 +15,7 @@
 // of a project, as it is (renders/studio_room.png), its front wall's handle held two metres out
 // (studio_room_handle.png), and started from the live room offered (studio_room_live.png). Then a didgeridoo given to
 // the second player by its button on their card (renders/studio_didgeridoo.png, the column alone in
-// studio_didgeridoo_card.png), met in the room (studio_didgeridoo_room.png), on its stand once its player stands
+// studio_didgeridoo_card.png, its panel in studio_didgeridoo_panel.png), met in the room (studio_didgeridoo_room.png), on its stand once its player stands
 // (studio_didgeridoo_stand.png), drawn alone for the chooser's card (studio_didgeridoo_picture.png), taken away again.
 #include <array>
 #include <cmath>
@@ -247,7 +247,9 @@ int main()
         card->add_button(1).onClick();
         session.wait_idle();
         play(DIVE_BLOCKS);
-        if (!capture(view, "studio_didgeridoo.png") || !capture(view.stand(), "studio_didgeridoo_card.png"))
+        view.panel().pick(session.setup().project.instruments.size() - 1);
+        if (!capture(view, "studio_didgeridoo.png") || !capture(view.stand(), "studio_didgeridoo_card.png") ||
+            !capture(view.panel(), "studio_didgeridoo_panel.png"))
             return 1;
         // the listener's head turned to it, the room alone
         const grms::Pose heard = session.setup().project.listener;

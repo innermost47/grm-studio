@@ -326,6 +326,14 @@ public:
         return edit_stand([&](Composition& c) { return StandEditor::add(c, player, std::move(body)); });
     }
 
+    // didgeridoo `instrument`'s bore, wall and tree (its design held: instruments/didgeridoo/bore_holder.hpp), one
+    // step of the history; its voice solves the new bore on its worker
+    bool set_bore(std::size_t instrument, const didgeridoo::BoreDesign& design, didgeridoo::BoreWall wall,
+                  std::uint64_t tree)
+    {
+        return edit_stand([&](Composition& c) { return StandEditor::set_bore(c, instrument, design, wall, tree); });
+    }
+
     void remove_instrument(std::size_t instrument)
     {
         edit_stand([&](Composition& c) {

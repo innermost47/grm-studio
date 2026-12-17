@@ -3,10 +3,10 @@
 //
 // The bore a composer chooses (models/didgeridoo/bore_design.hpp) made into an air column, and held within what was
 // measured: the mouth end no narrower than the narrowest PVC pipe played [S07] [SP08] and no wider than a player's face
-// seals [SP08]; the open end no narrower than the mouth (a didjeridu's bore is "irregular but flared" [W24]), no
-// wider than measured [T06], nor flaring more than the 38 instruments of [S07] did; the length such that the first resonance, which the drone sits on, is one of the 38
-// instruments of [S07] (50 to 105 Hz). Lengthening the bore lowers its first resonance nearly as 1 / L, so that the
-// lengths a design holds are found by a secant.
+// seals [SP08]; the open end no narrower than the mouth (a didjeridu's bore is "irregular but flared" [W24]), no wider
+// than measured [T06], nor flaring more than the 38 instruments of [S07] did; the length such that the first resonance,
+// which the drone sits on, is one of the 38 instruments of [S07] (50 to 105 Hz). Lengthening the bore lowers its first
+// resonance nearly as 1 / L, so that the lengths a design holds are found by a secant.
 #pragma once
 
 #include <algorithm>
@@ -75,13 +75,33 @@ public:
     }
 
     // the design held within what was measured: diameters first, then the flare, then the length
-    static BoreDesign held(BoreDesign design)
+    static BoreDesign held(const BoreDesign& design)
+    {
+        const BoreDesign shape = shaped(design);
+        return held(shape, lengths(shape));
+    }
+
+    // its shape held (diameters, then flare), its length left: the lengths it may take follow from its shape alone
+    static BoreDesign shaped(BoreDesign design)
     {
         design.mouth_diameter = within(mouth_diameters(), design.mouth_diameter);
         design.end_diameter = within(end_diameters(design.mouth_diameter), design.end_diameter);
         design.flare_start = std::clamp(design.flare_start, 0.0, 1.0);
-        design.length = within(lengths(design), design.length);
         return design;
+    }
+
+    // a shape held, its length held within `lengths` (that shape's)
+    static BoreDesign held(BoreDesign shape, const MeasuredRange& lengths)
+    {
+        shape.length = within(lengths, shape.length);
+        return shape;
+    }
+
+    // whether two designs have the same shape, and so may take the same lengths
+    static bool same_shape(const BoreDesign& a, const BoreDesign& b)
+    {
+        return a.mouth_diameter == b.mouth_diameter && a.end_diameter == b.end_diameter &&
+               a.flare_start == b.flare_start;
     }
 
 private:

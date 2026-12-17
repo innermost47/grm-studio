@@ -13,8 +13,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "constants/angles.hpp"
@@ -22,6 +24,9 @@
 #include "constants/catalogue.hpp"
 #include "models/admission.hpp"
 #include "models/composition.hpp"
+#include "models/didgeridoo/bore_design.hpp"
+#include "models/didgeridoo/bore_wall.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/height_range.hpp"
 #include "models/stand_entry.hpp"
 #include "models/stand_plan.hpp"
@@ -92,6 +97,26 @@ public:
             slot_of(c, player, InstrumentBodies::kind(c.instruments[instrument].body), c.instruments.size());
         c.instruments[instrument].player = player;
         install(c, instrument, slot);
+        return true;
+    }
+
+    // didgeridoo `instrument`'s bore made `design` (held within what was measured: instruments/didgeridoo/
+    // bore_holder.hpp), its wall `wall` gnawed from tree `tree`, installed again at its player's lips (its slope, its
+    // stand follow its length); false when it is not a didgeridoo or nothing changes
+    static bool set_bore(Composition& c, std::size_t instrument, const didgeridoo::BoreDesign& design,
+                         didgeridoo::BoreWall wall, std::uint64_t tree)
+    {
+        auto* didgeridoo =
+            instrument < c.instruments.size() ? std::get_if<didgeridoo::DidgeridooBody>(&c.instruments[instrument].body)
+                                              : nullptr;
+        if (didgeridoo == nullptr ||
+            (didgeridoo->design == design && didgeridoo->wall == wall && didgeridoo->tree == tree))
+            return false;
+        didgeridoo->design = design;
+        didgeridoo->wall = wall;
+        didgeridoo->tree = tree;
+        const std::size_t player = c.instruments[instrument].player;
+        install(c, instrument, slot_of(c, player, InstrumentBodies::kind(c.instruments[instrument].body), instrument));
         return true;
     }
 

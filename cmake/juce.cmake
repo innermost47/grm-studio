@@ -73,6 +73,9 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/part_miniature.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/peak_meter.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/didgeridoo_controls.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/hand_pan_controls.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/instrument_controls.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/instrument_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/room_view.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/place_view.cpp

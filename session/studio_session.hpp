@@ -824,7 +824,8 @@ private:
                 modes.push_back(voice->resonances());
         const std::vector<InstrumentPlacement> placed = instruments();
         graph_.set_sympathy(
-            AirSympathy::design(placed, modes, AirDensity::of(setup_.project.air), SoundSpeed::of(setup_.project.air)));
+            AirSympathy::design(placed, modes, AirDensity::of(setup_.project.air), SoundSpeed::of(setup_.project.air),
+                                static_cast<double>(setup_.block) / setup_.sample_rate));
     }
 
     // the scene as it stands now, asked of the scene solver

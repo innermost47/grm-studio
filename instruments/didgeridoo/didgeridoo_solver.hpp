@@ -7,6 +7,7 @@
 // calibrated on. A bore with more modes than the audio thread has room for is refused.
 #pragma once
 
+#include <numbers>
 #include <stdexcept>
 
 #include "constants/didgeridoo/bore.hpp"
@@ -31,7 +32,9 @@ public:
         if (last != nullptr && last->settings == request)
             return last->model;
         const BoreProfile bore = profile(request);
-        DidgeridooModel model{BoreModes::of(BoreImpedance(bore, request.air), BAND_LOW, BAND_HIGH), 0.0};
+        const double end = bore.segments.back().exit_diameter;
+        DidgeridooModel model{BoreModes::of(BoreImpedance(bore, request.air), BAND_LOW, BAND_HIGH), 0.0,
+                              std::numbers::pi * end * end / 4.0};
         if (model.bore.input.poles.empty() || model.bore.input.poles.size() > MAX_BORE_MODES)
             throw std::runtime_error("the bore has more free modes than the audio thread has room for");
         for (const BoreSegment& segment : bore.segments)

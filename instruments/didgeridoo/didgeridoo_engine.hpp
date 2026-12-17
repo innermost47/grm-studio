@@ -11,6 +11,8 @@
 #pragma once
 
 #include <algorithm>
+#include <complex>
+#include <cstddef>
 #include <memory>
 #include <numbers>
 
@@ -78,6 +80,18 @@ public:
             points[DidgeridooLayout::OPEN_END][n] = static_cast<float>(radiated_ * loop_.step());
             points[DidgeridooLayout::NOSE][n] = static_cast<float>(radiated_ * nose_.step(loop_.flow(), breathing_in_));
         }
+    }
+
+    // audio thread: free mode `n` of the bore played, its flow out of the open end (complex, m3/s), and a change of it
+    // from outside; nothing without a bore
+    std::complex<double> mode_flow(std::size_t n) const
+    {
+        return model_ != nullptr ? loop_.mode_flow(n) : std::complex<double>{};
+    }
+    void add_mode_flow(std::size_t n, std::complex<double> change)
+    {
+        if (model_ != nullptr)
+            loop_.add_mode_flow(n, change);
     }
 
     // the loop, for what it measures (the lips' flow, the mouth's pressure)

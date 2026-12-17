@@ -10,8 +10,9 @@
 // plays is refused; one of them alone, the other not heard; the player's stand gives both hands to each. A section
 // listened to while it is composed: looped from its start, then the clock left at its start in the piece; the hands a
 // rehearsal tells are the audio thread's: a hit told refused is refused at each loop. A didgeridoo given to the hand
-// pan's player (ticket 16e): its two points in the scene, at the player's lips; silent until a card plays its part,
-// then heard; a keyboard note still the hand pan's; nothing refused.
+// pan's player (ticket 16e): its two points in the scene, at the player's lips; a keyboard note still the hand pan's,
+// nothing refused; no one blowing, it sings with the hand pan through the air, far below its drone once a card plays
+// its part.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -410,9 +411,12 @@ int main()
     edited.transport().play();
     const float drone_heard = radiated(edited, keyboard(handpan::D_KURD[1]), 2)[1];
     edited.transport().stop();
-    report.expect(twelve && unplayed_drone == 0.0f && pan_heard > 0.0f && drone_heard > 0.0f && edited.refused(0) == 0,
-                  "a didgeridoo given to the hand pan's player: two more points, at the lips; silent until a card "
-                  "plays its part, then heard; a keyboard note still the hand pan's, nothing refused");
+    report.expect(twelve && pan_heard > 0.0f && edited.refused(0) == 0,
+                  "a didgeridoo given to the hand pan's player: two more points, at the lips; a keyboard note still "
+                  "the hand pan's, nothing refused");
+    report.expect(unplayed_drone > 0.0f && unplayed_drone < 0.01f * drone_heard,
+                  "no one blowing, the didgeridoo sings with the hand pan through the air, far below its drone once a "
+                  "card plays its part (" + std::to_string(20.0 * std::log10(unplayed_drone / drone_heard)) + " dB)");
 
     // a machine that hears one hand pan of two: the one beyond kept in the project, unplayed; which is played chosen
     StudioSetup tight = two;

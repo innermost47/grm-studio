@@ -325,10 +325,22 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **In the audio graph**: its voice solves the bore on its worker in the room's air (`DidgeridooVoice`), and its
   player (`DidgeridooPerformer`) is a part of the player of the whole stand (`StandPerformer`), beside the hands of a
   hand pan. Its parts are not compiled into gestures: the song of each player's instruments is a schedule of the
-  parts each card plays (`PartSchedule`), read along the transport's clock. Every 16 samples (a choice) the player
-  poses what the part's lanes say at that instant, tuned to the solved bore (`PartPerformance`). A note from the
+  parts each card plays (`PartSchedule`), read along the transport's clock by the voice as it renders
+  (`DidgeridooSong`). Every 16 samples of the graph's count (a choice) the player poses what the part's lanes say at
+  that instant, tuned to the solved bore (`PartPerformance`); the graph's block is never cut for it. A note from the
   keyboard reaches no mouth: it is refused, and counted. The graph so played is the engine and the scene driven by
   hand, bit for bit.
+- **Sympathy through the room's air** (`BoreResonances`, 16e): each free mode of the bore meets the room at the open
+  end, which radiates its flow. Its modal mass is not chosen: the bore's model gives it. A mode is one pole of both
+  the input impedance (residue r_in) and the transfer to the open end (residue r_rad); its energy at the lips,
+  |p_L|² / 4|r_in|, and its flow at the open end, |r_rad / r_in| |p_L|, give its acoustic mass there,
+  m = |r_in| / 2|r_rad|². For a lossless cylinder, [F06] Eq. (3) gives m = ρ L / 2S, M = ρ S L / 2: found within 1.8 %
+  (L with its end correction). With no loss at its walls, that mass and the open end's radiation resistance [F06]
+  Eq. (6) give each mode the very decay the bore's model has while the open end is compact (ka < 1/2), within 0.7 %.
+  On every bore, the room's air takes less than a mode's whole decay while ka < 1 (1 to 65 % of it); above, the
+  studio's monopole radiation overstates a wide bell, and the room's sympathy holds the mode's area to its decay. A
+  didgeridoo at rest sings with a drone 1.2 m away, and with a hand pan its player strikes (about -53 dB under its
+  own drone).
 - **In the project file**: the didgeridoo's bore (length, diameters, flare), its wall (smooth or termite) and tree,
   whether it leans on its support, and its parts with their Feel lanes (each lane's knots by name, each zone's recipe
   and points), the bore held in what is measured when read.

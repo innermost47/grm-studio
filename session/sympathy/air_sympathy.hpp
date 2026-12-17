@@ -18,7 +18,8 @@
 // Only pairs that drive each other audibly are kept (constants/air_sympathy.hpp): a short list, designed on the
 // message thread when an instrument moves. On the audio thread each pair exchanges over a stretch of T seconds, the
 // states known at its end: z_n += kappa z_m (exp(lambda T) - 1) / lambda, lambda = i (w_n - w_m) - (a_n - a_m),
-// exact for a weak coupling whatever the detuning and the stretch.
+// exact for a weak coupling whatever the detuning and the stretch. That factor is worked out when the pairs are, for
+// the stretch the graph plays most (its block); another stretch (a block cut where a finger waits) works it out again.
 #pragma once
 
 #include <algorithm>
@@ -78,12 +79,14 @@ public:
     }
 
     // every pair of modes of two instruments `placed` (each with its `resonances`, at its points) that drive each
-    // other audibly through air of `density` and `sound_speed`
+    // other audibly through air of `density` and `sound_speed`, their exchange worked out for stretches of `stretch`
+    // seconds (0: none)
     static SympathyDesign design(std::span<const InstrumentPlacement> placed,
                                  std::span<const std::vector<Resonance>> resonances, double density,
-                                 double sound_speed)
+                                 double sound_speed, double stretch = 0.0)
     {
         SympathyDesign design;
+        design.stretch = stretch;
         const std::size_t count = std::min(placed.size(), resonances.size());
         for (std::size_t a = 0; a < count; ++a)
             for (std::size_t b = a + 1; b < count; ++b)
@@ -98,8 +101,10 @@ public:
                         if (transfer(ra, rb, to_a) < air_sympathy::TRANSFER_MIN &&
                             transfer(rb, ra, to_b) < air_sympathy::TRANSFER_MIN)
                             continue;
-                        design.couplings.push_back({a, ra.index, b, rb.index, ra.angular_frequency, ra.decay_rate,
-                                                    rb.angular_frequency, rb.decay_rate, to_a, to_b});
+                        const double wa = ra.angular_frequency, wb = rb.angular_frequency;
+                        design.couplings.push_back({a, ra.index, b, rb.index, wa, ra.decay_rate, wb, rb.decay_rate,
+                                                    to_a, to_b, over(wa, ra.decay_rate, wb, rb.decay_rate, stretch),
+                                                    over(wb, rb.decay_rate, wa, ra.decay_rate, stretch)});
                     }
         return design;
     }
@@ -114,8 +119,13 @@ public:
             InstrumentVoice& a = *voices[c.instrument_a];
             InstrumentVoice& b = *voices[c.instrument_b];
             const std::complex<double> za = a.resonance(c.index_a), zb = b.resonance(c.index_b);
-            a.excite(c.index_a, c.to_a * zb * over(c.frequency_a, c.decay_a, c.frequency_b, c.decay_b, seconds));
-            b.excite(c.index_b, c.to_b * za * over(c.frequency_b, c.decay_b, c.frequency_a, c.decay_a, seconds));
+            const bool known = seconds == design.stretch;
+            const std::complex<double> over_a =
+                known ? c.over_a : over(c.frequency_a, c.decay_a, c.frequency_b, c.decay_b, seconds);
+            const std::complex<double> over_b =
+                known ? c.over_b : over(c.frequency_b, c.decay_b, c.frequency_a, c.decay_a, seconds);
+            a.excite(c.index_a, c.to_a * zb * over_a);
+            b.excite(c.index_b, c.to_b * za * over_b);
         }
     }
 

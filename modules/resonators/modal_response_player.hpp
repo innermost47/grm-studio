@@ -74,6 +74,11 @@ public:
         return sum;
     }
 
+    // oscillator `n`'s state (its part of the output: twice its real part), and a change of it from outside (another
+    // body driving this pole), counted from the next sample
+    Complex state(std::size_t n) const { return states_[n]; }
+    void add(std::size_t n, Complex change) { states_[n] += change; }
+
     void silence()
     {
         for (Complex& state : states_)

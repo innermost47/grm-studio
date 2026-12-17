@@ -24,11 +24,19 @@
 // choice), so that the breath is heard as the change of timbre it imposes [W24]. On a bore other than the one the
 // lips were solved on, the player tunes them to it by the same law, tightened by the ratio of the two first modes (a
 // choice: it holds the drone on every bore a composer may choose, test_bore_designer).
+//
+// Each free mode of the bore is one pole of both the input impedance and the transfer to the open end, so that the
+// flow a mode sends out of the open end and the pressure it holds at the lips are one state in a fixed ratio, the
+// ratio of the two residues. A mode driven from outside (the air of the room, session/sympathy/air_sympathy.hpp)
+// changes its flow at the open end, and its pressure at the lips with it, in that ratio.
 #pragma once
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
+#include <cstddef>
 #include <numbers>
+#include <vector>
 
 #include "instruments/didgeridoo/tongue_modes.hpp"
 #include "models/air_conditions.hpp"
@@ -69,6 +77,7 @@ public:
     {
         bore_.reserve(poles);
         radiated_.reserve(poles);
+        lips_per_end_.reserve(poles);
         shape_tract(playing_);
     }
 
@@ -80,6 +89,12 @@ public:
                           first_mode(bore) / lips.resonance);
         bore_.prepare(bore.input, sample_rate_);
         radiated_.prepare(bore.radiated, sample_rate_);
+        lips_per_end_.resize(bore.input.poles.size());
+        for (std::size_t n = 0; n < lips_per_end_.size(); ++n)
+        {
+            const std::complex<double> out = bore.radiated.residues[n];
+            lips_per_end_[n] = out != 0.0 ? bore.input.residues[n] / out : 0.0;
+        }
         shape_tract(playing_);
         valve_.prepare(tightened(lips_, playing_.tension), sample_rate_);
         bore_.silence();
@@ -152,6 +167,21 @@ public:
     double bore_pressure() const { return bore_pressure_; }  // Pa
     double leaving_flow() const { return leaving_; }         // m3/s out of the open end
 
+    // free mode `n`'s flow out of the open end, complex (its real part m3/s); none before a bore is prepared
+    std::complex<double> mode_flow(std::size_t n) const
+    {
+        return n < lips_per_end_.size() ? 2.0 * radiated_.state(n) : std::complex<double>{};
+    }
+
+    // a change of that flow from outside, its pressure at the lips changed with it, from the next sample
+    void add_mode_flow(std::size_t n, std::complex<double> change)
+    {
+        if (n >= lips_per_end_.size())
+            return;
+        radiated_.add(n, 0.5 * change);
+        bore_.add(n, 0.5 * change * lips_per_end_[n]);
+    }
+
 private:
     // the lips tightened by `ratio`: their natural frequency raised by it, their gain by its square (the tension law
     // above), as for a toot, and as a player tunes them to a bore whose first mode is `ratio` times higher
@@ -196,6 +226,7 @@ private:
     bool turbulent_;
     Playing playing_{};
     ModalResponsePlayer tract_, bore_, radiated_;
+    std::vector<std::complex<double>> lips_per_end_; // each free mode's input residue over its transfer residue
     LipValve valve_;
     TurbulenceNoise turbulence_;
     double voice_phase_ = 0.0;

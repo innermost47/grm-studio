@@ -5,7 +5,8 @@
 // stepped exactly ring at their natural frequency and settle where the pressure holds them; on the calibration bore,
 // at every sample rate, the drone plays what players' drones measured (frequency, lips closed half the cycle, their
 // widest opening, the fall of its harmonics, flow, mouth pressure), turbulent as it is heard; the turbulence breathes
-// between the harmonics, only while the lips are open.
+// between the harmonics, only while the lips are open; a voice whose folds never close changes nothing, one sung a
+// fifth above brings out the odd multiples of f/2 [W24] Fig. 4.
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -38,6 +39,10 @@ namespace
 constexpr double TWO_PI = 2.0 * std::numbers::pi;
 // how far the turbulence lifts the floor between the drone's harmonics at least (dB): a laminar drone has none
 constexpr double BREATH_RISE = 20.0;
+// a component of the sung drone at 3f/2 relative to the fundamental (dB) at least, and how far above the drone's own
+// at that frequency, where an unsung drone has none (thresholds of this test, not measurements)
+constexpr double SUNG_COMPONENT = -30.0;
+constexpr double SUNG_RISE = 30.0;
 
 // a response played in time answers a sine as the response says, in level and phase
 void check_player(test::TestReport& report)
@@ -173,6 +178,47 @@ void check_breath(test::TestReport& report)
     report.expect(turbulent - laminar > BREATH_RISE, "the turbulence breathes between the harmonics");
     report.expect(turbulent_silent, "no turbulence while the lips are closed");
 }
+// the drone's level (dB) at `frequency` relative to its fundamental, sung at `voice` Hz with the folds closing
+// `depth` of the way, a second after a second of onset; `heard` keeps what was played
+double sung_level(const BoreResponse& response, const TongueModes& tongues, double voice, double depth,
+                  double frequency, std::vector<float>& heard)
+{
+    constexpr double FS = 48000.0;
+    DidgeridooLoop loop(response, tongues, SOLVED_LIPS, FS);
+    Playing playing;
+    playing.pressure = SOLVED_LIPS.lung_pressure;
+    playing.voice = voice;
+    playing.voice_depth = depth;
+    loop.play(playing);
+    heard.clear();
+    for (int i = 0; i < 2 * static_cast<int>(FS); ++i)
+    {
+        const double acceleration = loop.step();
+        if (i >= static_cast<int>(FS))
+            heard.push_back(static_cast<float>(acceleration));
+    }
+    const SpectrumProbe probe(heard, FS);
+    const double fundamental = probe.strongest(0.9 * frequency / 1.5, 1.1 * frequency / 1.5, 0.0, 1.0).level;
+    return probe.strongest(0.97 * frequency, 1.03 * frequency, 0.0, 1.0).level - fundamental;
+}
+
+void check_voice(test::TestReport& report)
+{
+    const BoreImpedance bore({{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS});
+    const BoreResponse response = BoreModes::of(bore, BAND_LOW, BAND_HIGH);
+    const TongueModes tongues(VocalTractNetwork::low_tongue(), VocalTractNetwork::high_tongue());
+    const double drone = DroneProbe::of(response, tongues, SOLVED_LIPS, 0.0, 48000.0).frequency;
+    const double fifth = drone * SUNG_EXAMPLE_VOICE / SUNG_EXAMPLE_DRONE;
+    std::vector<float> silent, apart, sung;
+    const double without = sung_level(response, tongues, 0.0, 1.0, fifth, silent);
+    sung_level(response, tongues, fifth, 0.0, fifth, apart);
+    report.expect(apart == silent, "a voice whose folds never close changes nothing");
+    const double with = sung_level(response, tongues, fifth, 1.0, fifth, sung);
+    std::printf("  at 3f/2 (%.1f Hz): %.1f dB without the voice, %.1f dB sung a fifth above\n", fifth, without,
+                with);
+    report.expect(with > SUNG_COMPONENT && without < with - SUNG_RISE,
+                  "singing a fifth above brings out the multiples of f/2 [W24]");
+}
 } // namespace
 
 int main()
@@ -182,5 +228,6 @@ int main()
     check_valve(report);
     check_drone(report);
     check_breath(report);
+    check_voice(report);
     return report.finish();
 }

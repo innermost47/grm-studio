@@ -31,7 +31,7 @@ void check_spreads(test::TestReport& report)
     for (const MeasuredRange& range :
          {MOUTH_DIAMETERS, FAR_END_DIAMETERS, FIRST_RESONANCES, CHARACTERISTIC_IMPEDANCES, FIRST_PEAKS,
           FIRST_PEAK_RATIOS, FIRST_QUALITY_FACTORS, SECOND_TO_FIRST, HARMONICITIES, PEAK_DECAYS, TRACT_PEAKS,
-          PEAK_OPEN_AREAS, DRONES, MOUTH_PRESSURES, FLOWS, TOOTS, MOUTH_LEVELS})
+          PEAK_OPEN_AREAS, DRONES, MOUTH_PRESSURES, FLOWS, TOOTS, MOUTH_LEVELS, MALE_PHONATION})
         report.expect(range.low > 0.0 && range.low < range.high, "a published range runs from low to high");
 }
 
@@ -80,6 +80,10 @@ void check_models(test::TestReport& report)
     report.expect(TOOTS.low < SECOND_TO_FIRST.high && SECOND_TO_FIRST.low < TOOTS.high,
                   "toots fall on the measured second resonances [F06] [S07]");
     report.expect_near(SUNG_EXAMPLE_VOICE / SUNG_EXAMPLE_DRONE, 1.5, 0.01, "the sung example is a fifth [W24]");
+    report.expect(MALE_PHONATION.holds(SUNG_EXAMPLE_VOICE), "the sung example within a man's phonation [HDP71]");
+    report.expect_near(12.0 * std::log2(MALE_PHONATION.high / MALE_PHONATION.low), 38.0, 0.01,
+                       "a man's phonation spans 38 semitones [HDP71]");
+    report.expect(MALE_PHONATION.low > DRONES.low, "the drone lies below a man's singing [W24]");
 }
 } // namespace
 

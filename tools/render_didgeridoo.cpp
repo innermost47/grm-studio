@@ -8,7 +8,7 @@
 // the open end resting on the floor 1.5 m in front of a seated listener, heard through the KEMAR of SADIE II, every
 // image kept. Each file is scaled to -1 dBFS at its peak, which is printed.
 // Writes renders/didgeridoo_performance.wav, didgeridoo_drone.wav (mono) and didgeridoo_studio-8m_kemar.wav
-// (binaural) at the repository root (ignored by git): 32-bit float, 48 kHz.
+// (binaural) at the repository root (ignored by git): 32-bit float, 48 kHz. With --dry, the performance alone.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +16,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "constants/air_columns.hpp"
@@ -89,8 +90,10 @@ AudioBuffer play(DidgeridooLoop& loop, const Score& score, double length)
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    // --dry: the instrument alone, the room left out (a quicker listen)
+    const bool dry = argc > 1 && std::string_view(argv[1]) == "--dry";
     const BoreImpedance bore({{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS});
     const BoreResponse response = BoreModes::of(bore, BAND_LOW, BAND_HIGH);
     const TongueModes tongues(VocalTractNetwork::low_tongue(), VocalTractNetwork::high_tongue());
@@ -101,6 +104,8 @@ int main()
         const AudioBuffer performance =
             play(loop, [&](double t) { return score.at(t); }, tools::DidgeridooScore::LENGTH);
         write("didgeridoo_performance.wav", performance);
+        if (dry)
+            return 0;
         const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, SAMPLE_RATE));
         const ShoeboxRoom room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
         const SceneDesigner designer(head, room, AirConditions{}, SAMPLE_RATE);

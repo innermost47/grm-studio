@@ -18,7 +18,8 @@
 // them vibrating: lighter, as stiff, their natural frequency raised, the opening a pressure holds them at kept, the
 // gain K = A / m growing as its square; a choice, no source measures it), the tongue between the
 // two tracts measured (instruments/didgeridoo/tongue_modes.hpp), the voice as
-// a second valve on the flow [F06] Eq. (28), the cheeks' phase of circular breathing. While breathing in, the back
+// a second valve on the flow [F06] Eq. (28), its folds shut each cycle or left a little apart (a breathy voice: the
+// glottis's narrowest opening a fraction of its widest, a choice), the cheeks' phase of circular breathing. While breathing in, the back
 // of the tongue seals the mouth [W24]: no measurement says what the tract is then; the low tongue's is taken (a
 // choice), so that the breath is heard as the change of timbre it imposes [W24].
 #pragma once
@@ -84,7 +85,7 @@ public:
         {
             voice_phase_ += playing_.voice / sample_rate_;
             voice_phase_ -= std::floor(voice_phase_);
-            area *= folds();
+            area *= 1.0 - playing_.voice_depth + playing_.voice_depth * folds();
         }
         // p_M - p_D + p_n = p_L - (Z_V + Z_D) U + p_n: what is known before this sample's flow, the turbulence's
         // pressure with it, and what the flow takes away

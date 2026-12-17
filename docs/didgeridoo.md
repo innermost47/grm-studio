@@ -20,6 +20,7 @@ playing. Read in full, figures included.
 | [SB07] | M. Schneider, J. Smith, J. Wolfe, "Branched ducts and the didjeriduo", Acoustics Australia 35, 51-55 (2007). https://www.phys.unsw.edu.au/jw/reprints/SchneiderEtAl.pdf |
 | [SP08] | M. Schneider, J. Smith, J. Wolfe, "Improving the quality of a simple plastic 'didjeridu'", Proc. Acoustics 2008, Geelong. https://www.phys.unsw.edu.au/jw/reprints/AAS2008didj.pdf |
 | [SS87] | M. M. Sondhi, J. Schroeter, "A hybrid time-frequency domain articulatory speech synthesizer", IEEE Trans. Acoust. Speech Signal Process. 35(7), 955-967 (1987). doi:10.1109/TASSP.1987.1165240 (turbulence noise from the squared Reynolds number of an opening, Eqs. (19), (22)-(24)) |
+| [HDP71] | H. Hollien, D. Dew, P. Philips, "Phonational frequency ranges of adults", J. Speech Hear. Res. 14(4), 755-760 (1971). doi:10.1044/jshr.1404.755 (332 men: lowest and highest phonation 78 and 698 Hz on average, falsetto included; read in its abstract) |
 | [B20] | H. Boutin, J. Smith, J. Wolfe, "Trombone lip mechanics with inertive and compliant loads ('lipping up and down')", J. Acoust. Soc. Am. 147, 4133-4144 (2020). doi:10.1121/10.0001466. https://newt.phys.unsw.edu.au/jw/reprints/lipping.pdf (brass players' lips, filmed: the energy they hold and lose each cycle) |
 | [W24] | J. Wolfe, J. Smith, "A review of didjeridu (didgeridoo) acoustics", Proc. Meetings on Acoustics 52, 035004 (2024), 185th ASA meeting, Sydney, December 2023. doi:10.1121/2.0001868. https://www.phys.unsw.edu.au/jw/reprints/didjeridu_review.pdf |
 
@@ -203,6 +204,13 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
   drone's harmonics from 85 dB under them to 27 dB under, 4 to 8 kHz, only while the lips are open; their pulses
   breathe. The lips are solved on the laminar loop: a turbulent drone is a draw, its measures no longer smooth in the
   nodes; the turbulent drone is checked against the same measurements.
+- **The calls**: "when the vocalization frequency is varied in a glide, the heterodyne frequencies also glide, some
+  in either direction ... often used to imitate the cries of animals", the lips lipping down easily [W24]. The
+  performance howls (the voice from 170 Hz into falsetto at 560 Hz with a vibrato, the lips lipped down 3 %), cackles
+  (sung syllables climbing from 360 to 640 Hz), barks and growls, every pitch within a man's phonation [HDP71]. At a
+  howl's top the components around the sung pitch lie 6 to 11 dB under the drone's fundamental. A voice may leave
+  its folds a little apart (breathy: the glottis's narrowest opening a fraction of its widest, a choice); one whose
+  folds never close changes nothing, bit for bit.
 
 ## The values
 

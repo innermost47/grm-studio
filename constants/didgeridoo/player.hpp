@@ -10,6 +10,8 @@
 //          2001, Perugia, 87-90.
 //   [W24]  J. Wolfe, J. Smith, "A review of didjeridu (didgeridoo) acoustics", Proc. Mtgs. Acoust. 52, 035004
 //          (2024), doi:10.1121/2.0001868.
+//   [HDP71] H. Hollien, D. Dew, P. Philips, "Phonational frequency ranges of adults", J. Speech Hear. Res. 14(4),
+//          755-760 (1971), doi:10.1044/jshr.1404.755 (332 men and 202 women, 18 to 36 years old).
 #pragma once
 
 #include "models/measured_range.hpp"
@@ -34,6 +36,12 @@ inline constexpr MeasuredRange TOOTS{2.5, 3.0};
 // [W24] Fig. 4
 inline constexpr double SUNG_EXAMPLE_DRONE = 71.0;  // Hz
 inline constexpr double SUNG_EXAMPLE_VOICE = 106.0; // Hz
+
+// singing glides "give a large range of timbres that are often used to imitate the cries of animals": the
+// heterodynes of the voice and the lips glide with it, some in either direction, and the lips lip down easily [W24]
+// the voice a man can phonate: the means of the lowest and the highest frequencies of 332 men, falsetto included,
+// 38 semitones [HDP71] (traditionally, initiated men play the instrument [W24])
+inline constexpr MeasuredRange MALE_PHONATION{78.0, 698.0}; // Hz
 
 // the sound pressure in the mouth, comfortable playing [W24]
 inline constexpr MeasuredRange MOUTH_LEVELS{130.0, 145.0}; // dB re 20 uPa

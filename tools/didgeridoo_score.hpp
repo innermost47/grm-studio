@@ -27,6 +27,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "constants/didgeridoo/articulation.hpp"
 #include "constants/didgeridoo/player.hpp"
 #include "models/didgeridoo/playing.hpp"
 
@@ -40,7 +41,7 @@ public:
     // `lungs`: the pressure the calibrated player blows (Pa); `drone`: the drone it plays (Hz); `second_to_first`:
     // where the bore's second resonance stands over its first, the one a toot aims at
     DidgeridooScore(double lungs, double drone, double second_to_first)
-        : lungs_(lungs), drone_(drone), toot_tension_(TOOT_AIM * second_to_first)
+        : lungs_(lungs), drone_(drone), toot_tension_(didgeridoo::TOOT_AIM * second_to_first)
     {
     }
 
@@ -54,9 +55,10 @@ public:
         if (c.pitch > 0.0)
             p.voice = std::clamp(c.pitch, didgeridoo::MALE_PHONATION.low, didgeridoo::MALE_PHONATION.high);
         p.voice_depth = c.depth;
-        double pressure = breath(t) * (1.0 + accents(t) + c.push + waver(t)) * (1.0 + CHEEK_PUSH * cheeks(t));
+        double pressure =
+            breath(t) * (1.0 + accents(t) + c.push + waver(t)) * (1.0 + didgeridoo::CHEEK_PUSH * cheeks(t));
         if (p.tension > 1.0)
-            pressure *= 1.0 + TOOT_PUSH * (p.tension - 1.0) / (toot_tension_ - 1.0);
+            pressure *= 1.0 + didgeridoo::TOOT_PUSH * (p.tension - 1.0) / (toot_tension_ - 1.0);
         p.pressure = lungs_ * pressure;
         return p;
     }
@@ -73,21 +75,11 @@ private:
     static constexpr double PI = std::numbers::pi;
     static constexpr double BEAT = 0.5;                         // s, 120 beats a minute
     static constexpr double STEP = BEAT / 4.0;                  // a sixteenth
-    static constexpr double GLIDE = 0.025;                      // s, the tongue from one vowel to the next
     static constexpr double ACCENT = 0.25, ACCENT_DECAY = 0.08; // a beat's push, and how fast it fades (s)
-    static constexpr double CHEEK_PUSH = 0.3;                   // the cheeks squeezing harder than the lungs blow
-    // a toot's tension over the second resonance's ratio: on the calibration bore (f2 = 2.78 f1) a sweep found 1.5 to
-    // 2 lands on it, 1.6 taken; the player aims at the second resonance of every bore the same way
-    static constexpr double TOOT_AIM = 1.6 / 2.78;
-    static constexpr double TOOT_PUSH = 0.1;
     static constexpr double TOOT_HOLD = 0.2; // s, the lips set while the air is stopped
     static constexpr std::array<double, 4> GROOVE{0.9, 0.15, 0.6, 0.2}; // the tongue on each sixteenth of a beat
     static constexpr std::array<double, 7> TOOTS{12.5, 13.5, 14.0, 15.0, 35.0, 36.0, 37.0};
     static constexpr double START = 0.2, END = 37.4, RELEASE = 0.4; // s
-    static constexpr double TONGUED = 0.003; // s, the breath let through by the tongue
-    static constexpr double STOP = 0.015;    // s, the air stopped by the tongue around a toot
-    static constexpr double CLOSING = 0.005; // s, the tongue closing on the air
-    static constexpr double VOICE_ONSET = 0.03; // s, the folds coming together or apart (a choice)
 
     // the howls: when, how long; the voice from low into falsetto and down; the vibrato; the lips lipped down
     static constexpr std::array<double, 2> HOWLS{15.8, 18.1};
@@ -125,11 +117,15 @@ private:
     // the breath: tongued in, stopped for an instant around each toot, let go at the end
     static double breath(double t)
     {
-        double on = ramp(t, START, START + TONGUED) * (1.0 - ramp(t, END, END + RELEASE));
+        double on = ramp(t, START, START + didgeridoo::TONGUED) * (1.0 - ramp(t, END, END + RELEASE));
         for (const double toot : TOOTS)
             for (const double edge : {toot, toot + TOOT_HOLD})
-                if (in(t, edge - STOP, edge + TONGUED))
-                    on *= std::max(1.0 - ramp(t, edge - STOP, edge - STOP + CLOSING), ramp(t, edge, edge + TONGUED));
+                if (in(t, edge - didgeridoo::STOP, edge + didgeridoo::TONGUED))
+                {
+                    const double closing = edge - didgeridoo::STOP;
+                    on *= std::max(1.0 - ramp(t, closing, closing + didgeridoo::CLOSING),
+                                   ramp(t, edge, edge + didgeridoo::TONGUED));
+                }
         return on;
     }
 
@@ -149,7 +145,7 @@ private:
         for (const double b : BREATHS)
         {
             const double end = b + didgeridoo::INHALATION;
-            most = std::max(most, ramp(t, b - GLIDE, b) * (1.0 - ramp(t, end, end + GLIDE)));
+            most = std::max(most, ramp(t, b - didgeridoo::GLIDE, b) * (1.0 - ramp(t, end, end + didgeridoo::GLIDE)));
         }
         return most;
     }
@@ -179,7 +175,7 @@ private:
             const double step = std::floor(t / STEP);
             const auto k = static_cast<std::size_t>(step) % GROOVE.size();
             const double from = GROOVE[(k + GROOVE.size() - 1) % GROOVE.size()], to = GROOVE[k];
-            return from + (to - from) * ramp(t - step * STEP, 0.0, GLIDE);
+            return from + (to - from) * ramp(t - step * STEP, 0.0, didgeridoo::GLIDE);
         }
         if (in(t, CACKLE, CHUCKLE_END)) // a flick of the tongue on each syllable, high then low: "ka"
             return 0.5 + 0.3 * std::cos(2.0 * PI * (t - CACKLE) / SYLLABLE);
@@ -201,7 +197,7 @@ private:
         return 1.0;
     }
 
-    // the voice: each call's folds closing harder over VOICE_ONSET as it begins, softer as it ends
+    // the voice: each call's folds closing harder over didgeridoo::VOICE_ONSET as it begins, softer as it ends
     Call call(double t) const
     {
         for (const double howl : HOWLS)
@@ -228,7 +224,7 @@ private:
 
     static Call voiced(Call c, double t, double from, double to)
     {
-        c.depth *= ramp(t, from, from + VOICE_ONSET) * (1.0 - ramp(t, to - VOICE_ONSET, to));
+        c.depth *= ramp(t, from, from + didgeridoo::VOICE_ONSET) * (1.0 - ramp(t, to - didgeridoo::VOICE_ONSET, to));
         return c;
     }
 

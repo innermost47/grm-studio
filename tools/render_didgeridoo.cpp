@@ -131,8 +131,8 @@ int main(int argc, char** argv)
     for (const Bore& bore : bores)
     {
         const DidgeridooModel model = solver.solve(bore.request, nullptr);
-        const auto& poles = model.bore.input.poles;
-        const double first = DidgeridooLoop::first_mode(model.bore), second_to_first = poles[1].imag() / poles[0].imag();
+        const double first = DidgeridooLoop::first_mode(model.bore);
+        const double second_to_first = DidgeridooLoop::second_to_first(model.bore);
         std::printf("%s: first mode %.1f Hz, second %.2f times higher\n", bore.name, first, second_to_first);
         DidgeridooEngine engine(tongues, SOLVED_LIPS, SAMPLE_RATE);
         engine.set_model(&model);

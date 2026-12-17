@@ -110,6 +110,12 @@ public:
         return bore.input.poles.front().imag() / (2.0 * std::numbers::pi);
     }
 
+    // how far the bore's second free mode stands over its first: where a toot aims
+    static double second_to_first(const BoreResponse& bore)
+    {
+        return bore.input.poles[1].imag() / bore.input.poles[0].imag();
+    }
+
     // one sample: the volume acceleration leaving the open end (m3/s2)
     double step()
     {

@@ -2,10 +2,12 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "app/widgets/player_card.hpp"
 
+#include <algorithm>
 #include <initializer_list>
 #include <utility>
 
 #include "app/style/typefaces.hpp"
+#include "app/widgets/button_width.hpp"
 #include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/sizes.hpp"
@@ -14,6 +16,15 @@
 
 namespace grms::ui
 {
+namespace
+{
+// what a row says of its instrument, and that it is not played on this machine
+juce::String told(const PlayerCard::Row& row)
+{
+    return row.played ? row.scale : row.scale + juce::String::fromUTF8(" \xc2\xb7 not played");
+}
+} // namespace
+
 PlayerCard::PlayerCard()
     : name_(Typefaces::get().strong(typography::BODY), "Double-click or click the pencil to rename"),
       posture_("Seated or standing: scroll, or click either side"),
@@ -47,11 +58,7 @@ PlayerCard::PlayerCard()
                                      on_remove();
                              });
     };
-    add_.onClick = [this] {
-        if (on_add)
-            on_add();
-    };
-    for (juce::Component* part : std::initializer_list<juce::Component*>{&name_, &posture_, &stand_, &remove_, &add_})
+    for (juce::Component* part : std::initializer_list<juce::Component*>{&name_, &posture_, &stand_, &remove_})
         addAndMakeVisible(*part);
 }
 
@@ -63,10 +70,27 @@ void PlayerCard::show(Shown shown)
     stand_.show(shown_.stand);
     stand_.setVisible(shown_.stand.isNotEmpty());
     remove_.setEnabled(shown_.removable);
-    add_.setButtonText("+  " + shown_.adds);
-    add_.setEnabled(shown_.refusal.isEmpty());
-    add_.setTooltip(shown_.refusal.isEmpty() ? "Add a " + shown_.adds.toLowerCase() + " to this player's stand"
-                                             : shown_.refusal);
+    while (adds_.size() > shown_.offers.size())
+        adds_.pop_back();
+    while (adds_.size() < shown_.offers.size())
+    {
+        const std::size_t offer = adds_.size();
+        auto add = std::make_unique<juce::TextButton>();
+        add->onClick = [this, offer] {
+            if (on_add)
+                on_add(offer);
+        };
+        addAndMakeVisible(*add);
+        adds_.push_back(std::move(add));
+    }
+    for (std::size_t o = 0; o < shown_.offers.size(); ++o)
+    {
+        const Offer& offer = shown_.offers[o];
+        adds_[o]->setButtonText("+  " + offer.kind);
+        adds_[o]->setEnabled(offer.refusal.isEmpty());
+        adds_[o]->setTooltip(offer.refusal.isEmpty() ? "Add a " + offer.kind.toLowerCase() + " to this player's stand"
+                                                     : offer.refusal);
+    }
     while (names_.size() > shown_.rows.size())
     {
         names_.pop_back();
@@ -110,18 +134,25 @@ void PlayerCard::show(Shown shown)
         names_[r]->setText(shown_.rows[r].name, juce::dontSendNotification);
         names_[r]->setColour(juce::Label::textColourId,
                              juce::Colour(shown_.rows[r].played ? colours::TEXT : colours::TEXT_DIM));
-        scales_[r]->show(shown_.rows[r].played ? shown_.rows[r].scale
-                                               : shown_.rows[r].scale + juce::String::fromUTF8(" \xc2\xb7 not played"),
-                         !shown_.rows[r].played);
+        scales_[r]->show(told(shown_.rows[r]), !shown_.rows[r].played);
+        scales_[r]->setVisible(shown_.rows[r].steps);
     }
     resized();
     repaint();
 }
 
-int PlayerCard::preferred_height(std::size_t rows, bool refused)
+int PlayerCard::preferred_height(std::size_t rows, std::size_t refused)
 {
     return stand::PLAYER_ROW + static_cast<int>(rows) * stand::INSTRUMENT_ROW + spacing::SM + stand::ADD_ROW +
-           (refused ? stand::REASON_ROW : 0) + spacing::MD;
+           static_cast<int>(refused) * stand::REASON_ROW + spacing::MD;
+}
+
+std::size_t PlayerCard::refused() const
+{
+    std::size_t count = 0;
+    for (const Offer& offer : shown_.offers)
+        count += offer.refusal.isNotEmpty() ? 1 : 0;
+    return count;
 }
 
 juce::Rectangle<int> PlayerCard::row_area(std::size_t row) const
@@ -161,7 +192,12 @@ void PlayerCard::resized()
         scales_[r]->setBounds(row);
     }
     area.removeFromTop(spacing::SM);
-    add_.setBounds(area.removeFromTop(stand::ADD_ROW).reduced(0, spacing::XS).removeFromLeft(area.getWidth() / 2));
+    auto adds = area.removeFromTop(stand::ADD_ROW).reduced(0, spacing::XS);
+    for (const std::unique_ptr<juce::TextButton>& add : adds_)
+    {
+        add->setBounds(adds.removeFromLeft(std::min(ButtonWidth::of(*add), adds.getWidth())));
+        adds.removeFromLeft(spacing::SM);
+    }
 }
 
 void PlayerCard::paint(juce::Graphics& g)
@@ -182,17 +218,24 @@ void PlayerCard::paint(juce::Graphics& g)
         }
         g.setColour(juce::Colour(colours::LINE));
         g.drawHorizontalLine(area.getY(), static_cast<float>(area.getX()), static_cast<float>(area.getRight()));
+        if (!row.steps) // written where its stepper would stand, against the right
+        {
+            g.setColour(juce::Colour(colours::TEXT_DIM));
+            g.setFont(Typefaces::get().body(typography::CAPTION));
+            g.drawText(told(row), scales_[r]->getBounds(), juce::Justification::centredRight);
+        }
     }
-    if (shown_.refusal.isNotEmpty())
-    {
-        const auto reason = getLocalBounds()
-                                .reduced(spacing::MD, 0)
-                                .withTrimmedBottom(spacing::MD)
-                                .removeFromBottom(stand::REASON_ROW);
-        g.setColour(juce::Colour(colours::TEXT_DIM));
-        g.setFont(Typefaces::get().body(typography::CAPTION));
-        g.drawFittedText(shown_.refusal, reason, juce::Justification::topLeft, 2, 1.0f);
-    }
+    // the reasons, in the order of their buttons, under them
+    auto reasons = getLocalBounds()
+                       .reduced(spacing::MD, 0)
+                       .withTrimmedBottom(spacing::MD)
+                       .removeFromBottom(static_cast<int>(refused()) * stand::REASON_ROW);
+    g.setColour(juce::Colour(colours::TEXT_DIM));
+    g.setFont(Typefaces::get().body(typography::CAPTION));
+    for (const Offer& offer : shown_.offers)
+        if (offer.refusal.isNotEmpty())
+            g.drawFittedText(offer.refusal, reasons.removeFromTop(stand::REASON_ROW), juce::Justification::topLeft, 2,
+                             1.0f);
 }
 
 void PlayerCard::mouseUp(const juce::MouseEvent& event)

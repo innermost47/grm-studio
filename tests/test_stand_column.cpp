@@ -8,8 +8,12 @@
 // height raised only off the lap, and with the whole stand from the player's card. On a machine that hears one hand
 // pan: the button that adds one disabled, the reason written; a project of two opened there, the dialog that chooses
 // which it plays (app/widgets/load_chooser.hpp): the load of the boxes ticked, the button disabled above the machine,
-// the instruments played as ticked. Every name that can be renamed: a pencil after it, a click on it renames.
+// the instruments played as ticked. Every name that can be renamed: a pencil after it, a click on it renames. A button
+// for each kind of the catalogue: a didgeridoo added to the hand pan's player, its row saying its bore, no stepper; a
+// second one refused, the reason written (one mouth); on the machine that hears one hand pan, the didgeridoo still
+// offered.
 #include <cstddef>
+#include <variant>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -21,6 +25,7 @@
 #include "support/mouse_events.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "constants/ui/studio_layout.hpp"
 #include "support/simulated_machine.hpp"
 #include "support/simulated_studio.hpp"
@@ -83,7 +88,7 @@ int main()
 
         stand.add_player().onClick();
         ui::PlayerCard& second = *stand.card(1);
-        second.add_button().onClick();
+        second.add_button(0).onClick();
         session.wait_idle();
         report.expect(project.players.size() == 2 && project.instruments.size() == 2 &&
                           project.instruments[1].player == 1 && second.shown().rows.size() == 1 &&
@@ -114,6 +119,25 @@ int main()
         view.answer(0);
         report.expect(kept && project.players.size() == 1 && stand.card(1) == nullptr,
                       "a player kept when the question is cancelled, taken away when answered");
+
+        // a didgeridoo beside the hand pan
+        ui::PlayerCard& holder = *stand.card(0);
+        const bool offered = holder.shown().offers.size() == 2 && holder.shown().offers[1].kind == "Didgeridoo" &&
+                             holder.add_button(1).getButtonText() == "+  Didgeridoo";
+        holder.add_button(1).onClick();
+        session.wait_idle();
+        const ui::PlayerCard::Row* blown = holder.shown().rows.size() == 2 ? &holder.shown().rows[1] : nullptr;
+        report.expect(offered && project.instruments.size() == 2 &&
+                          std::holds_alternative<didgeridoo::DidgeridooBody>(project.instruments[1].body) &&
+                          blown != nullptr && blown->name == "Didgeridoo 1" && blown->scale == "1.50 m" &&
+                          !blown->steps && !holder.scale(1).isVisible() && stand.picked() == 1,
+                      "a didgeridoo added beside the hand pan: its row says its bore, nothing to step, picked");
+        report.expect(!holder.add_button(1).isEnabled() &&
+                          holder.shown().offers[1].refusal == "No limb left: a didgeridoo blows into it" &&
+                          holder.wanted_height() == ui::PlayerCard::preferred_height(2, 1),
+                      "a second didgeridoo refused, the reason written under the buttons: one mouth");
+        session.remove_instrument(1);
+        session.wait_idle();
 
         // the panel, on the first hand pan
         ui::InstrumentPanel& panel = view.panel();
@@ -157,10 +181,12 @@ int main()
         view.setSize(ui::layout::WINDOW_WIDTH, ui::layout::WINDOW_HEIGHT);
         view.session_opened();
         const ui::PlayerCard& card = *view.stand().card(0);
-        report.expect(view.load_chooser() == nullptr && !view.stand().card(0)->add_button().isEnabled() &&
-                          card.shown().refusal.isNotEmpty() &&
-                          card.wanted_height() > ui::PlayerCard::preferred_height(1, false),
-                      "no room for another hand pan: the button disabled, the reason written under it");
+        report.expect(view.load_chooser() == nullptr && !view.stand().card(0)->add_button(0).isEnabled() &&
+                          card.shown().offers[0].refusal.startsWith("No room for a hand pan") &&
+                          card.wanted_height() == ui::PlayerCard::preferred_height(1, 1) &&
+                          view.stand().card(0)->add_button(1).isEnabled(),
+                      "no room for another hand pan: its button disabled, the reason written under it; a "
+                      "didgeridoo's two points still offered (" + card.shown().offers[0].refusal.toStdString() + ")");
     }
     {
         // the project of two hand pans opened on it

@@ -8,23 +8,19 @@
 
 #include "app/style/typefaces.hpp"
 #include "app/widgets/admission_text.hpp"
-#include "constants/catalogue.hpp"
-#include "constants/handpan/scales.hpp"
+#include "app/widgets/instrument_name.hpp"
+#include "app/widgets/new_instruments.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/stand.hpp"
 #include "constants/ui/typography.hpp"
 #include "instruments/handpan/scale_finder.hpp"
-#include "session/kinds/hand_pan_session.hpp"
 #include "modules/instruments/instrument_bodies.hpp"
 
 namespace grms::ui
 {
 namespace
 {
-// what a new hand pan is tuned to, until its notes are changed in the panel
-std::vector<int> first_notes() { return {handpan::D_KURD.begin(), handpan::D_KURD.end()}; }
-
 juce::String scale_of(const std::vector<int>& notes)
 {
     const std::string found = handpan::ScaleFinder::name(notes);
@@ -107,9 +103,10 @@ void StandColumn::wire(std::size_t player)
         if (StudioSession* session = audio_.session(); session != nullptr && session->remove_player(player))
             changed();
     };
-    card.on_add = [this, player] {
-        if (StudioSession* session = audio_.session())
-            if (const auto added = session->add_hand_pan(player, first_notes()))
+    card.on_add = [this, player](std::size_t offer) {
+        StudioSession* session = audio_.session();
+        if (session != nullptr && offer < NewInstruments::offered().size())
+            if (const auto added = session->add_instrument(player, NewInstruments::offered()[offer]))
             {
                 picked_ = *added;
                 changed();
@@ -172,7 +169,6 @@ void StandColumn::refresh()
     {
         const StudioProject& project = session->setup().project;
         picked_ = std::min(picked_, project.instruments.empty() ? 0 : project.instruments.size() - 1);
-        const std::size_t points = HandPanSession::points(handpan::D_KURD.size());
         for (std::size_t p = 0; p < players; ++p)
         {
             PlayerCard::Shown shown;
@@ -189,13 +185,20 @@ void StandColumn::refresh()
                 if (project.instruments[i].player == p)
                 {
                     const handpan::HandPanBody* pan = session->hand_pan_body(i);
-                    shown.rows.push_back({project.instruments[i].name,
-                                          pan != nullptr ? scale_of(pan->settings.notes) : juce::String(),
-                                          i == picked_, session->loaded(i)});
+                    shown.rows.push_back(
+                        {project.instruments[i].name,
+                         pan != nullptr ? scale_of(pan->settings.notes)
+                                        : juce::String::fromUTF8(
+                                              InstrumentName::described(project.instruments[i].body).c_str()),
+                         i == picked_, session->loaded(i), pan != nullptr});
                 }
-            shown.adds = catalogue::HAND_PAN.name;
-            shown.refusal = AdmissionText::of(session->admit(p, catalogue::HAND_PAN, points), catalogue::HAND_PAN,
-                                              session->capacity());
+            for (const InstrumentBody& body : NewInstruments::offered())
+            {
+                const InstrumentKind& kind = InstrumentBodies::kind(body);
+                shown.offers.push_back(
+                    {kind.name, AdmissionText::of(session->admit(p, kind, StudioSession::points_of(body)), kind,
+                                                  session->capacity())});
+            }
             cards_[p]->show(std::move(shown));
         }
     }

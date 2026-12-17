@@ -31,7 +31,8 @@ public:
         case Admission::Refused::reach:
             return "Out of reach: another " + name + " would stand behind the player's shoulders";
         case Admission::Refused::room:
-            return "The room is full: this machine hears " + juce::String(static_cast<int>(capacity)) + " points";
+            return "No room for a " + name + ": this machine hears " + juce::String(static_cast<int>(capacity)) +
+                   " points";
         }
         return {};
     }

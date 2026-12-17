@@ -13,7 +13,9 @@
 // guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan
 // raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png). Then the room built, step one
 // of a project, as it is (renders/studio_room.png), its front wall's handle held two metres out
-// (studio_room_handle.png), and started from the live room offered (studio_room_live.png).
+// (studio_room_handle.png), and started from the live room offered (studio_room_live.png). Then a didgeridoo given to
+// the second player by its button on their card (renders/studio_didgeridoo.png, the column alone in
+// studio_didgeridoo_card.png), taken away again.
 #include <array>
 #include <string>
 #include <vector>
@@ -24,6 +26,7 @@
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
 #include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/widgets/player_card.hpp"
 #include "app/widgets/room_view.hpp"
 #include "constants/places.hpp"
 #include "kit/vector_math.hpp"
@@ -230,6 +233,17 @@ int main()
             return 1;
         view.undo();
         view.close_room();
+
+        // a didgeridoo given to the second player by its button on their card
+        grms::ui::PlayerCard* card = view.stand().card(second);
+        if (card == nullptr)
+            return 1;
+        card->add_button(1).onClick();
+        session.wait_idle();
+        play(DIVE_BLOCKS);
+        if (!capture(view, "studio_didgeridoo.png") || !capture(view.stand(), "studio_didgeridoo_card.png"))
+            return 1;
+        view.undo();
 
         // the same project on a machine that plays two of its three hand pans: the share of the block left to the
         // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)

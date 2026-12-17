@@ -21,7 +21,9 @@
 // a second valve on the flow [F06] Eq. (28), its folds shut each cycle or left a little apart (a breathy voice: the
 // glottis's narrowest opening a fraction of its widest, a choice), the cheeks' phase of circular breathing. While breathing in, the back
 // of the tongue seals the mouth [W24]: no measurement says what the tract is then; the low tongue's is taken (a
-// choice), so that the breath is heard as the change of timbre it imposes [W24].
+// choice), so that the breath is heard as the change of timbre it imposes [W24]. On a bore other than the one the
+// lips were solved on, the player tunes them to it by the same law, tightened by the ratio of the two first modes (a
+// choice: it holds the drone on every bore a composer may choose, test_bore_designer).
 #pragma once
 
 #include <algorithm>
@@ -49,7 +51,9 @@ public:
     DidgeridooLoop(const BoreResponse& bore, const TongueModes& tongues, const LipCalibration& lips, double sample_rate,
                    const AirConditions& air = {}, AirFlow air_flow = AirFlow::turbulent)
         : tongues_(tongues),
-          lips_{lips.tuning * first_mode(bore), lips.quality, lips.rest_area, lips.gain}, sample_rate_(sample_rate),
+          lips_(tightened({lips.tuning * lips.resonance, lips.quality, lips.rest_area, lips.gain},
+                          first_mode(bore) / lips.resonance)),
+          sample_rate_(sample_rate),
           density_(AirDensity::of(air)), turbulent_(air_flow == AirFlow::turbulent),
           turbulence_(turbulence::ASPIRATION_GAIN, turbulence::ASPIRATION_CRITICAL_REYNOLDS, density_, sample_rate)
     {
@@ -65,9 +69,7 @@ public:
         if (playing.tongue != playing_.tongue || playing.cheeks != playing_.cheeks)
             shape_tract(playing);
         if (playing.tension != playing_.tension)
-            valve_.prepare({lips_.natural_frequency * playing.tension, lips_.quality, lips_.rest_area,
-                            lips_.gain * playing.tension * playing.tension},
-                           sample_rate_);
+            valve_.prepare(tightened(lips_, playing.tension), sample_rate_);
         playing_ = playing;
     }
 
@@ -111,6 +113,13 @@ public:
     double leaving_flow() const { return leaving_; }         // m3/s out of the open end
 
 private:
+    // the lips tightened by `ratio`: their natural frequency raised by it, their gain by its square (the tension law
+    // above), as for a toot, and as a player tunes them to a bore whose first mode is `ratio` times higher
+    static LipSettings tightened(const LipSettings& lips, double ratio)
+    {
+        return {lips.natural_frequency * ratio, lips.quality, lips.rest_area, lips.gain * ratio * ratio};
+    }
+
     // the flow through `area` when the pressure across it is known - drop U: U^2 = (2 S^2 / rho)(known - drop U),
     // the root of the flow's sign
     double bernoulli(double area, double known, double drop) const

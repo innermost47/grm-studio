@@ -35,5 +35,6 @@ int main(int argc, char** argv)
                                header.add("REST_AREA", lips.rest_area, "m2, negative: pressed together");
                                header.add("GAIN", lips.gain, "m2/(Pa s2)");
                                header.add("LUNG_PRESSURE", lips.lung_pressure, "Pa");
+                               header.add("RESONANCE", lips.resonance, "Hz, the calibration bore's first free mode");
                            });
 }

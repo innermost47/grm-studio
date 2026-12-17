@@ -62,13 +62,13 @@ public:
         net.add_node("rest area", START.rest_area, true);
         net.add_node("gain", START.gain);
         net.add_node("lung pressure", START.lung_pressure);
-        const auto lips = [&net](const grm::Values& v) {
+        const double first = DidgeridooLoop::first_mode(bore);
+        const auto lips = [&net, first](const grm::Values& v) {
             return LipCalibration{v[net.index("tuning")], v[net.index("quality")], v[net.index("rest area")],
-                                  v[net.index("gain")], v[net.index("lung pressure")]};
+                                  v[net.index("gain")], v[net.index("lung pressure")], first};
         };
         // each drone played once for a set of values, whichever relation asks
         auto played = std::make_shared<std::map<std::vector<double>, std::pair<LipMotion, LipMotion>>>();
-        const double first = DidgeridooLoop::first_mode(bore);
         const auto drones = [=, &bore, &tongues](const grm::Values& v) -> const std::pair<LipMotion, LipMotion>& {
             const LipCalibration c = lips(v);
             const std::vector<double> key{c.tuning, c.quality, c.rest_area, c.gain, c.lung_pressure};
@@ -138,8 +138,9 @@ private:
     static constexpr double NEVER_OPEN = 0.05, ALWAYS_OPEN = 0.95; // of each cycle
     static constexpr double HALF_DIGIT = 0.05; // "about 0.5"
     static constexpr double HALF_UNIT = 0.5;   // "about 2"
-    // where the hidden nodes start: lips of the measured quality that sound a drone on the calibration bore (a sweep)
-    static constexpr LipCalibration START{0.8, 6.1, -10.0e-6, 0.002, 2000.0};
+    // where the hidden nodes start: lips of the measured quality that sound a drone on the calibration bore (a sweep);
+    // their bore is the one solved on, its resonance not a node
+    static constexpr LipCalibration START{0.8, 6.1, -10.0e-6, 0.002, 2000.0, 0.0};
 
     // lips that open and close every cycle: a drone, not a steady leak nor silence
     static bool droning(const LipMotion& motion)

@@ -30,8 +30,12 @@ inline constexpr Measured LENGTH{1.35, 0.11};                 // m, [T06] [W24] 
 inline constexpr Measured MOUTH_DIAMETER{0.040, 0.25};        // m, [T06] 30-50 mm at the blowing end
 inline constexpr MeasuredRange MOUTH_DIAMETERS{0.030, 0.060}; // m, [S07] Fig. 11(a), 38 instruments
 inline constexpr MeasuredRange FAR_END_DIAMETERS{0.040, 0.150}; // m, [T06] 40-150 mm at the open end
+// the overall flare d_out / d_in of the 38 instruments: from 1 to 3.9 (the best one), read on [S07] Fig. 11(c)
+inline constexpr MeasuredRange FLARE_RATIOS{1.0, 3.9};
 // the widest mouth end a player's face seals: "50 mm appears to be a practical upper limit" [SP08]
 inline constexpr double WIDEST_SEALED_MOUTH = 0.050; // m
+// the PVC pipes players were given to play: 25, 38 and 50 mm inside [S07] [SP08]
+inline constexpr MeasuredRange PVC_DIAMETERS{0.025, 0.050}; // m
 
 // the input impedance of the 38 instruments of [S07], measured from 50 Hz to 3 kHz
 inline constexpr MeasuredRange FIRST_RESONANCES{50.0, 105.0};   // Hz, f1 [S07] III D 5

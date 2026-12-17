@@ -222,6 +222,25 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
   its folds a little apart (breathy: the glottis's narrowest opening a fraction of its widest, a choice); one whose
   folds never close changes nothing, bit for bit.
 
+## The bore a composer chooses (16b'')
+
+- **What is chosen**: the length, the diameter at the mouth and at the open end, and where the bore starts to flare
+  (a cylinder of the mouth's diameter, then a cone): a PVC pipe never flares, a truncated cone flares from the mouth,
+  the calibration bore flares over its last third (`BoreDesigner`).
+- **What holds it**: the mouth from 25 mm (the narrowest PVC pipe players were given [S07] [SP08]) to 50 mm (the widest
+  a face seals [SP08]); the open end no narrower than the mouth, no wider than 150 mm [T06], and flaring no more than
+  the 38 instruments did, d_out / d_in from 1 to 3.9 (read on [S07] Fig. 11(c)); the length where the first resonance
+  is one of theirs, 50 to 105 Hz (a 25 mm pipe: 0.81 to 1.71 m), found by bisection.
+- **The player tunes the lips to the bore**: their natural frequency follows its first mode, their gain grows as the
+  square of the ratio, the law the toots already use (a choice). Without it the calibrated lips held no drone on a
+  bore at 105 Hz and opened too wide at 50 Hz; with it, on every bore whose second resonance lies 2.6 to 3 times over
+  its first as on the 38 instruments of [S07], from a narrow pipe to a wide bore with a bell, at its shortest and its
+  longest, the drone sits 1 to 6.5 % above the first mode, the lips open 55 % of the cycle, 110 to 130 mm² at their
+  widest, 0.13 to 0.17 L/s, 1.23 to 1.32 kPa in the mouth.
+- **A cone flaring from the mouth** spaces its resonances closer (f2 about 2.1 f1; [SP08]'s long horn 1.85): no
+  measured instrument does, and played with the tongue high at its shortest the widest leaps to its second mode. The
+  studio lets the composer build it: it is the instrument saying no.
+
 ## The values
 
 Spread = half the published range, relative to the value, as [sourced constants](sourced-constants.md) asks. "Model
@@ -293,7 +312,8 @@ Said plainly, so that nothing is invented to fill it:
   synthetic speech, not measured on a player; the nose's passages and resonances are not measured; the drone is as steady as the bore
   makes it (cycle-to-cycle jitter 0.008 %): nothing measured says how a player's breath wavers.
 - **Real bore profiles**: never published, unknown even to the experimenters [S07]. The studio's instruments are
-  profiles chosen within the measured ranges, a choice said as such.
+  profiles chosen within the measured ranges, a choice said as such; a composer chooses them within those ranges
+  (above). How a player tunes the lips to another bore is not measured: the tension law is a choice.
 - **The tract between the two measured tongue positions**, and **the tract during the cheek phase** of circular
   breathing (velum down, tongue sealing the mouth): not measured. The MRI and ultrasound studies (Wiggins and Storey
   2010, Zolotas and Bird 2010) are to be read before the breathing phase is modelled beyond "another tract, another

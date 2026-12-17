@@ -11,5 +11,5 @@
 namespace grms::didgeridoo
 {
 inline constexpr LipCalibration SOLVED_LIPS{solved::TUNING, solved::QUALITY, solved::REST_AREA, solved::GAIN,
-                                            solved::LUNG_PRESSURE};
+                                            solved::LUNG_PRESSURE, solved::RESONANCE};
 } // namespace grms::didgeridoo

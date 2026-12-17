@@ -32,12 +32,15 @@ void check_spreads(test::TestReport& report)
          {MOUTH_DIAMETERS, FAR_END_DIAMETERS, FIRST_RESONANCES, CHARACTERISTIC_IMPEDANCES, FIRST_PEAKS,
           FIRST_PEAK_RATIOS, FIRST_QUALITY_FACTORS, SECOND_TO_FIRST, HARMONICITIES, PEAK_DECAYS, TRACT_PEAKS,
           PEAK_OPEN_AREAS, DRONES, MOUTH_PRESSURES, FLOWS, TOOTS, MOUTH_LEVELS, MALE_PHONATION,
-          NASAL_VALVE_AREAS})
+          NASAL_VALVE_AREAS, FLARE_RATIOS, PVC_DIAMETERS})
         report.expect(range.low > 0.0 && range.low < range.high, "a published range runs from low to high");
 }
 
 void check_bore(test::TestReport& report)
 {
+    report.expect(FLARE_RATIOS.low == 1.0 && FAR_END_DIAMETERS.high / MOUTH_DIAMETERS.low > FLARE_RATIOS.high,
+                  "a measured instrument never narrows, nor flares as far as its widest ends allow [S07]");
+    report.expect(PVC_DIAMETERS.high == WIDEST_SEALED_MOUTH, "the widest PVC pipe played is the widest sealed [SP08]");
     report.expect(MOUTH_DIAMETERS.holds(MOUTH_DIAMETER.value), "the retained mouth end was measured [S07]");
     report.expect(WIDEST_SEALED_MOUTH <= MOUTH_DIAMETERS.high, "a sealed mouth end within the 38 instruments");
     report.expect(FIRST_RESONANCES.holds(USUAL_DRONE), "the usual drone is a measured first resonance");

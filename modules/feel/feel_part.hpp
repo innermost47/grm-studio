@@ -17,6 +17,7 @@
 #include "constants/feel.hpp"
 #include "models/feel/feel_lanes.hpp"
 #include "models/feel/lane_spec.hpp"
+#include "modules/feel/feel_couplings.hpp"
 
 namespace grms::feel
 {
@@ -64,7 +65,7 @@ public:
     }
 
     // one lane for each spec, all as long, every knot within its lane's values; each zone on a lane, within the part,
-    // never over another of its lane, what was drawn by hand in it within the lane's values
+    // never over another of its lane, what was drawn by hand in it within the lane's values; no lane following itself
     static bool fits(const FeelLanes& lanes, std::span<const LaneSpec> specs)
     {
         if (!knots_fit(lanes, specs))
@@ -85,7 +86,7 @@ public:
                 taken[zone.recipe.lane][knot] = true;
             }
         }
-        return true;
+        return FeelCouplings::acyclic(lanes, specs.size());
     }
 
 private:

@@ -7,10 +7,12 @@
 //           mapped from its start to its end of the lane's range, moved by its variation, met with what the lane held
 //           by its amount (models/feel/recipe_mode.hpp); the zone keeps the recipe. Applied again on the same span, it
 //           is the same recipe tuned: what lay under it stays under it; a recipe over part of another cuts that one,
-//           both sides keeping theirs. Values drawn by hand under it are kept;
+//           both sides keeping theirs. Values drawn by hand under it are kept. A recipe may follow another lane
+//           (modules/feel/feel_couplings.hpp): one that would close a cycle is refused;
 //   draw    values drawn by hand, kept in the zone they fall in;
 //   reset   the hand's values forgotten, the recipe's back;
 //   bake    the recipes forgotten over a span, the values kept.
+// After each, the zones are written again, the lanes followed first: a lane drawn on carries the lanes following it.
 // Nothing here runs on the audio thread.
 #pragma once
 
@@ -26,6 +28,7 @@
 #include "models/feel/feel_lanes.hpp"
 #include "models/feel/lane_recipe.hpp"
 #include "models/time_signature.hpp"
+#include "modules/feel/feel_couplings.hpp"
 #include "modules/feel/feel_instrument.hpp"
 #include "modules/feel/feel_motion.hpp"
 #include "modules/feel/meter_levels.hpp"
@@ -35,19 +38,21 @@ namespace grms::feel
 class FeelEditor
 {
 public:
-    // writes knots [from, from + count) of recipe.lane; false (nothing changed) if the recipe or the span is not one
+    // writes knots [from, from + count) of recipe.lane; false (nothing changed) if the recipe or the span is not one,
+    // or if the lane it follows follows it back there
     static bool apply(FeelLanes& lanes, const FeelInstrument& instrument, const TimeSignature& signature,
                       const LaneRecipe& recipe, std::size_t from, std::size_t count)
     {
         const std::span<const LaneSpec> specs = instrument.lanes();
         if (!valid(recipe) || recipe.lane >= specs.size() || recipe.lane >= lanes.knots.size() || count == 0 ||
-            from + count > lanes.knots[recipe.lane].size())
+            from + count > lanes.knots[recipe.lane].size() ||
+            (recipe.source && (*recipe.source >= specs.size() || *recipe.source == recipe.lane)))
             return false;
         const LaneShape* shape = instrument.shape(recipe.lane, recipe.shape);
         if (shape == nullptr)
             return false;
         const LaneSpec& spec = specs[recipe.lane];
-        std::vector<double>& lane = lanes.knots[recipe.lane];
+        const std::vector<double>& lane = lanes.knots[recipe.lane];
         FeelZone zone{recipe, from, std::vector<RecipePoint>(count)};
         const Dice dice(recipe.seed);
         const std::size_t knots_per_beat = MeterLevels::knots_per_beat(signature);
@@ -86,9 +91,12 @@ public:
                     point.under = before.under;
             }
         }
-        remove(lanes, recipe.lane, from, from + count);
-        lanes.zones.push_back(std::move(zone));
-        write(lanes, spec, lanes.zones.back(), from, from + count);
+        FeelLanes written = lanes;
+        remove(written, recipe.lane, from, from + count);
+        written.zones.push_back(std::move(zone));
+        if (!FeelCouplings::resolve(written, specs))
+            return false;
+        lanes = std::move(written);
         return true;
     }
 
@@ -106,6 +114,7 @@ public:
                 zone->points[knot - zone->first].edit = value;
             knots[knot] = value;
         }
+        FeelCouplings::resolve(lanes, instrument.lanes());
     }
 
     // the values drawn by hand on `lane` over [from, to) forgotten, the recipes' back
@@ -114,11 +123,9 @@ public:
     {
         for (FeelZone& zone : lanes.zones)
             if (zone.recipe.lane == lane)
-            {
                 for (std::size_t knot = std::max(from, zone.first); knot < std::min(to, zone.end()); ++knot)
                     zone.points[knot - zone.first].edit.reset();
-                write(lanes, instrument.lanes()[lane], zone, from, to);
-            }
+        FeelCouplings::resolve(lanes, instrument.lanes());
     }
 
     // the recipes of `lane` forgotten over [from, to), its values kept
@@ -143,25 +150,7 @@ private:
     {
         return within(r.start, 0.0, 1.0) && within(r.end, 0.0, 1.0) && within(r.bend, -1.0, 1.0) &&
                within(r.variation, 0.0, 1.0) && within(r.smooth, 0.0, 1.0) && within(r.amount, 0.0, 1.0) &&
-               std::isfinite(r.phase);
-    }
-
-    // a point's value: drawn by hand, or the recipe met with what lay under it
-    static double value(const LaneSpec& spec, const LaneRecipe& recipe, const RecipePoint& point)
-    {
-        if (point.edit)
-            return *point.edit;
-        const double departure =
-            recipe.mode == RecipeMode::replace ? point.raw - point.under : point.raw - spec.neutral;
-        return std::clamp(point.under + recipe.amount * departure, spec.low, spec.high);
-    }
-
-    // the zone's knots within [from, to) written on its lane
-    static void write(FeelLanes& lanes, const LaneSpec& spec, const FeelZone& zone, std::size_t from, std::size_t to)
-    {
-        std::vector<double>& knots = lanes.knots[zone.recipe.lane];
-        for (std::size_t knot = std::max(from, zone.first); knot < std::min(to, zone.end()); ++knot)
-            knots[knot] = value(spec, zone.recipe, zone.points[knot - zone.first]);
+               within(r.link, -1.0, 1.0) && std::isfinite(r.phase);
     }
 
     // the zones of `lane` cut away from [from, to): what lies on either side keeps its recipe

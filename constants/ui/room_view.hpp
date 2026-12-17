@@ -31,6 +31,14 @@ inline constexpr float SHELL_GLOW = 0.5f;     // and more of it as it sounds
 inline constexpr float LINE_ALPHA = 0.7f;     // the room's edges and floor lines
 inline constexpr float DIMPLE_TINT = 0.35f;   // the accent over a field's dimple
 
+// a didgeridoo drawn (app/room/didgeridoo_figure.hpp): its bore as this many stations from the lips to the open end,
+// each a cross-section of its true diameter; the stand under its open end, when it leans on one, two legs from this
+// far up the bore down to the floor, their feet this far each side of it
+inline constexpr int BORE_STATIONS = 16;
+inline constexpr double SUPPORT_FROM_END = 0.12; // m along the bore, back from the open end
+inline constexpr double SUPPORT_SPREAD = 0.12;   // m on the floor, each side of the bore
+inline constexpr double SUPPORT_LEG = 0.02;      // m, a leg's thickness
+
 // each instrument's shadow on the floor, under a light straight above: as wide as it is, blurred the more the higher
 // it stands (its penumbra), darkest under its axis
 inline constexpr float SHADOW_ALPHA = 0.9f;  // under its axis, all the layers together

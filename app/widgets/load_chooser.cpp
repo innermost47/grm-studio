@@ -23,7 +23,7 @@ LoadChooser::LoadChooser(std::vector<Entry> entries, std::function<double(std::s
     for (std::size_t i = 0; i < entries_.size(); ++i)
     {
         played_.push_back(entries_[i].played);
-        auto card = std::make_unique<LoadCard>(entries_[i].shown, entries_[i].sound, entries_[i].played);
+        auto card = std::make_unique<LoadCard>(entries_[i].shown, std::move(entries_[i].figure), entries_[i].played);
         card->on_played = [this, i](bool played) {
             played_[i] = played;
             update();

@@ -6,6 +6,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "app/room/floor_shadow.hpp"
+#include "constants/catalogue.hpp"
 #include "constants/finger.hpp"
 #include "constants/handpan/body.hpp"
 #include "constants/ui/colours.hpp"
@@ -25,32 +27,21 @@ constexpr double RIM = handpan::DING_SHELL_DIAMETER / 2.0;
 } // namespace
 
 HandPanFigure::HandPanFigure(const handpan::SoundModel& sound, const Pose& pose, std::size_t instrument)
-    : pose_(pose), frame_(pose), instrument_(instrument), fields_(handpan::FieldOutlines::of(sound))
+    : InstrumentFigure(instrument, colours::HAND_PAN), pose_(pose), frame_(pose),
+      fields_(handpan::FieldOutlines::of(sound))
 {
+}
+
+double HandPanFigure::extent() const { return handpan::HANG_DIAMETER; }
+
+void HandPanFigure::paint_shadow(juce::Graphics& g, const RoomCamera& camera) const
+{
+    FloorShadow::paint(g, camera, pose_.position, catalogue::HAND_PAN.installation.radius);
 }
 
 Vector3 HandPanFigure::top() const
 {
     return {pose_.position.x, pose_.position.y, pose_.position.z + handpan::HANG_HEIGHT / 2.0};
-}
-
-juce::Path HandPanFigure::circle(const RoomCamera& camera, const Vector3& centre, double radius)
-{
-    juce::Path path;
-    for (int k = 0; k <= room_view::CIRCLE_POINTS; ++k)
-    {
-        const double a = 2.0 * std::numbers::pi * k / room_view::CIRCLE_POINTS;
-        const std::optional<juce::Point<float>> p =
-            camera.project({centre.x + radius * std::cos(a), centre.y + radius * std::sin(a), centre.z});
-        if (!p)
-            return {};
-        if (k == 0)
-            path.startNewSubPath(*p);
-        else
-            path.lineTo(*p);
-    }
-    path.closeSubPath();
-    return path;
 }
 
 juce::Path HandPanFigure::patch(const RoomCamera& camera, const handpan::FieldOutline& field, double along,
@@ -110,26 +101,18 @@ std::vector<std::size_t> HandPanFigure::seen(const RoomCamera& camera) const
 
 void HandPanFigure::paint_rings(juce::Graphics& g, const RoomCamera& camera, float glow) const
 {
-    const juce::Colour accent(colours::ACCENT);
-    for (int r = room_view::RINGS; r >= 1; --r)
-    {
-        const juce::Path ring = circle(camera, pose_.position, RIM + r * room_view::RING_SPACING);
-        const float fade = 1.0f - static_cast<float>(r - 1) / room_view::RINGS;
-        g.setColour(accent.withAlpha(glow * fade));
-        g.strokePath(ring, juce::PathStrokeType(borders::RING));
-    }
+    paint_rings_round(g, camera, pose_.position, RIM, glow);
 }
 
 void HandPanFigure::paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const
 {
-    const juce::Colour accent(colours::ACCENT);
+    const juce::Colour accent = tint();
     // the upper shell, slice by slice from the rim up, so the dome hides what is behind it and the fields lie on it
-    const juce::Colour body = juce::Colour(colours::RAISED)
-                                  .overlaidWith(accent.withAlpha(room_view::SHELL_TINT + room_view::SHELL_GLOW * glow));
+    const juce::Colour shell = body(glow);
     for (int k = 0; k < room_view::DOME_SLICES; ++k)
     {
         const juce::Path slice = dome_slice(camera, k);
-        g.setColour(body);
+        g.setColour(shell);
         g.fillPath(slice);
         if (k == 0)
         {
@@ -146,7 +129,7 @@ void HandPanFigure::paint(juce::Graphics& g, const RoomCamera& camera, float glo
 
 void HandPanFigure::paint_field(juce::Graphics& g, const RoomCamera& camera, const handpan::FieldOutline& field) const
 {
-    const juce::Colour accent(colours::ACCENT);
+    const juce::Colour accent = tint();
     const juce::Path outline = patch(camera, field, 0.0, 0.0, field.semi_major, field.semi_minor);
     g.setColour(juce::Colour(colours::PANEL));
     g.fillPath(outline);
@@ -174,7 +157,7 @@ void HandPanFigure::paint_marks(juce::Graphics& g, const RoomCamera& camera, con
     };
     for (const StrikeMark& strike : marks.strikes())
     {
-        if (strike.instrument != instrument_ || strike.note != field.note)
+        if (strike.instrument != instrument() || strike.note != field.note)
             continue;
         const double progress = std::clamp(strike.age / room_view::STRIKE_SECONDS, 0.0, 1.0);
         const auto fading = static_cast<float>(1.0 - progress);
@@ -197,7 +180,7 @@ void HandPanFigure::paint_marks(juce::Graphics& g, const RoomCamera& camera, con
     // the fingers laid over the strikes
     for (const FingerMark& finger : marks.fingers())
     {
-        if (finger.instrument != instrument_ || finger.note != field.note)
+        if (finger.instrument != instrument() || finger.note != field.note)
             continue;
         const juce::Colour colour(colours::of_hand(finger.hand));
         const double share = handpan::HitPlace::hit_fraction(0.0);
@@ -213,7 +196,7 @@ void HandPanFigure::paint_marks(juce::Graphics& g, const RoomCamera& camera, con
     }
 }
 
-std::optional<int> HandPanFigure::field_under(juce::Point<float> point, const RoomCamera& camera) const
+std::optional<int> HandPanFigure::note_under(juce::Point<float> point, const RoomCamera& camera) const
 {
     const std::vector<std::size_t> order = seen(camera);
     for (auto f = order.rbegin(); f != order.rend(); ++f) // the nearest first
@@ -238,7 +221,7 @@ juce::Path HandPanFigure::dome_slice(const RoomCamera& camera, int k) const
 bool HandPanFigure::under(juce::Point<float> point, const RoomCamera& camera) const
 {
     // its rings, or its dome (seen from the side, the dome rises above the rings' thin ellipse)
-    if (circle(camera, pose_.position, RIM + room_view::RINGS * room_view::RING_SPACING).contains(point))
+    if (within_rings(point, camera, pose_.position, RIM))
         return true;
     for (int k = 0; k < room_view::DOME_SLICES; ++k)
         if (dome_slice(camera, k).contains(point))

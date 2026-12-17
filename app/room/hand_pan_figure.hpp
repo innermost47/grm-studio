@@ -5,7 +5,7 @@
 // (instruments/handpan/field_outlines.hpp: ellipses as large as their outlines, their dimples), drawn from the
 // farthest to the nearest, those facing away from the eyes hidden; rings around it lit by the level it radiates. On
 // each field, the notes played on it (app/room/touch_marks.hpp): a strike where its hand struck, how hard, a finger
-// laid. Which field lies under a point of the screen, to strike it.
+// laid. Which field lies under a point of the screen, to strike it (app/room/instrument_figure.hpp).
 #pragma once
 
 #include <cstddef>
@@ -14,6 +14,7 @@
 
 #include <juce_graphics/juce_graphics.h>
 
+#include "app/room/instrument_figure.hpp"
 #include "app/room/room_camera.hpp"
 #include "app/room/touch_marks.hpp"
 #include "models/handpan/field_outline.hpp"
@@ -25,32 +26,26 @@
 
 namespace grms::ui
 {
-class HandPanFigure
+class HandPanFigure final : public InstrumentFigure
 {
 public:
     // `sound` standing at `pose`, the graph's voice `instrument`
     HandPanFigure(const handpan::SoundModel& sound, const Pose& pose, std::size_t instrument);
 
-    // its rings drawn through `camera`, lit by `glow` (0 silent, 1 loud): under every instrument, so drawn before
-    // any of them (Anthony, 16/12/2026)
-    void paint_rings(juce::Graphics& g, const RoomCamera& camera, float glow) const;
-    // the instrument drawn through `camera`, its shell tinted by `glow`, the notes `marks` shows on it
-    void paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const;
+    void paint_rings(juce::Graphics& g, const RoomCamera& camera, float glow) const override;
+    void paint_shadow(juce::Graphics& g, const RoomCamera& camera) const override;
+    // its shell tinted by `glow`, its fields, the notes on them
+    void paint(juce::Graphics& g, const RoomCamera& camera, float glow, const TouchMarks& marks) const override;
 
     // the note of the field drawn under `point`, the nearest to the eyes first
-    std::optional<int> field_under(juce::Point<float> point, const RoomCamera& camera) const;
+    std::optional<int> note_under(juce::Point<float> point, const RoomCamera& camera) const override;
+    bool under(juce::Point<float> point, const RoomCamera& camera) const override;
 
-    // whether `point` falls on the instrument or its rings (to pick it up)
-    bool under(juce::Point<float> point, const RoomCamera& camera) const;
-
-    // the top of the instrument in the room, where its label hangs
-    Vector3 top() const;
-
-    std::size_t instrument() const { return instrument_; }
+    Vector3 top() const override;
+    Vector3 middle() const override { return pose_.position; }
+    double extent() const override;
 
 private:
-    // a level circle of the room as drawn, if it is in front of the eyes
-    static juce::Path circle(const RoomCamera& camera, const Vector3& centre, double radius);
     // an ellipse on a field's shell as drawn: about (along, across) from its centre (m), its half axes along and
     // across; none when a point of it is behind the eyes
     juce::Path patch(const RoomCamera& camera, const handpan::FieldOutline& field, double along, double across,
@@ -71,7 +66,6 @@ private:
 
     Pose pose_;
     Frame frame_;
-    std::size_t instrument_;
     std::vector<handpan::FieldOutline> fields_; // in the instrument's axes
 };
 } // namespace grms::ui

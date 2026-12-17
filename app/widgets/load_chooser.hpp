@@ -10,14 +10,13 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/widgets/load_bar.hpp"
 #include "app/widgets/load_card.hpp"
-#include "models/handpan/sound_model.hpp"
+#include "app/room/instrument_figure.hpp"
 
 namespace grms::ui
 {
@@ -28,7 +27,7 @@ public:
     struct Entry
     {
         LoadCard::Shown shown;
-        std::optional<handpan::SoundModel> sound; // a hand pan's, drawn; none: no picture yet
+        std::unique_ptr<InstrumentFigure> figure; // drawn on its card; none: no picture
         bool played = false;
     };
 

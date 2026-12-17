@@ -15,8 +15,10 @@
 // of a project, as it is (renders/studio_room.png), its front wall's handle held two metres out
 // (studio_room_handle.png), and started from the live room offered (studio_room_live.png). Then a didgeridoo given to
 // the second player by its button on their card (renders/studio_didgeridoo.png, the column alone in
-// studio_didgeridoo_card.png), taken away again.
+// studio_didgeridoo_card.png), met in the room (studio_didgeridoo_room.png), on its stand once its player stands
+// (studio_didgeridoo_stand.png), drawn alone for the chooser's card (studio_didgeridoo_picture.png), taken away again.
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -26,8 +28,11 @@
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
 #include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/room/instrument_figures.hpp"
+#include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/player_card.hpp"
 #include "app/widgets/room_view.hpp"
+#include "constants/angles.hpp"
 #include "constants/places.hpp"
 #include "kit/vector_math.hpp"
 #include "models/room_mesh.hpp"
@@ -35,6 +40,7 @@
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "constants/ui/conductor.hpp"
+#include "constants/ui/load.hpp"
 #include "instruments/handpan/pattern_editor.hpp"
 #include "session/kinds/hand_pan_session.hpp"
 #include "models/conductor.hpp"
@@ -243,7 +249,28 @@ int main()
         play(DIVE_BLOCKS);
         if (!capture(view, "studio_didgeridoo.png") || !capture(view.stand(), "studio_didgeridoo_card.png"))
             return 1;
+        // the listener's head turned to it, the room alone
+        const grms::Pose heard = session.setup().project.listener;
+        const grms::Vector3 blown = session.setup().project.instruments.back().pose.position;
+        session.move_listener({heard.position, std::atan2(blown.y - heard.position.y, blown.x - heard.position.x) /
+                                                   grms::angles::RADIANS_PER_DEGREE});
+        view.refresh();
+        play(DIVE_BLOCKS);
+        if (!capture(*room, "studio_didgeridoo_room.png"))
+            return 1;
+        // its player standing: its bore on its stand; and its picture, as the chooser's card draws it
+        session.set_posture(second, grms::Posture::standing);
+        view.refresh();
+        play(DIVE_BLOCKS);
+        grms::ui::InstrumentPicture picture;
+        picture.setSize(grms::ui::load::PICTURE_WIDTH, grms::ui::load::PICTURE_WIDTH);
+        picture.show(grms::ui::InstrumentFigures::alone(session, session.setup().project.instruments.size() - 1));
+        if (!capture(*room, "studio_didgeridoo_stand.png") || !capture(picture, "studio_didgeridoo_picture.png"))
+            return 1;
         view.undo();
+        view.undo();
+        session.move_listener(heard);
+        view.refresh();
 
         // the same project on a machine that plays two of its three hand pans: the share of the block left to the
         // room cut until PLAYED_PANS hand pans' points take all of it (the costs measured above kept)

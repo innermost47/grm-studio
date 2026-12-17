@@ -14,13 +14,14 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
-#include "app/room/hand_pan_figure.hpp"
+#include "app/room/instrument_figure.hpp"
 #include "app/room/touch_marks.hpp"
 #include "app/room/room_camera.hpp"
 #include "app/room/stand_guides.hpp"
@@ -73,6 +74,8 @@ public:
     juce::Rectangle<float> dial() const;
     // where instrument `instrument` (its index in the project) is seen, its top, if before the eyes
     std::optional<juce::Point<float>> seen_at(std::size_t instrument) const;
+    // the room as seen now, through the eyes the view is at
+    RoomCamera camera() const;
     // whether a stand's gesture is under way, its guides drawn
     bool guiding() const { return handles_stand() && pressed_.has_value(); }
 
@@ -88,7 +91,6 @@ private:
         rotating, // an instrument's player turned with their whole stand, Shift held
     };
 
-    RoomCamera camera() const;
     // where the eyes are: the listener's, gliding to the player's of the instrument dived into
     Pose eyes() const;
     // the depth one frame later, `elapsed` seconds on
@@ -112,11 +114,11 @@ private:
     void paint_hint(juce::Graphics& g, const juce::String& text) const;
 
     StudioAudio& audio_;
-    std::vector<Pose> poses_;          // each instrument's, by hand pan of the project (drawn or not)
-    std::vector<HandPanFigure> figures_; // the instruments played (each says which it is)
+    std::vector<Pose> poses_;          // each instrument's, in the project's order (drawn or not)
+    std::vector<std::unique_ptr<InstrumentFigure>> figures_; // the instruments played (each says which it is)
     std::vector<float> glow_db_;       // each instrument's level as lit, falling back after a strike
     TouchMarks marks_;                 // the notes played, as the instruments show them
-    std::vector<juce::String> states_; // what each instrument plays now, by hand pan of the project
+    std::vector<juce::String> states_; // what each instrument plays now, in the project's order
     std::size_t picked_ = 0;
     double last_frame_ = 0.0;
     std::size_t dived_ = 0;           // the instrument dived into, or last dived into

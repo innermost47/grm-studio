@@ -3,11 +3,11 @@
 #include "app/studio_view.hpp"
 
 #include <algorithm>
-#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "app/room/instrument_figures.hpp"
 #include "app/widgets/instrument_name.hpp"
 #include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
@@ -17,7 +17,6 @@
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/stand.hpp"
 #include "constants/ui/studio_layout.hpp"
-#include "instruments/handpan/handpan_instrument.hpp"
 #include "instruments/handpan/scale_finder.hpp"
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
@@ -365,16 +364,7 @@ void StudioView::choose_loaded()
         LoadCard::Shown shown{instrument.name, juce::String::fromUTF8(described.c_str()),
                               project.players.at(instrument.player).name, static_cast<int>(points),
                               session->load(points) - session->load(0)};
-        // a hand pan's picture from its model, solved here when the machine does not play it
-        std::optional<handpan::SoundModel> sound;
-        if (pan != nullptr)
-        {
-            const auto model = session->hand_pan(i);
-            sound = model != nullptr ? model->sound()
-                                     : handpan::HandpanInstrument::solve(pan->settings, session->setup().sample_rate)
-                                           .sound();
-        }
-        entries.push_back({std::move(shown), std::move(sound), session->loaded(i)});
+        entries.push_back({std::move(shown), InstrumentFigures::alone(*session, i), session->loaded(i)});
     }
     chooser_ = std::make_unique<LoadChooser>(std::move(entries),
                                              [session](std::size_t points) { return session->load(points); });

@@ -8,12 +8,12 @@
 #pragma once
 
 #include <functional>
-#include <optional>
+#include <memory>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/widgets/instrument_picture.hpp"
-#include "models/handpan/sound_model.hpp"
+#include "app/room/instrument_figure.hpp"
 
 namespace grms::ui
 {
@@ -28,8 +28,8 @@ public:
         double share = 0.0; // of the machine, its points alone
     };
 
-    // `sound`: a hand pan's, drawn; the other kinds have no picture yet
-    LoadCard(Shown shown, const std::optional<handpan::SoundModel>& sound, bool played);
+    // `figure`: the instrument drawn (app/room/instrument_figures.hpp: InstrumentFigures::alone), none: no picture
+    LoadCard(Shown shown, std::unique_ptr<InstrumentFigure> figure, bool played);
 
     // the box ticked or not
     std::function<void(bool)> on_played;

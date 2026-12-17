@@ -38,6 +38,12 @@ inline constexpr std::uint32_t AXIS_X = palette::BRONZE;
 inline constexpr std::uint32_t AXIS_Y = palette::STRAW_LIGHT;
 inline constexpr std::uint32_t AXIS_Z = palette::BLUE_PALE;
 
+// each kind of instrument, its body and its rings in the room (app/room/instrument_figure.hpp), told apart at a glance:
+// the hand pan the accent's straw, the didgeridoo the temper's purple (Anthony, 17/12/2026; one day each instrument's
+// own, chosen by the user)
+inline constexpr std::uint32_t HAND_PAN = palette::STRAW;
+inline constexpr std::uint32_t DIDGERIDOO = palette::PURPLE;
+
 inline constexpr std::uint32_t of_hand(Hand hand) { return hand == Hand::right ? RIGHT_HAND : LEFT_HAND; }
 
 // a level meter's zones (constants/ui/meter.hpp): under the alignment level, up to the permitted maximum, above it,

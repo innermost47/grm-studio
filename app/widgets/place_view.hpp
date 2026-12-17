@@ -13,13 +13,14 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
-#include "app/room/hand_pan_figure.hpp"
+#include "app/room/instrument_figure.hpp"
 #include "app/room/room_camera.hpp"
 #include "models/pose.hpp"
 #include "models/room_face.hpp"
@@ -70,8 +71,7 @@ private:
     RoomMesh mesh_;
     Vector3 size_{};
     Vector3 framed_{}; // the size the eyes frame: the room's, held while a handle is dragged
-    std::vector<HandPanFigure> figures_;
-    std::vector<Pose> poses_;
+    std::vector<std::unique_ptr<InstrumentFigure>> figures_;
     Pose listener_;
     std::optional<RoomFace> picked_;
     double azimuth_, elevation_, zoom_ = 1.0;

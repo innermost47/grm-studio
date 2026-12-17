@@ -12,6 +12,7 @@
 // for each kind of the catalogue: a didgeridoo added to the hand pan's player, its row saying its bore, no stepper; a
 // second one refused, the reason written (one mouth); on the machine that hears one hand pan, the didgeridoo still
 // offered.
+#include <cmath>
 #include <cstddef>
 #include <variant>
 #include <vector>
@@ -21,12 +22,17 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/room/didgeridoo_figure.hpp"
+#include "app/room/instrument_figures.hpp"
+#include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/name_label.hpp"
 #include "support/mouse_events.hpp"
 #include "app/style/studio_look_and_feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "models/didgeridoo/didgeridoo_body.hpp"
+#include "constants/ui/load.hpp"
 #include "constants/ui/studio_layout.hpp"
+#include "kit/vector_math.hpp"
 #include "support/simulated_machine.hpp"
 #include "support/simulated_studio.hpp"
 #include "support/hand_pan_bodies.hpp"
@@ -136,6 +142,56 @@ int main()
                           holder.shown().offers[1].refusal == "No limb left: a didgeridoo blows into it" &&
                           holder.wanted_height() == ui::PlayerCard::preferred_height(2, 1),
                       "a second didgeridoo refused, the reason written under the buttons: one mouth");
+
+        // the didgeridoo met in the room: from the lips down to the floor, picked by a click on its bore, drawn alone
+        // for the chooser's card
+        ui::RoomView& room = view.room();
+        view.refresh();
+        stand.pick(0);
+        const auto blown_figure = ui::InstrumentFigures::in_room(session, 1);
+        const auto* tube = dynamic_cast<const ui::DidgeridooFigure*>(blown_figure.get());
+        const ui::RoomCamera seen = room.camera();
+        const auto on_bore = tube != nullptr ? seen.project(tube->middle()) : std::nullopt;
+        if (on_bore)
+        {
+            room.mouseDown(test::mouse(room, *on_bore, *on_bore, test::LEFT, false));
+            room.mouseUp(test::mouse(room, *on_bore, *on_bore, test::LEFT, false));
+        }
+        const Pose lips = project.instruments[1].pose;
+        report.expect(tube != nullptr && on_bore && tube->under(*on_bore, seen) && room.picked() == 1 &&
+                          stand.picked() == 1 && room.seen_at(1).has_value() &&
+                          std::fabs(tube->open_end().z) < 1e-9 && tube->legs().empty() &&
+                          std::fabs(VectorMath::length(VectorMath::subtract(tube->open_end(), lips.position)) - 1.5) <
+                              1e-9,
+                      "the didgeridoo in the room: its open end on the floor 1.50 m down its bore from the lips, no "
+                      "stand under it, picked by a click on its bore");
+        room.createComponentSnapshot(room.getLocalBounds()); // drawn, shadow and all
+        session.set_posture(0, Posture::standing);
+        view.refresh();
+        const auto upright_figure = ui::InstrumentFigures::in_room(session, 1);
+        const auto* leaning = dynamic_cast<const ui::DidgeridooFigure*>(upright_figure.get());
+        bool feet_down = leaning != nullptr && leaning->legs().size() == 2;
+        if (leaning != nullptr)
+            for (const auto& leg : leaning->legs())
+                feet_down = feet_down && leg[1].z == 0.0 && leg[0].z > 0.0;
+        report.expect(feet_down && leaning->open_end().z > 0.0,
+                      "standing, its bore too short to reach the floor: its open end on the two legs of its stand");
+        room.createComponentSnapshot(room.getLocalBounds());
+        view.undo();
+        ui::InstrumentPicture picture;
+        picture.setSize(ui::load::PICTURE_WIDTH, ui::load::PICTURE_WIDTH);
+        picture.show(ui::InstrumentFigures::alone(session, 1));
+        const juce::Image drawn = picture.createComponentSnapshot(picture.getLocalBounds());
+        const auto inked = [&](int from, int to) {
+            int count = 0;
+            for (int y = 0; y < drawn.getHeight(); ++y)
+                for (int x = from; x < to; ++x)
+                    count += drawn.getPixelAt(x, y).getAlpha() > 0 ? 1 : 0;
+            return count;
+        };
+        const int half = drawn.getWidth() / 2;
+        report.expect(inked(0, half / 2) > 0 && inked(drawn.getWidth() - half / 2, drawn.getWidth()) > 0,
+                      "its picture: the bore across the card, from one side to the other");
         session.remove_instrument(1);
         session.wait_idle();
 

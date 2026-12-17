@@ -99,7 +99,10 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/roll/ghost_painter.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_navigator.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_toolbar.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/didgeridoo_figure.cpp
     ${PROJECT_SOURCE_DIR}/app/room/hand_pan_figure.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/instrument_figure.cpp
+    ${PROJECT_SOURCE_DIR}/app/room/instrument_figures.cpp
     ${PROJECT_SOURCE_DIR}/app/room/stand_guides.cpp
     ${PROJECT_SOURCE_DIR}/app/room/floor_shadow.cpp
     ${PROJECT_SOURCE_DIR}/app/room/head_dial.cpp

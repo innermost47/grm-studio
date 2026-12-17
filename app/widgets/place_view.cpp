@@ -6,14 +6,13 @@
 #include <cmath>
 #include <numeric>
 
-#include "app/room/floor_shadow.hpp"
+#include "app/room/instrument_figures.hpp"
 #include "app/room/material_tint.hpp"
 #include "app/room/room_steps.hpp"
 #include "app/room/touch_marks.hpp"
 #include "app/style/typefaces.hpp"
 #include "app/widgets/room_text.hpp"
 #include "constants/angles.hpp"
-#include "constants/catalogue.hpp"
 #include "constants/ui/colours.hpp"
 #include "constants/ui/room_creator.hpp"
 #include "constants/ui/sizes.hpp"
@@ -33,7 +32,6 @@ PlaceView::PlaceView(StudioAudio& audio)
 void PlaceView::refresh()
 {
     figures_.clear();
-    poses_.clear();
     if (StudioSession* session = audio_.session())
     {
         const StudioProject& project = session->setup().project;
@@ -43,11 +41,8 @@ void PlaceView::refresh()
             framed_ = size_;
         listener_ = project.listener;
         for (std::size_t i = 0; i < project.instruments.size(); ++i)
-        {
-            poses_.push_back(project.instruments[i].pose);
-            if (const auto model = session->hand_pan(i))
-                figures_.emplace_back(model->sound(), poses_.back(), i);
-        }
+            if (auto figure = InstrumentFigures::in_room(*session, i))
+                figures_.push_back(std::move(figure));
     }
     repaint();
 }
@@ -213,13 +208,12 @@ void PlaceView::paint(juce::Graphics& g)
     std::vector<std::size_t> order(figures_.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
-        return view.scale_at(poses_[figures_[a].instrument()].position) <
-               view.scale_at(poses_[figures_[b].instrument()].position);
+        return view.scale_at(figures_[a]->middle()) < view.scale_at(figures_[b]->middle());
     });
     for (const std::size_t i : order)
-        FloorShadow::paint(g, view, poses_[figures_[i].instrument()].position, catalogue::HAND_PAN.installation.radius);
+        figures_[i]->paint_shadow(g, view);
     for (const std::size_t i : order)
-        figures_[i].paint(g, view, 0.0f, TouchMarks{});
+        figures_[i]->paint(g, view, 0.0f, TouchMarks{});
 
     // the listener's head, and where it faces
     if (const auto head = view.project(listener_.position))

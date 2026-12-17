@@ -240,6 +240,22 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
 - **A cone flaring from the mouth** spaces its resonances closer (f2 about 2.1 f1; [SP08]'s long horn 1.85): no
   measured instrument does, and played with the tongue high at its shortest the widest leaps to its second mode. The
   studio lets the composer build it: it is the instrument saying no.
+- **The walls of a termite bore**: [F06]'s rough value (β = 12) over a whole bore sharpens its first peak less than any
+  of the 38 instruments (calibration bore: Q1 10.8, Z1 / Z0 11, both under [S07]'s lowest), so that β is calibrated on
+  [S07] instead: 4.0 puts the calibration bore's Q1 at the geometric middle of theirs (31.8 against 32), Z1 / Z0 at 32;
+  Z1 / Z0 leaves their range above β ≈ 6.
+- **A termite bore** (`TermiteBore`): the design is its overall shape; every 10 cm a diameter is drawn within ±20 % of
+  it, the mouth and the open end kept, cones between them (both choices: no profile was ever published). One tree (a
+  seed) one bore. A draw is kept only if its impedance leaves none of [S07]'s ranges the smooth design holds (eight in
+  ten draws do on the calibration design); the galleries lower the first resonance a little (65 to 67 Hz against 69),
+  move the high peaks (λ 2.7 to 4.4 per kHz, the largest impedance in 1-2 kHz 0.8 to 1.24 MPa s/m³), and the
+  calibrated player holds the drone on each. [S07]'s measures of a bore are computed once, by `BoreSignatureMeter`.
+- **Toots aim at the second resonance of each bore**: the tension the sweep found on the calibration bore (1.6, for
+  f2 = 2.78 f1) is kept in proportion to each bore's f2 / f1, so that a PVC pipe toots a twelfth up (3 f1) and a
+  termite bore near 2.9 f1.
+- **Listening**: the performance on four bores, `renders/didgeridoo_<bore>_*.wav`: a 38 mm PVC pipe 1.2 m long
+  [SP08] (70.8 Hz), the calibration bore smooth (69.4 Hz), eaten by termites (tree 1, 67.1 Hz), and a 2 m bass eaten
+  (45 mm flaring to 110 mm over its last 60 cm, tree 2, 51.7 Hz).
 
 ## The values
 

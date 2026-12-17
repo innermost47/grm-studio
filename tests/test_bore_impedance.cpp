@@ -18,6 +18,7 @@
 #include "modules/propagation/sound_speed.hpp"
 #include "modules/resonators/bore_impedance.hpp"
 #include "modules/resonators/impedance_peaks.hpp"
+#include "instruments/didgeridoo/bore_signature_meter.hpp"
 #include "support/test_report.hpp"
 
 using namespace grms;
@@ -170,59 +171,26 @@ void check_pvc(test::TestReport& report)
                   "the narrowest PVC pipe (2/10) is as high in 1-2 kHz as the worst instruments [SP08] [S07]");
 }
 
-constexpr std::size_t DECAY_MAXIMA = 6; // [S07]: "the first 3-6 maxima"
-
 void check_didgeridoo(test::TestReport& report)
 {
     // the bore the lips are calibrated on: smooth, 40 mm at the lips, cylindrical, then flaring to 90 mm
-    const BoreProfile profile{{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS};
-    const BoreImpedance bore(profile);
-    const auto peaks = peaks_of(bore, 20.0, 3000.0);
-    const auto minima = ImpedancePeaks::minima([&](double f) { return magnitude_at(bore, f); }, peaks[0].frequency,
-                                               peaks[1].frequency, GRID);
-    const double z1 = peaks[0].magnitude, z0 = std::sqrt(z1 * magnitude_at(bore, minima.front()));
-    const double f1 = peaks[0].frequency, ratio = peaks[1].frequency / f1;
-    std::printf("  didgeridoo: f1 %.1f Hz, Z1 %.1f MPa s/m3, Z0 %.2f, Q1 %.1f, f2/f1 %.2f, max 1-2 kHz %.2f\n", f1,
-                z1 * 1e-6, z0 * 1e-6, peaks[0].quality, ratio,
-                largest_between(bore, QUALITY_BAND_LOW, QUALITY_BAND_HIGH) * 1e-6);
-    report.expect(FIRST_RESONANCES.holds(f1), "its first resonance is a measured one [S07]");
-    report.expect(FIRST_PEAKS.holds(z1), "its first peak is as high as measured ones [S07]");
-    report.expect(CHARACTERISTIC_IMPEDANCES.holds(z0), "its characteristic impedance is a measured one [S07]");
-    report.expect(FIRST_QUALITY_FACTORS.holds(peaks[0].quality), "its first peak is as sharp as measured ones [S07]");
-    report.expect(SECOND_TO_FIRST.holds(ratio), "its second resonance stands where measured ones do [S07]");
-    report.expect(FIRST_PEAK_RATIOS.holds(z1 / z0), "its first peak over its characteristic impedance as measured [S07]");
-    // the peaks fall as Z1 exp(-lambda (f_i - f1)), "estimated by linear regression to the first 3-6 maxima of
-    // log Z" [S07] (Eq. 1); the resonances stand at a slope of (2n - 1) f1, the harmonicity: least squares
-    const auto slope = [](const std::vector<double>& x, const std::vector<double>& y) {
-        const auto n = static_cast<double>(x.size());
-        double sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
-        for (std::size_t i = 0; i < x.size(); ++i)
-        {
-            sx += x[i];
-            sy += y[i];
-            sxx += x[i] * x[i];
-            sxy += x[i] * y[i];
-        }
-        return (n * sxy - sx * sy) / (n * sxx - sx * sx);
-    };
-    std::vector<double> frequencies, logs, odd;
-    for (std::size_t i = 0; i < peaks.size(); ++i)
-    {
-        if (i < DECAY_MAXIMA)
-        {
-            frequencies.push_back(peaks[i].frequency);
-            logs.push_back(std::log(peaks[i].magnitude));
-        }
-        odd.push_back((2.0 * static_cast<double>(i) + 1.0) * f1);
-    }
-    std::vector<double> all;
-    for (const ImpedancePeak& peak : peaks)
-        all.push_back(peak.frequency);
-    const double decay = -slope(frequencies, logs), harmonicity = slope(odd, all);
-    std::printf("  didgeridoo: lambda %.2f per kHz (first %zu maxima), harmonicity %.2f (%zu maxima to 3 kHz)\n",
-                decay * 1e3, DECAY_MAXIMA, harmonicity, peaks.size());
-    report.expect(PEAK_DECAYS.holds(decay), "its peaks fall with frequency as measured ones do [S07]");
-    report.expect(HARMONICITIES.holds(harmonicity), "its resonances as harmonic as measured ones [S07]");
+    const BoreSignature s = BoreSignatureMeter::of(
+        BoreImpedance({{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS}));
+    std::printf("  didgeridoo: f1 %.1f Hz, Z1 %.1f MPa s/m3, Z0 %.2f, Q1 %.1f, f2/f1 %.2f, max 1-2 kHz %.2f, "
+                "lambda %.2f per kHz, harmonicity %.2f\n",
+                s.first_resonance, s.first_peak * 1e-6, s.characteristic * 1e-6, s.first_quality, s.second_to_first,
+                s.high_impedance * 1e-6, s.peak_decay * 1e3, s.harmonicity);
+    report.expect(FIRST_RESONANCES.holds(s.first_resonance), "its first resonance is a measured one [S07]");
+    report.expect(FIRST_PEAKS.holds(s.first_peak), "its first peak is as high as measured ones [S07]");
+    report.expect(CHARACTERISTIC_IMPEDANCES.holds(s.characteristic),
+                  "its characteristic impedance is a measured one [S07]");
+    report.expect(FIRST_QUALITY_FACTORS.holds(s.first_quality), "its first peak is as sharp as measured ones [S07]");
+    report.expect(SECOND_TO_FIRST.holds(s.second_to_first), "its second resonance stands where measured ones do [S07]");
+    report.expect(FIRST_PEAK_RATIOS.holds(s.first_peak / s.characteristic),
+                  "its first peak over its characteristic impedance as measured [S07]");
+    report.expect(PEAK_DECAYS.holds(s.peak_decay), "its peaks fall with frequency as measured ones do [S07]");
+    report.expect(HARMONICITIES.holds(s.harmonicity), "its resonances as harmonic as measured ones [S07]");
+    report.expect(BoreSignatureMeter::measured(s), "all of it within the 38 instruments [S07]");
 }
 } // namespace
 

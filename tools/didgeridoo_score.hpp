@@ -37,8 +37,12 @@ class DidgeridooScore
 public:
     static constexpr double LENGTH = 38.0; // s
 
-    // `lungs`: the pressure the calibrated player blows (Pa); `drone`: the drone it plays (Hz)
-    DidgeridooScore(double lungs, double drone) : lungs_(lungs), drone_(drone) {}
+    // `lungs`: the pressure the calibrated player blows (Pa); `drone`: the drone it plays (Hz); `second_to_first`:
+    // where the bore's second resonance stands over its first, the one a toot aims at
+    DidgeridooScore(double lungs, double drone, double second_to_first)
+        : lungs_(lungs), drone_(drone), toot_tension_(TOOT_AIM * second_to_first)
+    {
+    }
 
     didgeridoo::Playing at(double t) const
     {
@@ -52,7 +56,7 @@ public:
         p.voice_depth = c.depth;
         double pressure = breath(t) * (1.0 + accents(t) + c.push + waver(t)) * (1.0 + CHEEK_PUSH * cheeks(t));
         if (p.tension > 1.0)
-            pressure *= 1.0 + TOOT_PUSH * (p.tension - 1.0) / (TOOT_TENSION - 1.0);
+            pressure *= 1.0 + TOOT_PUSH * (p.tension - 1.0) / (toot_tension_ - 1.0);
         p.pressure = lungs_ * pressure;
         return p;
     }
@@ -72,7 +76,9 @@ private:
     static constexpr double GLIDE = 0.025;                      // s, the tongue from one vowel to the next
     static constexpr double ACCENT = 0.25, ACCENT_DECAY = 0.08; // a beat's push, and how fast it fades (s)
     static constexpr double CHEEK_PUSH = 0.3;                   // the cheeks squeezing harder than the lungs blow
-    static constexpr double TOOT_TENSION = 1.6;                 // onto the second resonance (a sweep: 1.5 to 2)
+    // a toot's tension over the second resonance's ratio: on the calibration bore (f2 = 2.78 f1) a sweep found 1.5 to
+    // 2 lands on it, 1.6 taken; the player aims at the second resonance of every bore the same way
+    static constexpr double TOOT_AIM = 1.6 / 2.78;
     static constexpr double TOOT_PUSH = 0.1;
     static constexpr double TOOT_HOLD = 0.2; // s, the lips set while the air is stopped
     static constexpr std::array<double, 4> GROOVE{0.9, 0.15, 0.6, 0.2}; // the tongue on each sixteenth of a beat
@@ -104,7 +110,7 @@ private:
     static constexpr std::array<double, 18> BREATHS{2.75,  4.75,  6.75,  8.75,  10.75, 12.75, 14.55, 17.8,  20.02,
                                                     23.85, 26.65, 28.75, 30.75, 32.75, 34.6,  35.6,  36.6,  37.2};
 
-    double lungs_, drone_;
+    double lungs_, drone_, toot_tension_;
 
     static bool in(double t, double from, double to) { return t >= from && t < to; }
 
@@ -184,11 +190,11 @@ private:
         return 0.5 + 0.3 * std::sin(2.0 * PI * 0.4 * (t - 15.5));
     }
 
-    static double tension(double t)
+    double tension(double t) const
     {
         for (const double toot : TOOTS)
             if (in(t, toot, toot + TOOT_HOLD))
-                return TOOT_TENSION;
+                return toot_tension_;
         for (const double howl : HOWLS) // lipped down under the howl's top
             if (in(t, howl, howl + HOWL))
                 return 1.0 - (1.0 - LIPPED_DOWN) * std::sin(PI * ramp(t, howl, howl + HOWL));

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// A listening render, not a test: the didgeridoo of the calibration bore played by the calibrated player
-// (instruments/didgeridoo/didgeridoo_loop.hpp) through a performance (tools/didgeridoo_score.hpp), and a plain drone.
+// A listening render, not a test: the calibrated player (instruments/didgeridoo/didgeridoo_loop.hpp) plays a
+// performance (tools/didgeridoo_score.hpp) on four bores: a 38 mm PVC pipe 1.2 m long [SP08], the calibration bore
+// smooth, the same eaten by termites (instruments/didgeridoo/termite_bore.hpp, tree 1), and a 2 m bass eaten too
+// (45 mm flaring to 110 mm over its last 60 cm, tree 2).
 // What is heard is the pressure a metre from the open end and a metre from the player's nose (the breath drawn in,
 // instruments/didgeridoo/nose_breath.hpp), each volume acceleration radiated as a monopole, p = rho / (4 pi r) dU/dt,
 // dry; and the performance again in the 8 m test studio (tests/support/test_rooms.hpp), the open end resting on the
 // floor 1.5 m in front of a seated listener, the player sitting on the floor behind the mouth end, heard through the
 // KEMAR of SADIE II, every image kept. Each file is scaled to -1 dBFS at its peak, which is printed.
-// Writes renders/didgeridoo_performance.wav, didgeridoo_drone.wav (mono) and didgeridoo_studio-8m_kemar.wav
-// (binaural) at the repository root (ignored by git): 32-bit float, 48 kHz. With --dry, the performance alone.
+// Writes renders/didgeridoo_<bore>_performance.wav (mono) and didgeridoo_<bore>_studio-8m_kemar.wav (binaural) at
+// the repository root (ignored by git): 32-bit float, 48 kHz. With --dry, the performances alone.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,13 +22,14 @@
 #include <string_view>
 #include <vector>
 
-#include "constants/air_columns.hpp"
 #include "constants/didgeridoo/bore.hpp"
 #include "didgeridoo_score.hpp"
+#include "instruments/didgeridoo/bore_designer.hpp"
 #include "instruments/didgeridoo/didgeridoo_loop.hpp"
 #include "instruments/didgeridoo/lip_calibration_solver.hpp"
 #include "instruments/didgeridoo/nose_breath.hpp"
 #include "instruments/didgeridoo/solved_lips.hpp"
+#include "instruments/didgeridoo/termite_bore.hpp"
 #include "instruments/didgeridoo/tongue_modes.hpp"
 #include "instruments/didgeridoo/vocal_tract_network.hpp"
 #include "kit/wav_writer.hpp"
@@ -57,7 +60,6 @@ constexpr double SAMPLE_RATE = 48000.0;
 constexpr int CONTROL = 16;       // samples between two looks at the score (a third of a millisecond)
 constexpr double DISTANCE = 1.0;  // m
 constexpr double PEAK = 0.891;    // -1 dBFS
-constexpr double DRONE_LENGTH = 8.0; // s
 const Pose OPEN_END{{3.0, 3.0, 0.1}};        // resting on the floor
 // the player's nose from the open end: the mouth end 0.4 m higher (sitting on the floor), along the bore's length,
 // the nose 4 cm above the lips (choices)
@@ -103,6 +105,13 @@ AudioBuffer play(DidgeridooLoop& loop, const Score& score, double length)
     return {{std::move(open_end), std::move(nostrils)}, SAMPLE_RATE};
 }
 
+// a bore the performance is played on, and the name of its files
+struct Bore
+{
+    const char* name;
+    BoreProfile profile;
+};
+
 // both points heard together, a metre from each
 AudioBuffer together(const AudioBuffer& points)
 {
@@ -115,51 +124,58 @@ AudioBuffer together(const AudioBuffer& points)
 
 int main(int argc, char** argv)
 {
-    // --dry: the instrument alone, the room left out (a quicker listen)
+    // --dry: the instruments alone, the room left out (a quicker listen)
     const bool dry = argc > 1 && std::string_view(argv[1]) == "--dry";
-    const BoreImpedance bore({{CALIBRATION_BORE.begin(), CALIBRATION_BORE.end()}, air_columns::SMOOTH_WALL_LOSS});
-    const BoreResponse response = BoreModes::of(bore, BAND_LOW, BAND_HIGH);
     const TongueModes tongues(VocalTractNetwork::low_tongue(), VocalTractNetwork::high_tongue());
-    const double drone = DidgeridooLoop::first_mode(response) * PLAYING_ABOVE_RESONANCE;
+    const BoreDesign pipe{PVC_LENGTH, 0.038, 0.038, 1.0};
+    const BoreDesign bass{2.0, 0.045, 0.110, 0.7};
+    const Bore bores[] = {
+        {"pvc", BoreDesigner::profile(pipe)},
+        {"smooth", BoreDesigner::profile({})},
+        {"termite", TermiteBore::of({}, 1)},
+        {"termite-bass", TermiteBore::of(bass, 2)},
+    };
+    // the designer keeps the head it is given: both live as long as the renders
+    std::unique_ptr<const HrirSet> head;
+    std::unique_ptr<SceneDesigner> designer;
+    if (!dry)
     {
+        head = std::make_unique<const HrirSet>(
+            SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, SAMPLE_RATE)));
+        designer = std::make_unique<SceneDesigner>(
+            *head, RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio), AirConditions{}, SAMPLE_RATE);
+    }
+    for (const Bore& bore : bores)
+    {
+        const BoreResponse response = BoreModes::of(BoreImpedance(bore.profile), BAND_LOW, BAND_HIGH);
+        const double drone = DidgeridooLoop::first_mode(response) * PLAYING_ABOVE_RESONANCE;
+        std::printf("%s: first mode %.1f Hz, second %.2f times higher\n", bore.name,
+                    DidgeridooLoop::first_mode(response),
+                    response.input.poles[1].imag() / response.input.poles[0].imag());
         DidgeridooLoop loop(response, tongues, SOLVED_LIPS, SAMPLE_RATE);
-        const tools::DidgeridooScore score(SOLVED_LIPS.lung_pressure, drone);
+        const double second_to_first = response.input.poles[1].imag() / response.input.poles[0].imag();
+        const tools::DidgeridooScore score(SOLVED_LIPS.lung_pressure, drone, second_to_first);
         const AudioBuffer performance =
             play(loop, [&](double t) { return score.at(t); }, tools::DidgeridooScore::LENGTH);
-        write("didgeridoo_performance.wav", together(performance));
+        const std::string name = std::string("didgeridoo_") + bore.name;
+        write(name + "_performance.wav", together(performance));
         if (dry)
-            return 0;
-        const HrirSet head = SofaReader::load(*HeadFiles(GRMS_SADIE2_DIR).at(ListenerHead::kemar, SAMPLE_RATE));
-        const ShoeboxRoom room = RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio);
-        const SceneDesigner designer(head, room, AirConditions{}, SAMPLE_RATE);
-        InstrumentPlacement open_end;
-        const auto omnidirectional = std::make_shared<const Omnidirectional>();
+            continue;
         double length = 0.0;
-        for (const BoreSegment& segment : CALIBRATION_BORE)
+        for (const BoreSegment& segment : bore.profile.segments)
             length += segment.length;
         const double run = std::sqrt(length * length - MOUTH_RISE * MOUTH_RISE);
-        open_end.points.push_back({{}, omnidirectional});
-        open_end.points.push_back({{{-run, 0.0, MOUTH_RISE + NOSE_ABOVE_LIPS}}, omnidirectional});
-        write("didgeridoo_studio-8m_kemar.wav",
-              MovingSceneRender::render(
-                  designer, open_end, performance,
-                  [](double, Pose& from, Pose& to) {
-                      from = OPEN_END;
-                      to = LISTENER;
-                  },
-                  SceneDesigner::EVERY_IMAGE));
-    }
-    {
-        DidgeridooLoop loop(response, tongues, SOLVED_LIPS, SAMPLE_RATE);
-        write("didgeridoo_drone.wav", together(play(
-                                          loop,
-                                          [](double t) {
-                                              Playing p;
-                                              p.pressure = t > 0.0 ? SOLVED_LIPS.lung_pressure : 0.0;
-                                              p.tongue = 0.5;
-                                              return p;
-                                          },
-                                          DRONE_LENGTH)));
+        InstrumentPlacement points;
+        const auto omnidirectional = std::make_shared<const Omnidirectional>();
+        points.points.push_back({{}, omnidirectional});
+        points.points.push_back({{{-run, 0.0, MOUTH_RISE + NOSE_ABOVE_LIPS}}, omnidirectional});
+        write(name + "_studio-8m_kemar.wav", MovingSceneRender::render(
+                                                 *designer, points, performance,
+                                                 [](double, Pose& from, Pose& to) {
+                                                     from = OPEN_END;
+                                                     to = LISTENER;
+                                                 },
+                                                 SceneDesigner::EVERY_IMAGE));
     }
     return 0;
 }

@@ -62,6 +62,16 @@ inline constexpr double CYLINDER_CHARACTERISTIC_SLOPE = 500.0;      // Pa s/m, [
 // beta, the wall losses of a rough bore: "may become much larger" than a smooth one's 2.4 [F06]; 12 is the value of
 // its Table I (a model value)
 inline constexpr double ROUGH_WALL_LOSS = 12.0;
+// a whole bore that rough sharpens its first peak less than any of the 38 instruments (Q1 about 11, Z1 / Z0 about
+// 11); beta calibrated instead on [S07]: the calibration bore's Q1 at the geometric middle of theirs (12 to 86: 32),
+// Z1 / Z0 kept within theirs (test_termite_bore)
+inline constexpr double TERMITE_WALL_LOSS = 4.0;
+
+// ---- a termite-eaten bore (instruments/didgeridoo/termite_bore.hpp): no profile was ever published, "unknown even to
+// the experimenters" [S07]; the galleries a stick leaves are a choice, kept only where the impedance stays within the
+// ranges of the 38 instruments
+inline constexpr double GALLERY_SPACING = 0.10; // m, between two diameters drawn
+inline constexpr double GALLERY_DEPTH = 0.2;    // each drawn diameter within +-20 % of the design's
 
 // ---- PVC pipes, 1.2 m [SP08] Fig. 2, judged 2.0, 3.2, 4.0 / 10 for 26 (25), 38, 50 mm [SP08] [S07]
 inline constexpr double PVC_LENGTH = 1.2; // m

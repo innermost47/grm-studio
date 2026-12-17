@@ -30,7 +30,7 @@ public:
     // the column of a design, its walls as rough as `wall_loss` (beta of [F06] Eq. (4))
     static BoreProfile profile(const BoreDesign& design, double wall_loss = air_columns::SMOOTH_WALL_LOSS)
     {
-        const double cylinder = design.length * design.flare_start;
+        const double cylinder = cylinder_length(design);
         const double cone = design.length - cylinder;
         std::vector<BoreSegment> segments;
         if (cylinder > 0.0)
@@ -38,6 +38,15 @@ public:
         if (cone > 0.0)
             segments.push_back({cone, design.mouth_diameter, design.end_diameter});
         return {std::move(segments), wall_loss};
+    }
+
+    // its diameter `x` metres from the mouth
+    static double diameter_at(const BoreDesign& design, double x)
+    {
+        const double cylinder = cylinder_length(design);
+        return x <= cylinder ? design.mouth_diameter
+                             : design.mouth_diameter + (design.end_diameter - design.mouth_diameter) * (x - cylinder) /
+                                                           (design.length - cylinder);
     }
 
     // its first free mode (Hz), the one the lips are tuned from; infinite when it lies above twice the highest measured
@@ -78,6 +87,8 @@ private:
     static constexpr double SEARCHED_UP_TO = 2.0 * FIRST_RESONANCES.high; // Hz, above every first resonance
     static constexpr double SHORTEST = 0.3, LONGEST = 5.0; // m, the bisection's bounds, beyond every measured one
     static constexpr int BISECTIONS = 40;                   // 5 m / 2^40: far below a millimetre
+
+    static double cylinder_length(const BoreDesign& design) { return design.length * design.flare_start; }
 
     static double within(const MeasuredRange& range, double value) { return std::clamp(value, range.low, range.high); }
 

@@ -26,6 +26,7 @@ inline constexpr int ORDER_ROW = 22;     // the variant each repeat plays, a rin
 inline constexpr int ORDER_CELL = 20;    // px of a repeat's cell, at most
 inline constexpr float PLAYING_DOT = 4.0f; // px of the dot on the variant tab playing
 inline constexpr int META_ROW = 16;      // its bars, signature and repeats
+inline constexpr float LANE_MINIATURE_STROKE = 1.0f; // px: a didgeridoo lane drawn small on a card
 inline constexpr int PART_ROW = 40;    // an instrument: its part's name over its miniature
 inline constexpr int DRAG_THRESHOLD = 4; // px a press must travel before it drags a card
 inline constexpr int STEPPER_ARROW = 10; // px of each arrow of a value chosen in place, always drawn

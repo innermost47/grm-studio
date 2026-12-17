@@ -9,6 +9,8 @@
 //   Groove and breaths  the groove, a breath through the nose before each bar (circular breathing);
 //   Wah groove          the tongue low to high each beat, accents;
 //   Offbeat groove      the di-ri, the breath pushed between the beats;
+//   Triplet groove      the tongue's di-ri-di on the thirds of each beat, the breath pushed on each third;
+//   Shuffle groove      the di-ri, the breath pushed on the first and last thirds of each beat;
 //   Toots               a toot on each bar's last beat;
 //   Toot train          a toot on each beat;
 //   Dingo howl          the voice gliding up into falsetto and settling, the lips lipped down under it, the breath
@@ -17,6 +19,8 @@
 //   Barks               a bark on each beat, falling, the breath pushed with each;
 //   Growl               the voice a little above the drone, the folds half closing;
 //   Sung fifth          singing a fifth above [W24];
+//   Beats, Offbeats, Eighths, Triplets, Shuffle, Sixteenths   the breath alone pushed on the beats, between them, on
+//                       both, on each third, on the first and last thirds, on each quarter (Anthony, 17/12/2026);
 //   Pause               silence: the next note attacked afresh;
 //   Let go              the breath falling away to silence;
 //   Swell               the breath rising and falling back;
@@ -121,6 +125,8 @@ private:
             profile("Groove and breaths", {groove, accents("Accents"), on(Lane::nose, "Bar end", 0.0, 1.0)}),
             profile("Wah groove", {on(Lane::vowel, "Wah", 0.2, 0.9), accents("Accents")}),
             profile("Offbeat groove", {groove, accents("Offbeat accents")}),
+            profile("Triplet groove", {on(Lane::vowel, "Di-ri triplets", 0.0, 1.0), accents("Triplet accents")}),
+            profile("Shuffle groove", {groove, accents("Shuffle accents")}),
             profile("Toots", {on(Lane::toot, "Bar end", 0.0, 1.0)}),
             profile("Toot train", {on(Lane::toot, "Beats", 0.0, 1.0)}),
             profile("Dingo howl", {on(Lane::voice, "Howl", 0.0, 1.0),
@@ -134,6 +140,12 @@ private:
                               pushed_by_voice(BARK_PUSH)}),
             profile("Growl", {flat(Lane::voice, GROWL_DEPTH), flat(Lane::pitch, 12.0 * std::log2(GROWL_ABOVE))}),
             profile("Sung fifth", {flat(Lane::voice, 1.0), flat(Lane::pitch, PITCH_NEUTRAL)}),
+            profile("Beats", {accents("Accents")}),
+            profile("Offbeats", {accents("Offbeat accents")}),
+            profile("Eighths", {accents("Eighth accents")}),
+            profile("Triplets", {accents("Triplet accents")}),
+            profile("Shuffle", {accents("Shuffle accents")}),
+            profile("Sixteenths", {accents("Sixteenth accents")}),
             profile("Pause", {flat(Lane::breath, 0.0)}),
             profile("Let go", {on(Lane::breath, "Fall", 0.0, OWN_BREATH)}),
             profile("Swell", {on(Lane::breath, "Swell", OWN_BREATH, BREATH_MOST * 0.75)}),

@@ -13,9 +13,11 @@
 // second one refused, the reason written (one mouth); on the machine that hears one hand pan, the didgeridoo still
 // offered. Its roll (app/roll/didgeridoo_roll.hpp): composed from the room, its seven lanes across its part, its bars
 // stepped from the roll's header.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -28,8 +30,12 @@
 #include "app/room/didgeridoo_figure.hpp"
 #include "app/room/instrument_figures.hpp"
 #include "app/roll/didgeridoo_roll.hpp"
+#include "app/roll/lane_span.hpp"
 #include "app/roll/roll_panel.hpp"
+#include "app/widgets/conductor_panel.hpp"
+#include "app/widgets/conductor_strip.hpp"
 #include "app/widgets/didgeridoo_controls.hpp"
+#include "app/widgets/section_card.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/name_label.hpp"
@@ -39,6 +45,7 @@
 #include "constants/feel.hpp"
 #include "constants/handpan/scales.hpp"
 #include "instruments/didgeridoo/didgeridoo_lanes.hpp"
+#include "instruments/didgeridoo/didgeridoo_profiles.hpp"
 #include "instruments/didgeridoo/bore_designer.hpp"
 #include "models/didgeridoo/didgeridoo_body.hpp"
 #include "constants/ui/load.hpp"
@@ -284,12 +291,37 @@ int main()
         }
         // its roll: composed from the room, a part made for the card, its seven lanes across the whole part; its bars
         // stepped from the roll's header, the lanes lengthened, the roll reading the part again; undone
-        view.open_instrument(1);
-        ui::RollPanel& rolls = view.roll_panel();
-        ui::DidgeridooRoll* lanes = rolls.didgeridoo_roll();
         const auto blown_parts = [&] {
             return std::get<didgeridoo::DidgeridooBody>(project.instruments[1].body).parts;
         };
+        // a card's arrows on a didgeridoo with no part yet: a blank part made and played there, one step
+        ui::SectionCard* first_card = view.conductor().strip().card(0);
+        const bool partless = blown_parts().empty() &&
+                              session.setup().project.conductor.sections[0].part_of(1, 0) == Section::NO_PART;
+        if (first_card != nullptr)
+            first_card->on_part(1, 1);
+        const bool given =
+            blown_parts().size() == 1 && session.setup().project.conductor.sections[0].part_of(1, 0) == 0;
+        // its row names the part it plays, not "rest" (a didgeridoo's part has no hand pan pattern to draw)
+        const bool named = first_card != nullptr && first_card->part_text(1) != "rest";
+        // and draws its lanes small: violet pixels (the didgeridoo's tint) on a card that had none before
+        bool lanes_drawn = false;
+        if (first_card != nullptr)
+        {
+            const juce::Image card = first_card->createComponentSnapshot(first_card->getLocalBounds());
+            for (int y = 0; y < card.getHeight() && !lanes_drawn; ++y)
+                for (int x = 0; x < card.getWidth() && !lanes_drawn; ++x)
+                {
+                    const juce::Colour c = card.getPixelAt(x, y);
+                    lanes_drawn = c.getRed() > c.getGreen() + 40 && c.getBlue() > c.getGreen() + 40;
+                }
+        }
+        view.undo();
+        report.expect(partless && given && named && lanes_drawn && blown_parts().empty(),
+                      "a card's arrow on an instrument with no part: a blank part made, played by the card; undone");
+        view.open_instrument(1);
+        ui::RollPanel& rolls = view.roll_panel();
+        ui::DidgeridooRoll* lanes = rolls.didgeridoo_roll();
         const auto knots_of = [](const didgeridoo::DidgeridooPart& part) {
             return static_cast<std::size_t>(didgeridoo::DidgeridooLanes::beats(part.signature, part.bars) *
                                             feel::KNOTS_PER_BEAT);
@@ -315,6 +347,96 @@ int main()
             lanes->advance(0.0);
             report.expect(lengthened && blown_parts()[0].bars == bars && lanes->shown()->bars == bars,
                           "its bars stepped from the roll's header: the lanes lengthened, read again; undone");
+
+            // a stretch chosen on the ruler (a click: its bar; a drag: whole beats), a profile written on it in one
+            // step, undone; Escape forgets the stretch before leaving
+            const ui::LanePainter ruled = lanes->painter();
+            const float ruler_y = ruled.ruler().getCentreY();
+            const auto at = [&](double beat) { return juce::Point<float>(ruled.x_of(beat), ruler_y); };
+            const bool none = lanes->chosen().empty() && lanes->profiles(0).offered(); // offered on the whole part
+            lanes->mouseDown(test::mouse(*lanes, at(2.5), at(2.5), test::LEFT, false)); // in its one bar of 4/4
+            lanes->mouseUp(test::mouse(*lanes, at(2.5), at(2.5), test::LEFT, false));
+            const bool clicked = lanes->chosen() == ui::KnotSpan{0, 4 * feel::KNOTS_PER_BEAT} &&
+                                 lanes->profiles(didgeridoo::DidgeridooLanes::nose).offered();
+            lanes->mouseDown(test::mouse(*lanes, at(2.6), at(2.6), test::LEFT, false));
+            lanes->mouseDrag(test::mouse(*lanes, at(0.3), at(2.6), test::LEFT, true));
+            lanes->mouseUp(test::mouse(*lanes, at(0.3), at(2.6), test::LEFT, true));
+            const bool dragged = lanes->chosen() == ui::KnotSpan{0, 3 * feel::KNOTS_PER_BEAT};
+            // on two bars: a click in the second, its bar; in 6/8, eighth notes (half a quarter)
+            const std::size_t k = feel::KNOTS_PER_BEAT;
+            const bool snapped = ui::LaneSpan::bar(4.5, {4, 4}, 8.0) == ui::KnotSpan{4 * k, 4 * k} &&
+                                 ui::LaneSpan::between(2.2, 0.7, {6, 8}, 6.0) == ui::KnotSpan{k / 2, 2 * k} &&
+                                 ui::LaneSpan::between(7.9, 9.0, {4, 4}, 8.0) == ui::KnotSpan{7 * k, k};
+            report.expect(none && clicked && dragged && snapped,
+                          "a stretch chosen on the ruler: a click its bar, a drag whole beats either way; the "
+                          "profiles offered with or without");
+
+            // each profile filed beside the lane of its first recipe: the accents beside the breath, a dingo's howl
+            // beside the voice
+            const auto& profiles = didgeridoo::DidgeridooProfiles::all();
+            const auto filed_at = [&](std::size_t lane, const std::string& name) -> std::optional<std::size_t> {
+                const auto& beside = lanes->filed(lane);
+                for (std::size_t i = 0; i < beside.size(); ++i)
+                    if (profiles[beside[i]].name == name)
+                        return i;
+                return std::nullopt;
+            };
+            const auto toot = didgeridoo::DidgeridooLanes::toot;
+            const auto train = filed_at(toot, "Toot train");
+            const auto voice = didgeridoo::DidgeridooLanes::voice;
+            const auto howl = filed_at(voice, "Dingo howl");
+            const bool drawn_howl = howl && lanes->profiles(voice).chip(*howl).written().size() == 4 &&
+                                    lanes->profiles(voice).chip(*howl).written().front() == voice &&
+                                    lanes->profiles(voice).chip(*howl).getTooltip() == "Dingo howl";
+            report.expect(train && filed_at(didgeridoo::DidgeridooLanes::breath, "Triplets") && drawn_howl &&
+                              filed_at(didgeridoo::DidgeridooLanes::vowel, "Triplet groove") &&
+                              lanes->profiles(toot).getRight() == lanes->getWidth() &&
+                              lanes->profiles(toot).getBounds().getCentreY() ==
+                                  lanes->painter().lane(toot).toNearestInt().getCentreY(),
+                          "each profile filed beside the lane of its first recipe, at the lane's height, drawn as the "
+                          "curves it writes (its own lane first), named in its tooltip");
+            if (train)
+                lanes->profiles(toot).chip(*train).onClick();
+            const didgeridoo::DidgeridooPart tooted = blown_parts()[0];
+            const bool written = tooted.lanes.zones.size() == 1 && tooted.lanes.zones[0].recipe.lane == toot &&
+                                 tooted.lanes.zones[0].first == 0 &&
+                                 tooted.lanes.zones[0].end() == 3 * feel::KNOTS_PER_BEAT && *lanes->shown() == tooted;
+            // its lane's Reset: the toots gone from the stretch, the lane at rest, one step too
+            lanes->profiles(toot).reset().onClick();
+            const didgeridoo::DidgeridooPart rested = blown_parts()[0];
+            const double neutral = didgeridoo::DidgeridooLanes::specs()[toot].neutral;
+            const bool reset = rested.lanes.zones.empty() &&
+                               std::all_of(rested.lanes.knots[toot].begin(), rested.lanes.knots[toot].end(),
+                                           [&](double v) { return v == neutral; });
+            view.undo();
+            const bool back = blown_parts()[0] == tooted;
+            view.undo();
+            lanes->advance(0.0);
+            report.expect(written && reset && back && blown_parts()[0].lanes.zones.empty() &&
+                              lanes->shown()->lanes.zones.empty() &&
+                              lanes->chosen() == ui::KnotSpan{0, 3 * feel::KNOTS_PER_BEAT},
+                          "a profile written on the stretch from beside its lane, the lane reset there, each one "
+                          "step undone; the stretch kept");
+            const auto leave = lanes->on_leave;
+            bool left = false;
+            lanes->on_leave = [&] { left = true; };
+            lanes->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+            const bool forgot = lanes->chosen().empty() && !left;
+            lanes->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+            lanes->on_leave = leave;
+            report.expect(forgot && left, "Escape forgets the stretch first, then leaves");
+            // with no stretch chosen a profile and a Reset act on the whole part (Anthony, 17/12/2026)
+            if (train)
+                lanes->profiles(toot).chip(*train).onClick();
+            const didgeridoo::DidgeridooPart whole = blown_parts()[0];
+            const bool all = whole.lanes.zones.size() == 1 && whole.lanes.zones[0].first == 0 &&
+                             whole.lanes.zones[0].end() == whole.lanes.knots[toot].size();
+            lanes->profiles(toot).reset().onClick();
+            const bool whole_reset = blown_parts()[0].lanes.zones.empty();
+            view.undo();
+            view.undo();
+            report.expect(all && whole_reset && blown_parts()[0].lanes.zones.empty(),
+                          "no stretch chosen: a profile written on the whole part, the lane reset on all of it");
         }
         rolls.leave();
         session.remove_instrument(1);

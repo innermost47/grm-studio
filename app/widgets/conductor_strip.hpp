@@ -4,13 +4,14 @@
 // The conductor's cards in a row (app/widgets/section_card.hpp), the piece read from left to right, and the button that
 // adds a section at the end. No menu to open (Anthony, 16/12/2026): a card dragged along the row is moved there; a
 // click selects it (with shift, the cards between too); its bars, signature, repeats and the part of each row are
-// chosen in place, as are its variants and the variant each repeat plays; a double click on a row composes its part
-// in the variant shown (a new one on a rest), a click on a row picks its instrument (its name lit on every card).
-// While a part is composed, a click on a card composes the same instrument's part there, a click on a row that
-// instrument's. Each change is made to the session's conductor (session/conductor/conductor_editor.hpp), which plays
-// it from the next block; the section listened to follows its card when cards move. The repeat playing is shown on its
-// card, read every frame. A card folds to a narrow view and back (no step of the undo). The cards scroll both ways:
-// more of them than the width holds, or taller (an instrument a row) than the height.
+// chosen in place (an instrument with no part yet given a blank one by its arrows), as are its variants and the variant
+// each repeat plays; a double click on a row composes its part in the variant shown (a new one on a rest), a click on a
+// row picks its instrument (its name lit on every card). While a part is composed, a click on a card composes the same
+// instrument's part there, a click on a row that instrument's. Each change is made to the session's conductor
+// (session/conductor/conductor_editor.hpp), which plays it from the next block; the section listened to follows its
+// card when cards move. The repeat playing is shown on its card, read every frame. A card folds to a narrow view and
+// back (no step of the undo). The cards scroll both ways: more of them than the width holds, or taller (an instrument a
+// row) than the height.
 #pragma once
 
 #include <cstddef>
@@ -80,6 +81,8 @@ private:
     void show_variant(int section, int variant);
     void wire(int index);
     void step_part(int section, std::size_t instrument, int step);
+    // a blank part made for `instrument`, played by `section`'s `variant` (one step of the history)
+    void give_blank_part(int section, std::size_t instrument, int variant);
     void layout();
     int card_of(const juce::Component* component) const;
     // the slot a card dragged to `x` (its left edge) takes among the others

@@ -16,9 +16,9 @@ namespace
 constexpr int MARGIN_Y = 1, MARGIN_X = 5;
 } // namespace
 
-NameLabel::NameLabel(const juce::Font& font, const juce::String& tooltip)
+NameLabel::NameLabel(const juce::Font& typeface, const juce::String& tooltip)
 {
-    setFont(font);
+    setFont(typeface);
     setColour(juce::Label::textColourId, juce::Colour(colours::TEXT));
     setEditable(false, true, false);
     setMinimumHorizontalScale(1.0f);

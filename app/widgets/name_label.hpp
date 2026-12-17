@@ -13,7 +13,7 @@ namespace grms::ui
 class NameLabel : public juce::Label
 {
 public:
-    NameLabel(const juce::Font& font, const juce::String& tooltip);
+    NameLabel(const juce::Font& typeface, const juce::String& tooltip);
 
     // where the pencil is drawn
     juce::Rectangle<float> pencil() const;

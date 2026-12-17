@@ -27,6 +27,7 @@
 #include "app/widgets/name_label.hpp"
 #include "app/widgets/repeat_order.hpp"
 #include "app/widgets/variant_tabs.hpp"
+#include "models/didgeridoo/didgeridoo_part.hpp"
 #include "models/handpan/pattern.hpp"
 #include "models/section.hpp"
 
@@ -35,14 +36,16 @@ namespace grms::ui
 class SectionCard : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    // what a row shows: the instrument, the part it plays (null: it rests) and its name, its fields; whether it is the
+    // what a row shows: the instrument, the part it plays (`plays`: else it rests) and its name, its fields; whether it is the
     // part composed, here or on another card
     struct Row
     {
         juce::String instrument;
         juce::String part;
-        const handpan::Pattern* pattern = nullptr; // lives as long as the session's setup
+        const handpan::Pattern* pattern = nullptr; // lives as long as the session's setup (a hand pan's hits, drawn small)
         int fields = 0;
+        const didgeridoo::DidgeridooPart* feel = nullptr; // a didgeridoo's part: its lanes drawn small
+        bool plays = false; // a part is played (false: it rests), whatever its kind
         bool composed = false;
         bool picked = false; // the instrument picked: its name lit
     };
@@ -68,6 +71,8 @@ public:
     VariantTabs& variants() { return variants_; }
     IconButton& remove_button() { return remove_; }
     RepeatOrder& order() { return order_; }
+    // what row `row` says it plays ("rest", or its part's name)
+    const juce::String& part_text(std::size_t row) const { return parts_.at(row)->text(); }
     IconButton& fold_button() { return fold_; }
     // the repeat playing (-1: none), its variant, and how far through it (0 to 1)
     void set_playing(int repeat, int variant, double progress);
@@ -87,6 +92,10 @@ public:
 private:
     // the narrow view: the letter playing in its ring under the unfold button, the name upright below
     void paint_folded(juce::Graphics& g);
+    // the line of how far the repeat shown has played, over a miniature
+    void paint_progress(juce::Graphics& g, juce::Rectangle<float> area, bool playing) const;
+    // a didgeridoo's part: its seven lanes small, the part looped along the card's bar
+    void paint_lanes(juce::Graphics& g, juce::Rectangle<float> area, const didgeridoo::DidgeridooPart& part) const;
 
     NameLabel name_;
     IconButton fold_, duplicate_, remove_;

@@ -199,7 +199,7 @@ void check_didgeridoo(test::TestReport& report)
     const DidgeridooFeel didgeridoo;
     const auto common = CommonShapes::all();
     report.expect(didgeridoo.shapes(DidgeridooLanes::lips).size() == common.size() &&
-                      didgeridoo.shapes(DidgeridooLanes::vowel).size() == common.size() + 3 &&
+                      didgeridoo.shapes(DidgeridooLanes::vowel).size() == common.size() + 4 &&
                       didgeridoo.shapes(DidgeridooLanes::vowel)[0].name == common[0].name &&
                       didgeridoo.shape(DidgeridooLanes::vowel, "Di-ri") != nullptr &&
                       didgeridoo.shape(DidgeridooLanes::lips, "Di-ri") == nullptr,
@@ -219,6 +219,38 @@ void check_didgeridoo(test::TestReport& report)
     const auto& breath = part.lanes.knots[DidgeridooLanes::breath];
     report.expect(breath[K] == 1.5 && breath[K + K / 2] > 1.0 && breath[K + K / 2] < 1.05,
                   "the breath pushed on each beat, fading back to the player's own");
+    // the accents in triplets and shuffled (Anthony, 17/12/2026), the tongue in triplets
+    DidgeridooPart triplets = DidgeridooLanes::blank("Triplets", {}, 1);
+    const auto knots_of = [&](const char* shape, std::size_t lane) {
+        DidgeridooPart written = triplets;
+        FeelEditor::apply(written.lanes, didgeridoo, written.signature, recipe(shape, 0.5, 0.75, lane), 0, 4 * K);
+        return written.lanes.knots[lane];
+    };
+    const auto thirds = knots_of("Triplet accents", DidgeridooLanes::breath);
+    const auto shuffled = knots_of("Shuffle accents", DidgeridooLanes::breath);
+    const auto sixteenths = knots_of("Sixteenth accents", DidgeridooLanes::breath);
+    report.expect(thirds[0] == 1.5 && thirds[K / 3] == 1.5 && thirds[2 * K / 3] == 1.5 && thirds[K / 3 - 1] < 1.5 &&
+                      shuffled[0] == 1.5 && shuffled[2 * K / 3] == 1.5 && shuffled[K / 3] < 1.1 &&
+                      sixteenths[K / 4] == 1.5 && sixteenths[3 * K / 4] == 1.5,
+                  "the breath pushed on each third, on the first and last thirds, on each quarter");
+    write(recipe("Di-ri triplets", 0.0, 1.0, DidgeridooLanes::vowel));
+    const auto tongue = [&](std::size_t knot) { return part.lanes.knots[DidgeridooLanes::vowel][knot]; };
+    report.expect(std::fabs(tongue(3) - GROOVE_TRIPLET_TONGUE[0]) < 1e-12 &&
+                      std::fabs(tongue(K / 3 + 3) - GROOVE_TRIPLET_TONGUE[1]) < 1e-12 &&
+                      std::fabs(tongue(2 * K / 3 + 3) - GROOVE_TRIPLET_TONGUE[2]) < 1e-12,
+                  "the tongue's groove on the thirds of each beat");
+    // a lane cleared on a stretch: its recipe cut on either side of it, the stretch at rest, the other lanes kept
+    const auto breath_before = part.lanes.knots[DidgeridooLanes::breath];
+    FeelEditor::clear(part.lanes, didgeridoo, DidgeridooLanes::vowel, K, 2 * K);
+    std::size_t vowel_zones = 0;
+    for (const FeelZone& zone : part.lanes.zones)
+        vowel_zones += zone.recipe.lane == DidgeridooLanes::vowel ? 1u : 0u;
+    const double rest = DidgeridooLanes::specs()[DidgeridooLanes::vowel].neutral;
+    report.expect(vowel_zones == 2 && tongue(K) == rest && tongue(2 * K - 1) == rest &&
+                      std::fabs(tongue(K / 3 + 3) - GROOVE_TRIPLET_TONGUE[1]) < 1e-12 &&
+                      std::fabs(tongue(2 * K + 3) - GROOVE_TRIPLET_TONGUE[0]) < 1e-12 &&
+                      part.lanes.knots[DidgeridooLanes::breath] == breath_before,
+                  "a lane cleared on a stretch: back at rest there, its recipe on either side, the other lanes kept");
     write(recipe("Bar end", 0.0, 1.0, DidgeridooLanes::nose));
     const auto& nose = part.lanes.knots[DidgeridooLanes::nose];
     std::size_t breathing = 0;

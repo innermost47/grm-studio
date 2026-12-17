@@ -48,6 +48,17 @@ stand. Composing, playing live, effects, MIDI, Ableton Link and external plugins
 
 ![The hand pan from its player's place while the groove plays: a right-hand strike muted, its finger barred on the field, a left-hand strike fading](docs/images/studio_played.png)
 
+- **The didgeridoo, composed in its lanes.** A player can hold one beside the hand pans (one mouth: a second is
+  refused, with the reason written). Its bore is chosen in place: length, mouth, open end, where it flares, a smooth
+  wall or one eaten by termites, held within what has been measured. Its roll stacks seven Feel lanes (breath, vowel,
+  lips, toot, voice, pitch, nose) on one time axis, and the player articulates them: the tongue's attack, the air cut
+  around a toot, the nose breathing in between. Drag a stretch on the ruler (or none: the whole part), and write a
+  profile on it from beside each lane (drone, grooves, accents on the beats, in triplets or shuffled, a dingo's howl,
+  a kookaburra, barks, a sung fifth...), or bring a lane back to rest with its Reset: one step of the history, heard
+  at once. The cards draw its lanes small, like the hand pan's hits.
+
+![The didgeridoo roll: two bars chosen on the ruler, each lane's profiles and Reset beside it](docs/images/studio_didgeridoo_profiles.png)
+
 - **The conductor.** A piece is written like a rehearsal sheet: sections (intro, verse, chorus...), each a card saying
   which part every instrument plays, with a miniature of each part so you need not know them by heart. No menu to
   open: bars, signature, repeats and each instrument's part are chosen in place (scroll, or click either side); drag
@@ -87,7 +98,9 @@ card; a project is saved and opened again. The studio is being built from the GR
    the variants of a card, the saved project and one history for the whole studio, and the room built at the start
    of each project (done; a first version, to grow with caves, outdoors, sounds of the place, a loaded 3D model, the
    audience, microphones and speakers).
-3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column).
+3. **The didgeridoo**, the first self-sustained instrument (lips driving an air column): modelled from the published
+   measurements, played in the room, composed in its roll (under way: edits of a recipe by hand, copy and paste of a
+   stretch, its notes shown on the other rolls).
 4. **The guitar**, and sympathy between two instruments in the room.
 5. **The session grows**: the conductor directed live, automation, effects solved by the GRM.
 6. **External plugins** in the room.

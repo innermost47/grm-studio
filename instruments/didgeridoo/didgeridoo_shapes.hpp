@@ -3,9 +3,10 @@
 //
 // The didgeridoo's own shapes (models/feel/lane_shape.hpp), offered after the common ones
 // (modules/feel/common_shapes.hpp) on its lanes (constants/didgeridoo/shapes.hpp):
-//   Breath  Accents (a push on each beat, fading), Offbeat accents;
-//   Vowel   Di-ri (the tongue's groove on the quarters of each beat), Wah (low to high and back each beat), Ka (a
-//           flick of the tongue each half beat);
+//   Breath  Accents (a push on each beat, fading), Offbeat accents, Eighth accents, Triplet accents, Shuffle accents,
+//           Sixteenth accents;
+//   Vowel   Di-ri (the tongue's groove on the quarters of each beat), Di-ri triplets (on its thirds), Wah (low to
+//           high and back each beat), Ka (a flick of the tongue each half beat);
 //   Toot    Bar end (a toot on each bar's last beat);
 //   Voice   Syllables (a burst each quarter of a beat), Barks (one at each beat), Howl (swelling across the zone);
 //   Pitch   Howl (up, held, falling away), Climb and fall, Barks (falling at each beat);
@@ -34,13 +35,17 @@ public:
 
     static std::span<const feel::LaneShape> of(std::size_t lane)
     {
-        static constexpr std::array<feel::LaneShape, 2> breath{{
-            {"Accents", [](const Context& c) { return std::exp(-in_beat(c) / ACCENT_DECAY_BEATS); }},
-            {"Offbeat accents",
-             [](const Context& c) { return std::exp(-std::fmod(in_beat(c) + 0.5, 1.0) / ACCENT_DECAY_BEATS); }},
+        static constexpr std::array<feel::LaneShape, 6> breath{{
+            {"Accents", accented<ACCENTS_ON_BEAT>},
+            {"Offbeat accents", accented<ACCENTS_OFFBEAT>},
+            {"Eighth accents", accented<ACCENTS_EIGHTHS>},
+            {"Triplet accents", accented<ACCENTS_TRIPLETS>},
+            {"Shuffle accents", accented<ACCENTS_SHUFFLE>},
+            {"Sixteenth accents", accented<ACCENTS_SIXTEENTHS>},
         }};
-        static constexpr std::array<feel::LaneShape, 3> vowel{{
-            {"Di-ri", groove},
+        static constexpr std::array<feel::LaneShape, 4> vowel{{
+            {"Di-ri", tongued<GROOVE_TONGUE>},
+            {"Di-ri triplets", tongued<GROOVE_TRIPLET_TONGUE>},
             {"Wah", [](const Context& c) { return 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * in_beat(c)); }},
             {"Ka", [](const Context& c) { return 0.5 + 0.5 * std::cos(4.0 * std::numbers::pi * in_beat(c)); }},
         }};
@@ -102,13 +107,25 @@ private:
 
     static double smooth(double x) { return x * x * (3.0 - 2.0 * x); }
 
-    // the tongue on each quarter of the beat, gliding from the one before
-    static double groove(const Context& c)
+    // a push at each of `Places` in the beat (shares of it), fading until the next
+    template <const auto& Places>
+    static double accented(const Context& c)
     {
-        const double quarter = 4.0 * in_beat(c);
-        const auto k = static_cast<std::size_t>(quarter) % GROOVE_TONGUE.size();
-        const double from = GROOVE_TONGUE[(k + GROOVE_TONGUE.size() - 1) % GROOVE_TONGUE.size()], to = GROOVE_TONGUE[k];
-        return from + (to - from) * std::min((quarter - std::floor(quarter)) / 4.0 / GLIDE_BEATS, 1.0);
+        double since = 1.0; // of a beat, since the last push
+        for (const double place : Places)
+            since = std::min(since, std::fmod(in_beat(c) - place + 1.0, 1.0));
+        return std::exp(-since / ACCENT_DECAY_BEATS);
+    }
+
+    // the tongue at each of `Tongue`'s places, as many to a beat, gliding from the one before
+    template <const auto& Tongue>
+    static double tongued(const Context& c)
+    {
+        const std::size_t n = Tongue.size();
+        const double place = static_cast<double>(n) * in_beat(c);
+        const auto k = static_cast<std::size_t>(place) % n;
+        const double from = Tongue[(k + n - 1) % n], to = Tongue[k];
+        return from + (to - from) * std::min((place - std::floor(place)) / static_cast<double>(n) / GLIDE_BEATS, 1.0);
     }
 
     static double howl(const Context& c)

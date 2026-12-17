@@ -92,12 +92,16 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/split_handle.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/variant_tabs.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/repeat_order.cpp
+    ${PROJECT_SOURCE_DIR}/app/widgets/chip_button.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/choice_dialog.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/transport_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/didgeridoo_roll.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/lane_painter.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/lane_curve.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/lane_profiles.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/profile_chip.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_header.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_painter.cpp

@@ -16,8 +16,9 @@
 // and started from the live room offered (studio_room_live.png). Then a didgeridoo given to the second player by its
 // button on their card (renders/studio_didgeridoo.png, the column alone in studio_didgeridoo_card.png, its panel in
 // studio_didgeridoo_panel.png), its roll playing the listening performance's first bars (studio_didgeridoo_roll.png),
-// met in the room (studio_didgeridoo_room.png), on its stand once its player stands (studio_didgeridoo_stand.png),
-// drawn alone for the chooser's card (studio_didgeridoo_picture.png), taken away again.
+// two bars chosen on its ruler (studio_didgeridoo_profiles.png), met in the room (studio_didgeridoo_room.png), on its
+// stand once its player stands (studio_didgeridoo_stand.png), drawn alone for the chooser's card
+// (studio_didgeridoo_picture.png), taken away again.
 #include <array>
 #include <cmath>
 #include <string>
@@ -28,6 +29,7 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
+#include "app/roll/didgeridoo_roll.hpp"
 #include "app/roll/roll_panel.hpp"
 #include "app/room/instrument_figures.hpp"
 #include "app/widgets/instrument_picture.hpp"
@@ -69,6 +71,8 @@ const juce::Point<float> GUIDE_TURN{-120.0f, 0.0f};  // turning it (30 degrees)
 const juce::Point<float> GUIDE_RAISE{0.0f, -40.0f};  // raising the hand pan
 constexpr std::size_t LIVE_ROOM = 3; // the live room, among the places offered
 constexpr int SONG_BARS_SHOWN = 8; // the didgeridoo's roll: its attack, its groove and its first toots
+constexpr double CHOSEN_FROM = 16.5; // beats: a stretch dragged on its ruler, from inside bar 5...
+constexpr double CHOSEN_TO = 23.5;   // ...to inside bar 6
 static_assert(grms::places::PRESETS[LIVE_ROOM].name == "Live room");
 constexpr double PULLED = 2.0; // m: the front wall's handle held this far out
 constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
@@ -270,6 +274,19 @@ int main()
             view.compose(blowing, 0);
             play(DIVE_BLOCKS);
             if (!capture(view, "studio_didgeridoo_roll.png"))
+                return 1;
+            // bars 5 and 6 chosen on its ruler, the profiles offered on them
+            if (grms::ui::DidgeridooRoll* lanes = roll->didgeridoo_roll())
+            {
+                const grms::ui::LanePainter ruled = lanes->painter();
+                const juce::Point<float> from(ruled.x_of(CHOSEN_FROM), ruled.ruler().getCentreY());
+                const juce::Point<float> to(ruled.x_of(CHOSEN_TO), ruled.ruler().getCentreY());
+                lanes->mouseDown(grms::test::mouse(*lanes, from, from, grms::test::LEFT, false));
+                lanes->mouseDrag(grms::test::mouse(*lanes, to, from, grms::test::LEFT, true));
+                lanes->mouseUp(grms::test::mouse(*lanes, to, from, grms::test::LEFT, true));
+            }
+            play(DIVE_BLOCKS);
+            if (!capture(view, "studio_didgeridoo_profiles.png"))
                 return 1;
             roll->leave();
             play(DIVE_BLOCKS);

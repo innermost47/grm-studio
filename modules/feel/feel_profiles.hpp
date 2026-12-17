@@ -32,5 +32,11 @@ public:
         lanes = std::move(written);
         return true;
     }
+
+    // the lane a profile is about, where a roll files it: that of its first recipe (a dingo's howl: its voice)
+    static std::size_t lane_of(const FeelProfile& profile)
+    {
+        return profile.recipes.empty() ? 0 : profile.recipes.front().lane;
+    }
 };
 } // namespace grms::feel

@@ -99,8 +99,11 @@ void ConductorStrip::refresh()
                 if (part >= 0 && part < PartListEditor::count(placed.body))
                 {
                     row.part = juce::String(PartListEditor::name(placed.body, part));
+                    row.plays = true;
                     if (pan != nullptr) // its hits drawn small
                         row.pattern = &pan->parts[static_cast<std::size_t>(part)].pattern;
+                    else if (const auto* didgeridoo = std::get_if<didgeridoo::DidgeridooBody>(&placed.body))
+                        row.feel = &didgeridoo->parts[static_cast<std::size_t>(part)]; // its lanes drawn small
                 }
                 row.composed = composing_ && p == *composing_ && composed >= 0 && section.plays(p, composed);
                 row.picked = p == picked_;
@@ -203,6 +206,11 @@ void ConductorStrip::step_part(int section, std::size_t instrument, int step)
         return;
     const int parts = PartListEditor::count(session->setup().project.instruments[instrument].body);
     const int variant = shown_variant(section);
+    if (parts == 0 && step != 0) // nothing to choose yet: a blank part, played here (Anthony, 17/12/2026)
+    {
+        give_blank_part(section, instrument, variant);
+        return;
+    }
     const int now = session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant);
     // the choices: a rest, then each part
     const auto to =
@@ -220,12 +228,18 @@ void ConductorStrip::compose_row(int section, std::size_t instrument)
     const Section& played = session->setup().project.conductor.sections[static_cast<std::size_t>(section)];
     const int variant = std::clamp(shown_variant(section), 0, played.variant_count() - 1);
     if (played.part_of(instrument, variant) < 0)
-        edit_composition([&](Composition& c) {
-            const int made = PartListEditor::add(c.instruments[instrument].body, played.signature);
-            ConductorEditor::set_part(c.conductor, section, instrument, made, variant);
-        });
+        give_blank_part(section, instrument, variant);
     if (on_compose)
         on_compose(instrument, section, variant);
+}
+
+void ConductorStrip::give_blank_part(int section, std::size_t instrument, int variant)
+{
+    edit_composition([&](Composition& c) {
+        const TimeSignature signature = c.conductor.sections[static_cast<std::size_t>(section)].signature;
+        const int made = PartListEditor::add(c.instruments[instrument].body, signature);
+        ConductorEditor::set_part(c.conductor, section, instrument, made, variant);
+    });
 }
 
 void ConductorStrip::advance(double)

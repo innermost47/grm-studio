@@ -4,11 +4,13 @@
 
 #include <algorithm>
 
+#include "app/roll/lane_curve.hpp"
 #include "app/style/typefaces.hpp"
 #include "app/widgets/music_text.hpp"
 #include "app/widgets/part_miniature.hpp"
 #include "app/widgets/removal_question.hpp"
 #include "constants/ui/colours.hpp"
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
 #include "constants/ui/conductor.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
@@ -120,7 +122,7 @@ void SectionCard::show(const Section& section, int shown, std::vector<Row> rows,
         parts_.push_back(std::move(part));
     }
     for (std::size_t r = 0; r < rows_.size(); ++r)
-        parts_[r]->show(rows_[r].pattern != nullptr ? rows_[r].part : juce::String("rest"), rows_[r].pattern == nullptr);
+        parts_[r]->show(rows_[r].plays ? rows_[r].part : juce::String("rest"), !rows_[r].plays);
     resized();
     repaint();
 }
@@ -232,14 +234,42 @@ void SectionCard::paint(juce::Graphics& g)
             const int steps = static_cast<int>(section_.once_beats() / row.pattern->step_beats() + 0.5);
             const juce::Rectangle<float> miniature = area.reduced(0, spacing::XS).toFloat();
             PartMiniature::paint(g, miniature, *row.pattern, row.fields, steps);
-            if (shown_plays)
-            {
-                g.setColour(juce::Colour(colours::SIGNAL));
-                const float x = miniature.getX() + miniature.getWidth() * static_cast<float>(progress_);
-                g.drawLine(x, miniature.getY(), x, miniature.getBottom(), borders::HAIRLINE);
-            }
+            paint_progress(g, miniature, shown_plays);
+        }
+        else if (row.feel != nullptr)
+        {
+            const juce::Rectangle<float> miniature = area.reduced(0, spacing::XS).toFloat();
+            paint_lanes(g, miniature, *row.feel);
+            paint_progress(g, miniature, shown_plays);
         }
     }
+}
+
+void SectionCard::paint_progress(juce::Graphics& g, juce::Rectangle<float> area, bool playing) const
+{
+    if (!playing)
+        return;
+    g.setColour(juce::Colour(colours::SIGNAL));
+    const float x = area.getX() + area.getWidth() * static_cast<float>(progress_);
+    g.drawLine(x, area.getY(), x, area.getBottom(), borders::HAIRLINE);
+}
+
+void SectionCard::paint_lanes(juce::Graphics& g, juce::Rectangle<float> area, const didgeridoo::DidgeridooPart& part) const
+{
+    // the part looped along the card's bar, its seven lanes one under another
+    const auto specs = didgeridoo::DidgeridooLanes::specs();
+    const double once = section_.once_beats(), length = didgeridoo::DidgeridooLanes::beats(part.signature, part.bars);
+    if (once <= 0.0 || length <= 0.0)
+        return;
+    const float tile = area.getWidth() * static_cast<float>(length / once);
+    const float band = area.getHeight() / static_cast<float>(specs.size());
+    const juce::Graphics::ScopedSaveState state(g);
+    g.reduceClipRegion(area.toNearestInt());
+    for (std::size_t l = 0; l < specs.size(); ++l)
+        for (float x = area.getX(); x < area.getRight() - 0.5f; x += tile)
+            LaneCurve::paint(g, part.lanes.knots[l], specs[l],
+                             {x, area.getY() + band * static_cast<float>(l), tile, band}, juce::Colour(colours::DIDGERIDOO),
+                             conductor::LANE_MINIATURE_STROKE);
 }
 
 void SectionCard::paint_folded(juce::Graphics& g)

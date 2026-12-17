@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app/roll/lane_curve.hpp"
 #include "app/style/typefaces.hpp"
 #include "constants/feel.hpp"
 #include "constants/parts.hpp"
@@ -12,7 +13,6 @@
 #include "constants/ui/feel_roll.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
-#include "modules/feel/feel_curve.hpp"
 
 namespace grms::ui
 {
@@ -54,9 +54,7 @@ std::optional<std::size_t> LanePainter::lane_at(float y) const
 
 float LanePainter::y_of(std::size_t lane, const feel::LaneSpec& spec, double value) const
 {
-    const auto band = this->lane(lane).reduced(0.0f, spacing::XS);
-    const double share = spec.high > spec.low ? (value - spec.low) / (spec.high - spec.low) : 0.0;
-    return band.getBottom() - static_cast<float>(std::clamp(share, 0.0, 1.0)) * band.getHeight();
+    return LaneCurve::y_of(this->lane(lane).reduced(0.0f, spacing::XS), spec, value);
 }
 
 void LanePainter::paint_grid(juce::Graphics& g, std::span<const feel::LaneSpec> specs) const
@@ -127,46 +125,20 @@ void LanePainter::paint_lane(juce::Graphics& g, std::size_t lane, const feel::La
     g.setColour(juce::Colour(colours::TEXT_DIM).withAlpha(feel_roll::NEUTRAL_ALPHA));
     g.drawDashedLine(juce::Line<float>(band.getX(), rest, band.getRight(), rest), dashes, 2);
 
-    // its curve, a sample a pixel, broken where a gated lane falls silent; its area from its zero
-    const float zero = y_of(lane, spec, std::clamp(0.0, spec.low, spec.high));
-    juce::Path curve, area;
-    bool drawing = false;
-    float last = band.getX();
-    const auto close = [&] {
-        if (!drawing)
-            return;
-        area.lineTo(last, zero);
-        area.closeSubPath();
-        drawing = false;
-    };
-    const auto width = static_cast<int>(std::ceil(band.getWidth()));
-    for (int px = 0; px <= width; ++px)
-    {
-        const float x = band.getX() + static_cast<float>(std::min(px, width));
-        const double knot = beat_at(x) * feel::KNOTS_PER_BEAT;
-        const double value = feel::FeelCurve::at(knots, spec, std::min(knot, static_cast<double>(knots.size()) - 1e-9));
-        if (spec.motion == feel::LaneMotion::gated && feel::FeelCurve::silent(spec, value))
-        {
-            close();
-            continue;
-        }
-        const float y = y_of(lane, spec, value);
-        if (!drawing)
-        {
-            curve.startNewSubPath(x, y);
-            area.startNewSubPath(x, zero);
-            drawing = true;
-        }
-        else
-            curve.lineTo(x, y);
-        area.lineTo(x, y);
-        last = x;
-    }
-    close();
-    g.setColour(tint.withAlpha(feel_roll::CURVE_FILL));
-    g.fillPath(area);
-    g.setColour(tint);
-    g.strokePath(curve, juce::PathStrokeType(feel_roll::CURVE_WIDTH));
+    // its curve
+    LaneCurve::paint(g, knots, spec, band.reduced(0.0f, spacing::XS), tint, feel_roll::CURVE_WIDTH);
+}
+
+void LanePainter::paint_chosen(juce::Graphics& g, double from, double to) const
+{
+    const float left = x_of(from), right = x_of(to);
+    const juce::Rectangle<float> span(left, ruler_.getY(), right - left, lanes_.getBottom() - ruler_.getY());
+    g.setColour(juce::Colour(colours::ACCENT).withAlpha(feel_roll::CHOSEN_FILL));
+    g.fillRect(span);
+    g.setColour(juce::Colour(colours::ACCENT));
+    g.fillRect(span.withHeight(feel_roll::CHOSEN_MARK)); // on the ruler, where it was chosen
+    g.drawVerticalLine(static_cast<int>(std::round(left)), span.getY(), span.getBottom());
+    g.drawVerticalLine(static_cast<int>(std::round(right)), span.getY(), span.getBottom());
 }
 
 void LanePainter::paint_playhead(juce::Graphics& g, double beat) const

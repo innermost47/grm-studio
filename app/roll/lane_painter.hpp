@@ -41,6 +41,8 @@ public:
     // lane `lane` of `part` (`spec` says its values), its curve and the spans of its recipes in `tint`
     void paint_lane(juce::Graphics& g, std::size_t lane, const feel::LaneSpec& spec, const feel::FeelLanes& part,
                     juce::Colour tint) const;
+    // the stretch chosen, from beat `from` to beat `to`, on the ruler and across the lanes
+    void paint_chosen(juce::Graphics& g, double from, double to) const;
     // the playhead at beat `beat` of the part
     void paint_playhead(juce::Graphics& g, double beat) const;
 

@@ -10,11 +10,21 @@
 
 namespace grms::didgeridoo
 {
-// Breath "Accents": a push on each beat fading over this share of a beat (80 ms at 120 BPM)
+// Breath accents: a push at each of their places in the beat, fading over this share of a beat (80 ms at 120 BPM), or
+// sooner when the next comes first: "Accents" on the beat, "Offbeat accents" between, "Eighth accents" on both,
+// "Triplet accents" on each third, "Shuffle accents" on the first and last thirds, "Sixteenth accents" on each quarter
 inline constexpr double ACCENT_DECAY_BEATS = 0.16;
+inline constexpr std::array<double, 1> ACCENTS_ON_BEAT{0.0};
+inline constexpr std::array<double, 1> ACCENTS_OFFBEAT{0.5};
+inline constexpr std::array<double, 2> ACCENTS_EIGHTHS{0.0, 0.5};
+inline constexpr std::array<double, 3> ACCENTS_TRIPLETS{0.0, 1.0 / 3.0, 2.0 / 3.0};
+inline constexpr std::array<double, 2> ACCENTS_SHUFFLE{0.0, 2.0 / 3.0};
+inline constexpr std::array<double, 4> ACCENTS_SIXTEENTHS{0.0, 0.25, 0.5, 0.75};
 // Vowel "Di-ri": the tongue on each quarter of a beat, high, low, half, low ("di-ri-di-ri"), gliding from one to the
 // next over this share of a beat (25 ms at 120 BPM)
 inline constexpr std::array<double, 4> GROOVE_TONGUE{0.9, 0.15, 0.6, 0.2};
+// Vowel "Di-ri triplets": the tongue on each third of a beat, high, low, half ("di-ri-di")
+inline constexpr std::array<double, 3> GROOVE_TRIPLET_TONGUE{0.9, 0.15, 0.6};
 inline constexpr double GLIDE_BEATS = 0.05;
 // Voice "Syllables": a burst on each quarter of a beat (a kookaburra's cackle, 8 a second), sounding this share of it
 inline constexpr double SYLLABLE_OPEN = 0.7;

@@ -11,7 +11,9 @@
 //           (modules/feel/feel_couplings.hpp): one that would close a cycle is refused;
 //   draw    values drawn by hand, kept in the zone they fall in;
 //   reset   the hand's values forgotten, the recipe's back;
-//   bake    the recipes forgotten over a span, the values kept.
+//   bake    the recipes forgotten over a span, the values kept;
+//   clear   a lane back at rest over a span: its recipes cut away, its values at its neutral (Anthony, 17/12/2026: a
+//           Reset for each lane on the stretch chosen).
 // After each, the zones are written again, the lanes followed first: a lane drawn on carries the lanes following it.
 // Nothing here runs on the audio thread.
 #pragma once
@@ -132,6 +134,18 @@ public:
     static void bake(FeelLanes& lanes, std::size_t lane, std::size_t from, std::size_t to)
     {
         remove(lanes, lane, from, to);
+    }
+
+    // `lane` back at rest over [from, to): its recipes cut away, its knots at its neutral
+    static void clear(FeelLanes& lanes, const FeelInstrument& instrument, std::size_t lane, std::size_t from,
+                      std::size_t to)
+    {
+        remove(lanes, lane, from, to);
+        std::vector<double>& knots = lanes.knots[lane];
+        std::fill(knots.begin() + static_cast<std::ptrdiff_t>(std::min(from, knots.size())),
+                  knots.begin() + static_cast<std::ptrdiff_t>(std::min(to, knots.size())),
+                  instrument.lanes()[lane].neutral);
+        FeelCouplings::resolve(lanes, instrument.lanes());
     }
 
     // the zone of `lane` holding `knot`, if any

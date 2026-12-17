@@ -81,6 +81,7 @@ private:
     static constexpr double TONGUED = 0.003; // s, the breath let through by the tongue
     static constexpr double STOP = 0.015;    // s, the air stopped by the tongue around a toot
     static constexpr double CLOSING = 0.005; // s, the tongue closing on the air
+    static constexpr double VOICE_ONSET = 0.03; // s, the folds coming together or apart (a choice)
 
     // the howls: when, how long; the voice from low into falsetto and down; the vibrato; the lips lipped down
     static constexpr std::array<double, 2> HOWLS{15.8, 18.1};
@@ -174,8 +175,8 @@ private:
             const double from = GROOVE[(k + GROOVE.size() - 1) % GROOVE.size()], to = GROOVE[k];
             return from + (to - from) * ramp(t - step * STEP, 0.0, GLIDE);
         }
-        if (in(t, CACKLE, CHUCKLE_END)) // a flick of the tongue on each syllable: "ka"
-            return 0.8 - 0.6 * std::fmod(t - CACKLE, SYLLABLE) / SYLLABLE;
+        if (in(t, CACKLE, CHUCKLE_END)) // a flick of the tongue on each syllable, high then low: "ka"
+            return 0.5 + 0.3 * std::cos(2.0 * PI * (t - CACKLE) / SYLLABLE);
         for (const double bark : BARKS) // "wof": high, then low
             if (in(t, bark, bark + BARK))
                 return 0.9 - 0.7 * smooth(ramp(t, bark, bark + BARK));
@@ -194,25 +195,35 @@ private:
         return 1.0;
     }
 
+    // the voice: each call's folds closing harder over VOICE_ONSET as it begins, softer as it ends
     Call call(double t) const
     {
         for (const double howl : HOWLS)
             if (in(t, howl, howl + HOWL))
-                return howling(t - howl);
+                return voiced(howling(t - howl), t, howl, howl + HOWL);
         if (in(t, CACKLE, CHUCKLE_END))
             return cackling(t);
         for (const double bark : BARKS)
-            if (in(t, bark, bark + BARK))
+            if (in(t, bark, bark + BARK)) // out of the growl and back into it
             {
                 const double x = ramp(t, bark, bark + BARK);
-                return {glide(BARK_HIGH, BARK_LOW, smooth(x)), 1.0, BARK_PUSH * std::sin(PI * x)};
+                return {glide(BARK_HIGH, BARK_LOW, smooth(x)), GROWL_DEPTH + (1.0 - GROWL_DEPTH) * std::sin(PI * x),
+                        BARK_PUSH * std::sin(PI * x)};
             }
         if (in(t, GROWL_FROM, GROWL_TO)) // the voice a little above the drone, the folds half closing
-            return {GROWL_ABOVE * drone_ * (1.0 + 0.03 * std::sin(2.0 * PI * 3.0 * t)), GROWL_DEPTH, 0.0};
+            return voiced({GROWL_ABOVE * drone_ * (1.0 + 0.03 * std::sin(2.0 * PI * 3.0 * t)), GROWL_DEPTH, 0.0}, t,
+                          GROWL_FROM, GROWL_TO);
         for (std::size_t phrase = 0; phrase < SUNG_FROM.size(); ++phrase) // a fifth above [W24]
             if (in(t, SUNG_FROM[phrase], SUNG_TO[phrase]))
-                return {drone_ * didgeridoo::SUNG_EXAMPLE_VOICE / didgeridoo::SUNG_EXAMPLE_DRONE, 1.0, 0.0};
+                return voiced({drone_ * didgeridoo::SUNG_EXAMPLE_VOICE / didgeridoo::SUNG_EXAMPLE_DRONE, 1.0, 0.0},
+                              t, SUNG_FROM[phrase], SUNG_TO[phrase]);
         return {};
+    }
+
+    static Call voiced(Call c, double t, double from, double to)
+    {
+        c.depth *= ramp(t, from, from + VOICE_ONSET) * (1.0 - ramp(t, to - VOICE_ONSET, to));
+        return c;
     }
 
     // up in a third of the howl, held, then falling away; the folds closing harder as it swells

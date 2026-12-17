@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The shapes a didgeridoo part's recipes can write (instruments/didgeridoo/didgeridoo_shapes.hpp), in musical time:
-// the gestures of the listening performance of 16b' (tools/didgeridoo_score.hpp), played there at 120 BPM, a beat of
-// 0.5 s. Choices heard by Anthony, not measurements.
+// the gestures of the listening performance of 16b' (tools/render_didgeridoo.cpp), played there at 120 BPM, a beat
+// of 0.5 s. Choices heard by Anthony, not measurements.
 #pragma once
 
 #include <array>

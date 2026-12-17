@@ -5,7 +5,7 @@
 // let through by the tongue at an attack, the air stopped around a toot, the tongue gliding to seal the mouth before
 // a breath through the nose, the vocal folds coming together. "Every note is attacked as players attack it": a loop
 // blown up slowly with the tongue high settles on the second resonance with the lips barely moving, a regime no
-// player keeps. Choices, heard on the listening renders of 16b' (tools/didgeridoo_score.hpp), not measurements; only
+// player keeps. Choices, heard on the listening renders of 16b' (tools/render_didgeridoo.cpp), not measurements; only
 // the toot's aim was swept.
 #pragma once
 

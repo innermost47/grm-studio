@@ -285,6 +285,33 @@ drone it plays is the measured one at 44.1, 48 and 96 kHz alike (`test_didgerido
   instead of five, to a lower cost (0.997 against 1.011). Its valley stays flat along the tuning: GCC and MSVC land
   0.02 apart on it, both playing the eight measurements.
 
+## A didgeridoo part (16d)
+
+- **The Feel, shared by every instrument** (`modules/feel`, `models/feel`): a part is a set of lanes on one grid of 48
+  knots a quarter note, each lane smooth (a looped monotone cubic), held, or gated (it enters and leaves silence at a
+  knot). An instrument only says what its lanes are and what shapes it offers; the lanes, recipes, couplings and
+  profiles are the same for all, so that every roll that draws them is the same roll.
+- **Recipes**: a named shape written on a span (start, end, bend, variation, smooth, amount, phase, seed; replace or
+  add), kept with its zone: written again on the same span it is tuned, the values drawn by hand on it kept. Shapes
+  that draw use dice keyed by what they draw and where, never by order (GRM Guitar's `Dice`).
+- **Couplings**: a recipe can follow another lane, moving as that lane moves away from its neutral value, times a
+  link from -1 to 1, as a share of each range; resolved sources first, two lanes following each other over the same
+  knots refused. GRM Guitar pulled the follower toward the lane it followed: a breath following the voice fell as soon
+  as the voice stopped. Here the breath is pushed by the call and left at the player's own between calls.
+- **Profiles**: several recipes written at once, all or none, for one kind of instrument; saved in a `.grmfeel` file
+  that names lanes and shapes (`ProfileFile`), read back checked and refused saying where. The didgeridoo offers
+  nineteen (`DidgeridooProfiles`): the drone, a slow vowel, four grooves, toots, a dingo howl, a kookaburra, barks, a
+  growl, a sung fifth, a pause, letting go, a swell, breaths, wandering. Sung pitches are written in semitones over
+  the drone a player usually plays (70 Hz [T06]): a call keeps its shape over every bore.
+- **The didgeridoo's lanes** (`DidgeridooLanes`): Breath (gated, 0 to 2 times the lungs' pressure), Vowel (the tongue,
+  low to high), Lips (±3 % of their tension), Toot (held), Voice (gated, how far the folds close), Pitch (-12 to +44
+  semitones over the drone, a fifth at rest [W24]), Nose (held: breathing in). Its player articulates them
+  (`PartPerformance`): the breath tongued in after a pause and stopped before one, the air stopped around each toot,
+  the tongue gliding to seal the mouth before a breath, the folds closing as a call begins and parting as it ends.
+- **The listening performance is a part**: the 38 s of 16b' are now nineteen bars written with the profiles alone
+  (`tools/didgeridoo_song.hpp`), played through the engine. Only what a profile cannot say was lost: the howl's
+  vibrato, the pressure's slow waver, the exact second of each call.
+
 ## The values
 
 Spread = half the published range, relative to the value, as [sourced constants](sourced-constants.md) asks. "Model

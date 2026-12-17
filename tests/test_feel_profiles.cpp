@@ -177,16 +177,15 @@ void check_didgeridoo(test::TestReport& report)
         if (!written)
             report.expect(false, "\"" + profile.name + "\" written on a bar");
     }
-    report.expect(profiles.size() >= 18 && names.size() == profiles.size(),
+    report.expect(profiles.size() >= 18 && names.size() == profiles.size() &&
+                      DidgeridooProfiles::named("Growl") != nullptr && DidgeridooProfiles::named("Growls") == nullptr,
                   "the didgeridoo's profiles: many (" + std::to_string(profiles.size()) + "), each named once");
     report.expect(all_written, "each written on a bar of a blank part, which still fits");
     report.expect(all_read, "each written to a file and read back the same");
 
     // the dingo howl over the second bar, played at the drone a player usually plays
     DidgeridooPart part = DidgeridooLanes::blank("Howl", {}, 2);
-    for (const FeelProfile& profile : profiles)
-        if (profile.name == "Dingo howl")
-            FeelProfiles::apply(part.lanes, didgeridoo, part.signature, profile, 4 * K, 4 * K);
+    FeelProfiles::apply(part.lanes, didgeridoo, part.signature, *DidgeridooProfiles::named("Dingo howl"), 4 * K, 4 * K);
     const PartPerformance performance(part, {1000.0, USUAL_DRONE, 1.6});
     const double seconds_per_beat = 0.5;
     double highest = 0.0, last = 0.0;

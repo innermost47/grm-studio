@@ -29,6 +29,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "constants/didgeridoo/calls.hpp"
@@ -49,6 +50,15 @@ public:
     {
         static const std::vector<feel::FeelProfile> profiles = made();
         return profiles;
+    }
+
+    // the profile called `name`, if there is one
+    static const feel::FeelProfile* named(std::string_view name)
+    {
+        for (const feel::FeelProfile& profile : all())
+            if (profile.name == name)
+                return &profile;
+        return nullptr;
     }
 
     // a recipe of `shape` on `lane` from `from` to `to`, in the lane's own values

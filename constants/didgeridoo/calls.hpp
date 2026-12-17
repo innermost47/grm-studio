@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The calls a didgeridoo player imitates and the accents of a groove, as the listening performance of 16b' plays
-// them (tools/didgeridoo_score.hpp) and the didgeridoo's Feel profiles write them
-// (instruments/didgeridoo/didgeridoo_profiles.hpp): "the heterodyne frequencies also glide ... often used to imitate the
-// cries of animals" [W24]; every sung pitch within a man's phonation [HDP71]. Choices heard by Anthony.
+// The calls a didgeridoo player imitates and the accents of a groove, as the listening performance of 16b' played
+// them and the didgeridoo's Feel profiles write them
+// (instruments/didgeridoo/didgeridoo_profiles.hpp): "the heterodyne frequencies also glide ... often used to
+// imitate the cries of animals" [W24]; every sung pitch within a man's phonation [HDP71]. Choices heard by Anthony.
 #pragma once
 
 namespace grms::didgeridoo

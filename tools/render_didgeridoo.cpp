@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // A listening render, not a test: the calibrated player (instruments/didgeridoo/didgeridoo_loop.hpp) plays a
-// performance (tools/didgeridoo_score.hpp) on four bores: a 38 mm PVC pipe 1.2 m long [SP08], the calibration bore
-// smooth, the same eaten by termites (instruments/didgeridoo/termite_bore.hpp, tree 1), and a 2 m bass eaten too
-// (45 mm flaring to 110 mm over its last 60 cm, tree 2).
+// part written with the studio's profiles (tools/didgeridoo_song.hpp) on four bores: a 38 mm PVC pipe 1.2 m long
+// [SP08], the calibration bore smooth, the same eaten by termites (instruments/didgeridoo/termite_bore.hpp, tree 1),
+// and a 2 m bass eaten too (45 mm flaring to 110 mm over its last 60 cm, tree 2).
 // What is heard is the pressure a metre from the open end and a metre from the player's nose, as the engine plays them
 // (instruments/didgeridoo/didgeridoo_engine.hpp), the bores solved as the studio solves them
 // (instruments/didgeridoo/didgeridoo_solver.hpp), dry; and the performance again in the 8 m test studio
@@ -25,14 +25,15 @@
 
 #include "constants/didgeridoo/bore.hpp"
 #include "constants/didgeridoo/lips.hpp"
-#include "didgeridoo_score.hpp"
 #include "instruments/didgeridoo/didgeridoo_engine.hpp"
 #include "instruments/didgeridoo/didgeridoo_layout.hpp"
 #include "instruments/didgeridoo/didgeridoo_solver.hpp"
+#include "instruments/didgeridoo/part_performance.hpp"
 #include "instruments/didgeridoo/solved_lips.hpp"
 #include "instruments/didgeridoo/tongue_modes.hpp"
 #include "instruments/didgeridoo/vocal_tract_network.hpp"
 #include "kit/wav_writer.hpp"
+#include "didgeridoo_song.hpp"
 #include "models/hrir_set.hpp"
 #include "models/instrument_placement.hpp"
 #include "models/listener_head.hpp"
@@ -54,7 +55,7 @@ using namespace grms;
 using namespace grms::didgeridoo;
 
 constexpr double SAMPLE_RATE = 48000.0;
-constexpr int CONTROL = 16;       // samples between two looks at the score (a third of a millisecond)
+constexpr int CONTROL = 16;       // samples between two looks at the part (a third of a millisecond)
 constexpr double PEAK = 0.891;    // -1 dBFS
 const Pose OPEN_END{{3.0, 3.0, 0.1}};        // resting on the floor
 const Pose LISTENER{{4.5, 3.0, 1.2}, 180.0}; // seated, 1.5 m in front of it, facing it
@@ -75,13 +76,15 @@ void write(const std::string& name, AudioBuffer buffer)
 }
 
 // the pressure a metre from each point the player sounds from: the open end, then the nose
-AudioBuffer play(DidgeridooEngine& engine, const tools::DidgeridooScore& score)
+AudioBuffer play(DidgeridooEngine& engine, const PartPerformance& performance)
 {
-    const auto frames = static_cast<std::size_t>(tools::DidgeridooScore::LENGTH * SAMPLE_RATE);
+    using tools::DidgeridooSong;
+    const auto frames = static_cast<std::size_t>(DidgeridooSong::LENGTH * SAMPLE_RATE);
     std::vector<float> open_end(frames), nostrils(frames);
     for (std::size_t i = 0; i < frames; i += CONTROL)
     {
-        engine.play(score.at(static_cast<double>(i) / SAMPLE_RATE));
+        const double beat = static_cast<double>(i) / SAMPLE_RATE / DidgeridooSong::SECONDS_PER_BEAT;
+        engine.play(performance.at(beat, DidgeridooSong::SECONDS_PER_BEAT));
         float* points[] = {open_end.data() + i, nostrils.data() + i};
         engine.render_points(points, static_cast<int>(std::min<std::size_t>(CONTROL, frames - i)));
     }
@@ -128,16 +131,16 @@ int main(int argc, char** argv)
             *head, RoomFinishes::finished(test::TEST_ROOM_SIZES[1], RoomFinish::studio), AirConditions{}, SAMPLE_RATE);
     }
     DidgeridooSolver solver;
+    const DidgeridooPart song = tools::DidgeridooSong::part();
     for (const Bore& bore : bores)
     {
         const DidgeridooModel model = solver.solve(bore.request, nullptr);
-        const double first = DidgeridooLoop::first_mode(model.bore);
-        const double second_to_first = DidgeridooLoop::second_to_first(model.bore);
-        std::printf("%s: first mode %.1f Hz, second %.2f times higher\n", bore.name, first, second_to_first);
+        std::printf("%s: first mode %.1f Hz, second %.2f times higher\n", bore.name,
+                    DidgeridooLoop::first_mode(model.bore), DidgeridooLoop::second_to_first(model.bore));
         DidgeridooEngine engine(tongues, SOLVED_LIPS, SAMPLE_RATE);
         engine.set_model(&model);
-        const tools::DidgeridooScore score(SOLVED_LIPS.lung_pressure, first * PLAYING_ABOVE_RESONANCE, second_to_first);
-        const AudioBuffer performance = play(engine, score);
+        const PartPerformance played(song, PartPerformance::tuning(model, SOLVED_LIPS));
+        const AudioBuffer performance = play(engine, played);
         const std::string name = std::string("didgeridoo_") + bore.name;
         write(name + "_performance.wav", together(performance));
         if (dry)

@@ -8,7 +8,7 @@
 // cards selected copied, cut, pasted, duplicated, cloned, removed by their usual keys. The keys 1 to 9 strike the
 // hand pan's fields, the ding first. A part is composed by diving into its instrument (ticket 14): a hand pan
 // double-clicked in the room, or a card's row double-clicked; the view glides to the player's place and the hand pan
-// roll fades in over the room (app/roll/hand_pan_roll_panel.hpp), the card looped, until it is left.
+// roll fades in over the room (app/roll/roll_panel.hpp), the card looped, until it is left.
 #pragma once
 
 #include <cstddef>
@@ -19,7 +19,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
-#include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/roll/roll_panel.hpp"
 #include "app/widgets/asker.hpp"
 #include "app/widgets/choice_dialog.hpp"
 #include "app/widgets/conductor_panel.hpp"
@@ -63,7 +63,7 @@ public:
     // column)
     void set_players_height(int height);
     int players_height() const { return players_height_; }
-    HandPanRollPanel& roll_panel() { return roll_panel_; }
+    RollPanel& roll_panel() { return roll_panel_; }
     StandColumn& stand() { return stand_; }
     RoomView& room() { return room_; }
     InstrumentPanel& panel() { return panel_; }
@@ -124,7 +124,7 @@ private:
     SplitHandle stand_split_;
     int players_height_ = stand::PLAYERS_HEIGHT;
     InstrumentPanel panel_;
-    HandPanRollPanel roll_panel_;
+    RollPanel roll_panel_;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> device_selector_;
     std::unique_ptr<Modal> settings_;
     CardClipboard cards_;

@@ -11,7 +11,8 @@
 // the instruments played as ticked. Every name that can be renamed: a pencil after it, a click on it renames. A button
 // for each kind of the catalogue: a didgeridoo added to the hand pan's player, its row saying its bore, no stepper; a
 // second one refused, the reason written (one mouth); on the machine that hears one hand pan, the didgeridoo still
-// offered.
+// offered. Its roll (app/roll/didgeridoo_roll.hpp): composed from the room, its seven lanes across its part, its bars
+// stepped from the roll's header.
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -26,13 +27,18 @@
 #include "app/studio_view.hpp"
 #include "app/room/didgeridoo_figure.hpp"
 #include "app/room/instrument_figures.hpp"
+#include "app/roll/didgeridoo_roll.hpp"
+#include "app/roll/roll_panel.hpp"
 #include "app/widgets/didgeridoo_controls.hpp"
 #include "app/widgets/instrument_panel.hpp"
 #include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/name_label.hpp"
 #include "support/mouse_events.hpp"
 #include "app/style/studio_look_and_feel.hpp"
+#include "app/widgets/music_text.hpp"
+#include "constants/feel.hpp"
 #include "constants/handpan/scales.hpp"
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
 #include "instruments/didgeridoo/bore_designer.hpp"
 #include "models/didgeridoo/didgeridoo_body.hpp"
 #include "constants/ui/load.hpp"
@@ -241,6 +247,41 @@ int main()
             report.expect(eaten && gnawed().tree == 1 && bore->tree().text() == "1",
                           "its wall termite-eaten, at once; then another tree");
         }
+        // its roll: composed from the room, a part made for the card, its seven lanes across the whole part; its bars
+        // stepped from the roll's header, the lanes lengthened, the roll reading the part again; undone
+        view.open_instrument(1);
+        ui::RollPanel& rolls = view.roll_panel();
+        ui::DidgeridooRoll* lanes = rolls.didgeridoo_roll();
+        const auto blown_parts = [&] {
+            return std::get<didgeridoo::DidgeridooBody>(project.instruments[1].body).parts;
+        };
+        const auto knots_of = [](const didgeridoo::DidgeridooPart& part) {
+            return static_cast<std::size_t>(didgeridoo::DidgeridooLanes::beats(part.signature, part.bars) *
+                                            feel::KNOTS_PER_BEAT);
+        };
+        const bool composed = lanes != nullptr && rolls.hand_pan_roll() == nullptr && rolls.instrument() == 1 &&
+                              blown_parts().size() == 1 && lanes->shown() && *lanes->shown() == blown_parts()[0] &&
+                              lanes->shown()->lanes.knots.size() == didgeridoo::DidgeridooLanes::COUNT &&
+                              lanes->shown()->lanes.knots[0].size() == knots_of(blown_parts()[0]) &&
+                              !rolls.toolbar().offered(ui::RollToolbar::copy) &&
+                              rolls.toolbar().offered(ui::RollToolbar::undo);
+        report.expect(composed, "the didgeridoo composed from the room: its part made for the card, its seven lanes "
+                                "across the part, no command on a stretch yet");
+        if (lanes != nullptr)
+        {
+            const int bars = blown_parts()[0].bars;
+            rolls.header().bars().on_step(1);
+            lanes->advance(0.0);
+            const didgeridoo::DidgeridooPart longer = blown_parts()[0];
+            const bool lengthened = longer.bars == bars + 1 && longer.lanes.knots[0].size() == knots_of(longer) &&
+                                    didgeridoo::DidgeridooLanes::fits(longer) && *lanes->shown() == longer &&
+                                    rolls.header().bars().text() == ui::MusicText::bars(bars + 1);
+            view.undo();
+            lanes->advance(0.0);
+            report.expect(lengthened && blown_parts()[0].bars == bars && lanes->shown()->bars == bars,
+                          "its bars stepped from the roll's header: the lanes lengthened, read again; undone");
+        }
+        rolls.leave();
         session.remove_instrument(1);
         session.wait_idle();
 

@@ -3,20 +3,21 @@
 //
 // The studio's window, saved for Anthony to look at in renders/studio.png at the root (and for the README): the first
 // session (app/studio_application.hpp) opened without a sound card at 48 kHz, blocks of 128, given two parts (a groove,
-// a fill) and four cards (an intro and a verse on the groove, the fill twice, an outro played twice, its second time
-// a variant: the fill), the piece played for three seconds, the window drawn as its display would draw it then
+// a fill) and four cards (an intro and a verse on the groove, the fill twice, an outro played twice, its second time a
+// variant: the fill), the piece played for three seconds, the window drawn as its display would draw it then
 // (renders/studio.png); then the view dived into the hand pan, the verse's groove composed in the roll while the verse
 // loops (renders/studio_roll.png); then the room alone from the player's place, two steps apart, the groove's notes on
 // the hand pan as they are played (renders/studio_played_0.png to 3). Its stand: the first player at two hand pans, a
 // second player beside them at a D Celtic minor. Then the same project opened on a machine that plays two of its three
 // hand pans: the dialog that chooses which (renders/studio_load.png). Between them, back at the listener's eyes, the
-// guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan
-// raised (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png). Then the room built, step one
-// of a project, as it is (renders/studio_room.png), its front wall's handle held two metres out
-// (studio_room_handle.png), and started from the live room offered (studio_room_live.png). Then a didgeridoo given to
-// the second player by its button on their card (renders/studio_didgeridoo.png, the column alone in
-// studio_didgeridoo_card.png, its panel in studio_didgeridoo_panel.png), met in the room (studio_didgeridoo_room.png), on its stand once its player stands
-// (studio_didgeridoo_stand.png), drawn alone for the chooser's card (studio_didgeridoo_picture.png), taken away again.
+// guides of a stand's gestures while they last: the first player moved, turned, then standing and their hand pan raised
+// (renders/studio_guide_move.png, studio_guide_turn.png, studio_guide_raise.png). Then the room built, step one of a
+// project, as it is (renders/studio_room.png), its front wall's handle held two metres out (studio_room_handle.png),
+// and started from the live room offered (studio_room_live.png). Then a didgeridoo given to the second player by its
+// button on their card (renders/studio_didgeridoo.png, the column alone in studio_didgeridoo_card.png, its panel in
+// studio_didgeridoo_panel.png), its roll playing the listening performance's first bars (studio_didgeridoo_roll.png),
+// met in the room (studio_didgeridoo_room.png), on its stand once its player stands (studio_didgeridoo_stand.png),
+// drawn alone for the chooser's card (studio_didgeridoo_picture.png), taken away again.
 #include <array>
 #include <cmath>
 #include <string>
@@ -27,11 +28,15 @@
 #include "app/audio/studio_audio.hpp"
 #include "app/studio_application.hpp"
 #include "app/studio_view.hpp"
-#include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/roll/roll_panel.hpp"
 #include "app/room/instrument_figures.hpp"
 #include "app/widgets/instrument_picture.hpp"
 #include "app/widgets/player_card.hpp"
 #include "app/widgets/room_view.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
+#include "session/conductor/conductor_editor.hpp"
+#include "session/parts/part_list_editor.hpp"
+#include "tools/didgeridoo_song.hpp"
 #include "constants/angles.hpp"
 #include "constants/places.hpp"
 #include "kit/vector_math.hpp"
@@ -63,6 +68,7 @@ const juce::Point<float> GUIDE_MOVE{-90.0f, -25.0f}; // px the pointer goes, mov
 const juce::Point<float> GUIDE_TURN{-120.0f, 0.0f};  // turning it (30 degrees)
 const juce::Point<float> GUIDE_RAISE{0.0f, -40.0f};  // raising the hand pan
 constexpr std::size_t LIVE_ROOM = 3; // the live room, among the places offered
+constexpr int SONG_BARS_SHOWN = 8; // the didgeridoo's roll: its attack, its groove and its first toots
 static_assert(grms::places::PRESETS[LIVE_ROOM].name == "Live room");
 constexpr double PULLED = 2.0; // m: the front wall's handle held this far out
 constexpr double PLAYED_PANS = 2.5; // the machine plays this many hand pans' points: two of the three, not the third
@@ -174,12 +180,12 @@ int main()
 
         // the room alone, from the player's place: the notes of the groove on the hand pan as they are played
         grms::ui::RoomView* room = nullptr;
-        grms::ui::HandPanRollPanel* roll = nullptr;
+        grms::ui::RollPanel* roll = nullptr;
         for (juce::Component* child : view.getChildren())
         {
             if (auto* found = dynamic_cast<grms::ui::RoomView*>(child))
                 room = found;
-            if (auto* found = dynamic_cast<grms::ui::HandPanRollPanel*>(child))
+            if (auto* found = dynamic_cast<grms::ui::RollPanel*>(child))
                 roll = found;
         }
         if (room == nullptr || roll == nullptr)
@@ -251,6 +257,23 @@ int main()
         if (!capture(view, "studio_didgeridoo.png") || !capture(view.stand(), "studio_didgeridoo_card.png") ||
             !capture(view.panel(), "studio_didgeridoo_panel.png"))
             return 1;
+        // its roll: the listening performance's first bars, written with its profiles, played by the first card
+        {
+            const std::size_t blowing = session.setup().project.instruments.size() - 1;
+            grms::InstrumentBody body = session.setup().project.instruments[blowing].body;
+            std::get<grms::didgeridoo::DidgeridooBody>(body).parts = {grms::tools::DidgeridooSong::part()};
+            grms::PartListEditor::set_bars(body, 0, SONG_BARS_SHOWN);
+            session.set_parts(blowing, std::get<grms::didgeridoo::DidgeridooBody>(body).parts);
+            grms::Conductor played = session.setup().project.conductor;
+            grms::ConductorEditor::set_part(played, 0, blowing, 0);
+            session.set_conductor(played);
+            view.compose(blowing, 0);
+            play(DIVE_BLOCKS);
+            if (!capture(view, "studio_didgeridoo_roll.png"))
+                return 1;
+            roll->leave();
+            play(DIVE_BLOCKS);
+        }
         // the listener's head turned to it, the room alone
         const grms::Pose heard = session.setup().project.listener;
         const grms::Vector3 blown = session.setup().project.instruments.back().pose.position;

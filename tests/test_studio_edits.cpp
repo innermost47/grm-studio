@@ -91,7 +91,7 @@ int main()
         report.expect(view.redo() && view.redo() && cards() == 3 && parts() == 2, "redone");
 
         view.compose(0, 0);
-        ui::HandPanRoll& roll = view.roll_panel().roll();
+        ui::HandPanRoll& roll = *view.roll_panel().hand_pan_roll();
         const auto hits = [&] { return test::pan(session.setup().project.instruments[0]).parts[0].pattern.hits; };
         const auto press = [&](juce::Point<float> from, juce::Point<float> to) {
             roll.mouseDown(mouse(roll, from, from, LEFT, false));

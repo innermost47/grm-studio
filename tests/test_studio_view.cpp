@@ -124,7 +124,7 @@ int main()
         ui::SectionCard& verse = *strip.card(1);
         const juce::Point<float> first_row = row_point(0);
         strip.mouseDoubleClick(test::mouse(verse, first_row, first_row, test::LEFT, false, 2));
-        ui::HandPanRollPanel& panel = view.roll_panel();
+        ui::RollPanel& panel = view.roll_panel();
         const std::vector<handpan::HandPanPart>& parts = test::pan(session.setup().project.instruments[0]).parts;
         report.expect(parts.size() == 2 && session.setup().project.conductor.sections[1].part_of(0) == 1 &&
                           panel.section() == 1 && panel.roll().part() == 1,
@@ -135,7 +135,7 @@ int main()
         run(0.05);
         report.expect(session.transport().shown_beat() < 1.0, "the card played from its start");
 
-        panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({4, 2}); });
+        panel.hand_pan_roll()->change([](handpan::Pattern& p) { p.hits.push_back({4, 2}); });
         report.expect(test::pan(session.setup().project.instruments[0]).parts[1].pattern.hits.size() == 1,
                       "a hit drawn: in the card's part at once");
         run(6.0); // longer than the piece: the clock runs on, looped on the card
@@ -210,7 +210,7 @@ int main()
                           PartListEditor::name(session.setup().project.instruments[0].body, copy) == "Groove B",
                       "a card's variant made: a copy of its parts, shown");
         strip.compose_row(0, 0);
-        panel.roll().change([](handpan::Pattern& p) { p.hits.push_back({14, 5}); });
+        panel.hand_pan_roll()->change([](handpan::Pattern& p) { p.hits.push_back({14, 5}); });
         report.expect(panel.section() == 0 && panel.roll().part() == copy &&
                           session.listening() == Listening{0, Listening::TUTTI, 1} &&
                           test::pan(session.setup().project.instruments[0]).parts[0].pattern.hits.size() == 2,

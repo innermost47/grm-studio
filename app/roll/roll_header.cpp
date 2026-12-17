@@ -17,7 +17,6 @@
 #include "constants/ui/roll.hpp"
 #include "constants/ui/sizes.hpp"
 #include "constants/ui/typography.hpp"
-#include "instruments/handpan/pattern_editor.hpp"
 #include "models/section.hpp"
 #include "session/conductor/conductor_editor.hpp"
 #include "session/conductor/variant_editor.hpp"
@@ -36,7 +35,7 @@ RollHeader::RollHeader(StudioAudio& audio)
     for (ChoiceStepper* choice : {&parts_, &bars_, &signature_})
         choice->set_text_height(typography::BODY);
     solo_.setButtonText("Solo");
-    solo_.setTooltip("Hear this hand pan alone, or with the whole card");
+    solo_.setTooltip("Hear this instrument alone, or with the whole card");
     left_handed_.setButtonText("Left-handed");
     left_handed_.setTooltip("Mirror the roll; the player leads with the left hand");
     for (juce::Component* c : std::initializer_list<juce::Component*>{&back_, &title_, &parts_, &new_part_, &duplicate_,
@@ -53,13 +52,14 @@ RollHeader::RollHeader(StudioAudio& audio)
             on_back();
     };
     new_part_.onClick = [this] {
-        const handpan::Pattern* shown = pattern();
+        const bool shown = composed() != nullptr;
+        const int part = part_;
         set_parts([&](InstrumentBody& body, Conductor& conductor) {
             const TimeSignature signature =
-                shown != nullptr ? shown->signature
-                                 : (section_ >= 0 && section_ < static_cast<int>(conductor.sections.size())
-                                        ? conductor.sections[static_cast<std::size_t>(section_)].signature
-                                        : TimeSignature{});
+                shown ? PartListEditor::signature(body, part)
+                      : (section_ >= 0 && section_ < static_cast<int>(conductor.sections.size())
+                             ? conductor.sections[static_cast<std::size_t>(section_)].signature
+                             : TimeSignature{});
             return PartListEditor::add(body, signature);
         });
     };
@@ -102,20 +102,30 @@ RollHeader::RollHeader(StudioAudio& audio)
         });
     };
     bars_.on_step = [this](int step) {
-        const handpan::Pattern* shown = pattern();
-        if (shown == nullptr || !on_change)
+        const InstrumentBody* body = composed();
+        if (body == nullptr)
             return;
-        const int bars = ChoiceSteps::stepped(conductor::BAR_CHOICES, shown->bars, step);
-        if (bars != shown->bars)
-            on_change([bars](handpan::Pattern& p) { handpan::PatternEditor::set_bars(p, bars); });
+        const int now = PartListEditor::bars(*body, part_);
+        const int bars = ChoiceSteps::stepped(conductor::BAR_CHOICES, now, step);
+        const int part = part_;
+        if (bars != now)
+            set_parts([&](InstrumentBody& edited, Conductor&) {
+                PartListEditor::set_bars(edited, part, bars);
+                return part;
+            });
     };
     signature_.on_step = [this](int step) {
-        const handpan::Pattern* shown = pattern();
-        if (shown == nullptr || !on_change)
+        const InstrumentBody* body = composed();
+        if (body == nullptr)
             return;
-        const TimeSignature signature = ChoiceSteps::stepped(shown->signature, step);
-        if (!(signature == shown->signature))
-            on_change([signature](handpan::Pattern& p) { handpan::PatternEditor::set_signature(p, signature); });
+        const TimeSignature now = PartListEditor::signature(*body, part_);
+        const TimeSignature signature = ChoiceSteps::stepped(now, step);
+        const int part = part_;
+        if (!(signature == now))
+            set_parts([&](InstrumentBody& edited, Conductor&) {
+                PartListEditor::set_signature(edited, part, signature);
+                return part;
+            });
     };
     left_handed_.onClick = [this] {
         StudioSession* session = audio_.session();
@@ -151,27 +161,26 @@ void RollHeader::show(std::size_t instrument, int section, int variant, int part
                juce::String::fromUTF8("  \xc2\xb7  ");
     }
     title_.setText(card + InstrumentName::of(pan), juce::dontSendNotification);
-    const handpan::Pattern* shown = pattern();
-    parts_.show(shown != nullptr ? juce::String(PartListEditor::name(pan.body, part)) : juce::String("rest"),
-                shown == nullptr);
-    bars_.show(shown != nullptr ? MusicText::bars(shown->bars) : juce::String(), shown == nullptr);
-    signature_.show(shown != nullptr ? MusicText::signature(shown->signature) : juce::String(), shown == nullptr);
+    const bool shown = composed() != nullptr;
+    parts_.show(shown ? juce::String(PartListEditor::name(pan.body, part)) : juce::String("rest"), !shown);
+    bars_.show(shown ? MusicText::bars(PartListEditor::bars(pan.body, part)) : juce::String(), !shown);
+    signature_.show(shown ? MusicText::signature(PartListEditor::signature(pan.body, part)) : juce::String(), !shown);
     for (juce::Component* c : std::initializer_list<juce::Component*>{&parts_, &bars_, &signature_, &duplicate_, &remove_})
-        c->setEnabled(shown != nullptr);
+        c->setEnabled(shown);
+    // the player's strong hand: the hand pan's roll is mirrored for a left-hander, the other kinds' are not
+    left_handed_.setVisible(std::holds_alternative<handpan::HandPanBody>(pan.body));
     resized(); // the steppers as wide as what they show
     left_handed_.setToggleState(session->setup().project.players.at(pan.player).hands.handedness == Handedness::left_handed,
                                 juce::dontSendNotification);
 }
 
-const handpan::Pattern* RollHeader::pattern() const
+const InstrumentBody* RollHeader::composed() const
 {
     StudioSession* session = audio_.session();
-    const handpan::HandPanBody* pan = session != nullptr ? session->hand_pan_body(instrument_) : nullptr;
-    if (pan == nullptr)
+    if (session == nullptr || instrument_ >= session->setup().project.instruments.size())
         return nullptr;
-    const std::vector<handpan::HandPanPart>& parts = pan->parts;
-    return part_ >= 0 && part_ < static_cast<int>(parts.size()) ? &parts[static_cast<std::size_t>(part_)].pattern
-                                                                : nullptr;
+    const InstrumentBody& body = session->setup().project.instruments[instrument_].body;
+    return part_ >= 0 && part_ < PartListEditor::count(body) ? &body : nullptr;
 }
 
 void RollHeader::set_parts(const std::function<int(InstrumentBody&, Conductor&)>& edit)

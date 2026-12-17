@@ -31,6 +31,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/audio/studio_audio.hpp"
+#include "app/roll/kind_roll.hpp"
 #include "app/roll/roll_edits.hpp"
 #include "app/roll/roll_geometry.hpp"
 #include "app/roll/wheel_gestures.hpp"
@@ -44,36 +45,31 @@
 
 namespace grms::ui
 {
-class HandPanRoll : public juce::Component, public juce::TooltipClient
+class HandPanRoll final : public KindRoll, public juce::TooltipClient
 {
 public:
     explicit HandPanRoll(StudioAudio& audio);
 
     // hand pan `instrument`'s part `part` composed (another one: nothing selected)
-    void show(std::size_t instrument, int part);
-    std::size_t instrument() const { return instrument_; }
-    int part() const { return part_; }
+    void show(std::size_t instrument, int part) override;
 
     // what the others play in the card composed, shown under the part (the gaps laid out again when it changes)
-    void set_ghosts(std::vector<GhostNote> ghosts);
-    const std::vector<GhostNote>& ghosts() const { return ghosts_; }
+    void set_ghosts(std::vector<GhostNote> ghosts) override;
     // the columns of the notes the hand pan does not have, and where a gap's circle is on a step's line (tests)
     const std::vector<int>& gaps() const { return gaps_; }
 
-    // called after each change the roll makes to the part
-    std::function<void()> on_changed;
-    // called when Escape is pressed with nothing selected
-    std::function<void()> on_leave;
-
     // a frame of the display at `seconds` (VBlankAttachment; also for a roll drawn without a display): the part read
     // again if it changed, the glide, the playhead, the lights
-    void advance(double seconds);
+    void advance(double seconds) override;
 
     // `bars` bars up (later) or down from the bar last asked for, within the part: the roll glides there
     void scroll_bars(int bars);
 
     // the commands (the toolbar's and the shortcuts)
     void select_bar(int bar, bool add);
+    // the toolbar's: select all, copy, paste, clone, clear
+    bool offers(RollToolbar::Command command) const override;
+    void command(RollToolbar::Command command) override;
     void select_all();
     void copy();
     void cut();
@@ -140,8 +136,6 @@ private:
     void show_hit_menu();
 
     StudioAudio& audio_;
-    std::size_t instrument_ = 0;
-    int part_ = -1;
     juce::Rectangle<int> roll_area_, left_gutter_, right_gutter_, names_area_;
 
     // what was read last: the part, the tempo, the player's hands, the place
@@ -150,7 +144,6 @@ private:
     PlayerHands shown_player_;
     Pose shown_pose_;
     std::vector<int> columns_;                 // each field's column
-    std::vector<GhostNote> ghosts_;            // what the others play
     std::vector<int> pitches_;                 // the fields' notes, then the gaps'
     std::vector<int> gaps_;                    // each gap's column
     std::vector<std::string> names_;           // each field's note

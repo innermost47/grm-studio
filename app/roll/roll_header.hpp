@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// Above the hand pan roll: the way back to the room, the card and the instrument composed for, the part the card plays
-// (chosen in place with no list to open, app/widgets/choice_stepper.hpp; renamed by its pencil), buttons that make a
-// new part, duplicate or remove this one (session/parts/part_list_editor.hpp) with no menu to open, the part's bars and
-// signature (chosen in place too), the instrument heard alone or with the others, and the player's strong hand (a
-// left-hander sees the roll mirrored, and plays the middle with the left hand first). A part chosen or made is the one
-// the card plays. The parts, the card and the player are changed in the session; the bars and the signature are
-// changes to the part, asked of the roll so that they can be undone.
+// Above the roll of any kind (app/roll/roll_panel.hpp): the way back to the room, the card and the instrument composed
+// for, the part the card plays (chosen in place with no list to open, app/widgets/choice_stepper.hpp; renamed by its
+// pencil), buttons that make a new part, duplicate or remove this one (session/parts/part_list_editor.hpp) with no menu
+// to open, the part's bars and signature (chosen in place too), the instrument heard alone or with the others, and for
+// a hand pan the player's strong hand (a left-hander sees the roll mirrored, and plays the middle with the left hand
+// first). A part chosen or made is the one the card plays. The parts, their bars and signature, the card and the player
+// are changed in the session, each one step of its history.
 #pragma once
 
 #include <cstddef>
@@ -21,7 +21,6 @@
 #include "app/widgets/icon_button.hpp"
 #include "models/conductor.hpp"
 #include "models/instrument_body.hpp"
-#include "models/handpan/pattern.hpp"
 
 namespace grms::ui
 {
@@ -36,12 +35,10 @@ public:
     std::function<void(int)> on_part;
     // the instrument heard alone (true) or with the others
     std::function<void(bool)> on_solo;
-    // a change to the part composed (its bars, its signature)
-    std::function<void(const std::function<void(handpan::Pattern&)>&)> on_change;
     // the session's parts or player changed
     std::function<void()> on_changed;
 
-    // hand pan `instrument`'s part `part` on variant `variant` of section `section` shown, read from the session;
+    // instrument `instrument`'s part `part` on variant `variant` of section `section` shown, read from the session;
     // heard alone or not
     void show(std::size_t instrument, int section, int variant, int part, bool solo);
 
@@ -54,8 +51,8 @@ public:
     void resized() override;
 
 private:
-    // the part composed, its bars and signature
-    const handpan::Pattern* pattern() const;
+    // the body of the instrument composed, if part_ is one of its parts
+    const InstrumentBody* composed() const;
     void set_parts(const std::function<int(InstrumentBody&, Conductor&)>& edit);
 
     StudioAudio& audio_;

@@ -103,6 +103,37 @@ void HandPanRoll::reload()
     repaint();
 }
 
+bool HandPanRoll::offers(RollToolbar::Command command) const
+{
+    return command != RollToolbar::undo && command != RollToolbar::redo && command != RollToolbar::count;
+}
+
+void HandPanRoll::command(RollToolbar::Command command)
+{
+    switch (command)
+    {
+    case RollToolbar::select_all:
+        select_all();
+        break;
+    case RollToolbar::copy:
+        copy();
+        break;
+    case RollToolbar::paste:
+        paste();
+        break;
+    case RollToolbar::clone:
+        clone();
+        break;
+    case RollToolbar::clear:
+        clear();
+        break;
+    case RollToolbar::undo:
+    case RollToolbar::redo:
+    case RollToolbar::count:
+        break;
+    }
+}
+
 void HandPanRoll::set_ghosts(std::vector<GhostNote> ghosts)
 {
     if (ghosts == ghosts_)

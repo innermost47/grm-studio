@@ -77,7 +77,7 @@ StudioView::StudioView(StudioAudio& audio)
 void StudioView::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || session->hand_pan_body(instrument) == nullptr) // the hand pan roll
+    if (session == nullptr || instrument >= session->setup().project.instruments.size()) // a roll of its kind
         return;
     roll_panel_.compose(instrument, section, variant);
     stand_.pick(instrument); // the instrument composed is the one picked everywhere
@@ -89,7 +89,7 @@ void StudioView::compose(std::size_t instrument, int section, int variant)
 void StudioView::open_instrument(std::size_t instrument)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || session->hand_pan_body(instrument) == nullptr) // the hand pan roll
+    if (session == nullptr || instrument >= session->setup().project.instruments.size()) // a roll of its kind
         return;
     Conductor c = session->setup().project.conductor;
     if (c.sections.empty())

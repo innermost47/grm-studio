@@ -95,8 +95,10 @@ add_library(grms_ui STATIC
     ${PROJECT_SOURCE_DIR}/app/widgets/choice_dialog.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/top_bar.cpp
     ${PROJECT_SOURCE_DIR}/app/widgets/transport_bar.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/didgeridoo_roll.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll.cpp
-    ${PROJECT_SOURCE_DIR}/app/roll/hand_pan_roll_panel.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/lane_painter.cpp
+    ${PROJECT_SOURCE_DIR}/app/roll/roll_panel.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_header.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/roll_painter.cpp
     ${PROJECT_SOURCE_DIR}/app/roll/ghost_painter.cpp

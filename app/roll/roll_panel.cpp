@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
-#include "app/roll/hand_pan_roll_panel.hpp"
+#include "app/roll/roll_panel.hpp"
 
 #include <algorithm>
+#include <variant>
 #include <vector>
 
 #include "constants/ui/colours.hpp"
@@ -14,25 +15,18 @@
 
 namespace grms::ui
 {
-HandPanRollPanel::HandPanRollPanel(StudioAudio& audio)
-    : audio_(audio), header_(audio), roll_(audio), navigator_(audio)
+RollPanel::RollPanel(StudioAudio& audio) : audio_(audio), header_(audio), navigator_(audio)
 {
     addAndMakeVisible(header_);
-    addAndMakeVisible(roll_);
     addAndMakeVisible(toolbar_);
+    roll_kind(handpan::HandPanBody{});
     header_.on_back = [this] { leave(); };
     header_.on_part = [this](int part) { show_part(part); };
     header_.on_solo = [this](bool solo) {
         solo_ = solo;
         listen();
     };
-    header_.on_change = [this](const std::function<void(handpan::Pattern&)>& edit) { roll_.change(edit); };
     header_.on_changed = [this] { told(); };
-    roll_.on_leave = [this] { leave(); };
-    roll_.on_changed = [this] {
-        show_header();
-        told();
-    };
     toolbar_.on_command = [this](RollToolbar::Command c) { command(c); };
     navigator_.on_compose = [this](std::size_t instrument, int section, int variant) {
         if (on_compose)
@@ -45,22 +39,46 @@ HandPanRollPanel::HandPanRollPanel(StudioAudio& audio)
     addAndMakeVisible(navigation_);
 }
 
-void HandPanRollPanel::compose(std::size_t instrument, int section, int variant)
+void RollPanel::roll_kind(const InstrumentBody& body)
+{
+    const bool pan = std::holds_alternative<handpan::HandPanBody>(body);
+    if (roll_ != nullptr && (pan ? hand_pan_roll() != nullptr : didgeridoo_roll() != nullptr))
+        return;
+    if (pan)
+        roll_ = std::make_unique<HandPanRoll>(audio_);
+    else
+        roll_ = std::make_unique<DidgeridooRoll>(audio_);
+    roll_->on_leave = [this] { leave(); };
+    roll_->on_changed = [this] {
+        show_header();
+        told();
+    };
+    addAndMakeVisible(*roll_);
+    for (int c = 0; c < RollToolbar::count; ++c)
+    {
+        const auto command = static_cast<RollToolbar::Command>(c);
+        toolbar_.offer(command, command == RollToolbar::undo || command == RollToolbar::redo || roll_->offers(command));
+    }
+    resized();
+}
+
+void RollPanel::compose(std::size_t instrument, int section, int variant)
 {
     StudioSession* session = audio_.session();
-    if (session == nullptr || session->hand_pan_body(instrument) == nullptr || section < 0 ||
+    if (session == nullptr || instrument >= session->setup().project.instruments.size() || section < 0 ||
         section >= static_cast<int>(session->setup().project.conductor.sections.size()))
         return;
+    roll_kind(session->setup().project.instruments[instrument].body);
     instrument_ = instrument;
     section_ = section;
     variant_ = std::clamp(variant, 0, session->setup().project.conductor.sections[static_cast<std::size_t>(section)].variant_count() - 1);
     listen();
     show_part(session->setup().project.conductor.sections[static_cast<std::size_t>(section)].part_of(instrument, variant_));
     show_ghosts();
-    roll_.grabKeyboardFocus();
+    roll_->grabKeyboardFocus();
 }
 
-void HandPanRollPanel::leave()
+void RollPanel::leave()
 {
     section_ = Listening::PIECE;
     if (StudioSession* session = audio_.session())
@@ -69,7 +87,7 @@ void HandPanRollPanel::leave()
         on_leave();
 }
 
-void HandPanRollPanel::refresh()
+void RollPanel::refresh()
 {
     StudioSession* session = audio_.session();
     if (session == nullptr || section_ < 0)
@@ -88,73 +106,55 @@ void HandPanRollPanel::refresh()
         listen();
     }
     const int part = composed.part_of(instrument_, variant_);
-    if (part != roll_.part())
-        roll_.show(instrument_, part);
+    if (part != roll_->part())
+        roll_->show(instrument_, part);
     show_header();
     show_ghosts();
 }
 
-void HandPanRollPanel::show_ghosts()
+void RollPanel::show_ghosts()
 {
     StudioSession* session = audio_.session();
     if (session == nullptr || section_ < 0)
         return;
     std::vector<GhostNote> others = session->ghost_notes(section_, variant_);
     std::erase_if(others, [&](const GhostNote& note) { return !session->ghost_shown(instrument_, note.instrument); });
-    roll_.set_ghosts(std::move(others));
+    roll_->set_ghosts(std::move(others));
     navigator_.show(instrument_, section_, variant_);
 }
 
-void HandPanRollPanel::listen()
+void RollPanel::listen()
 {
     if (StudioSession* session = audio_.session())
         session->listen({section_, solo_ ? static_cast<int>(instrument_) : Listening::TUTTI, variant_});
 }
 
-void HandPanRollPanel::show_part(int part)
+void RollPanel::show_part(int part)
 {
-    roll_.show(instrument_, part);
+    roll_->show(instrument_, part);
     show_header();
 }
 
-void HandPanRollPanel::show_header() { header_.show(instrument_, section_, variant_, roll_.part(), solo_); }
+void RollPanel::show_header() { header_.show(instrument_, section_, variant_, roll_->part(), solo_); }
 
-void HandPanRollPanel::told()
+void RollPanel::told()
 {
     if (on_changed)
         on_changed();
 }
 
-void HandPanRollPanel::command(RollToolbar::Command command)
+void RollPanel::command(RollToolbar::Command command)
 {
-    switch (command)
+    if (command == RollToolbar::undo || command == RollToolbar::redo)
     {
-    case RollToolbar::select_all:
-        roll_.select_all();
-        break;
-    case RollToolbar::copy:
-        roll_.copy();
-        break;
-    case RollToolbar::paste:
-        roll_.paste();
-        break;
-    case RollToolbar::clone:
-        roll_.clone();
-        break;
-    case RollToolbar::clear:
-        roll_.clear();
-        break;
-    case RollToolbar::undo:
-    case RollToolbar::redo:
         if (on_history)
             on_history(command == RollToolbar::redo);
-        break;
-    case RollToolbar::count:
-        break;
     }
+    else if (roll_->offers(command))
+        roll_->command(command);
 }
 
-void HandPanRollPanel::paint(juce::Graphics& g)
+void RollPanel::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(colours::PANEL));
     g.setColour(juce::Colour(colours::LINE)); // the navigator's edge
@@ -162,7 +162,7 @@ void HandPanRollPanel::paint(juce::Graphics& g)
                        static_cast<float>(navigation_.getBottom()));
 }
 
-void HandPanRollPanel::resized()
+void RollPanel::resized()
 {
     juce::Rectangle<int> area = getLocalBounds();
     header_.setBounds(area.removeFromTop(roll::HEADER_HEIGHT));
@@ -171,6 +171,7 @@ void HandPanRollPanel::resized()
     toolbar_.setBounds(footer.withSizeKeepingCentre(width, dimensions::BUTTON_HEIGHT));
     navigation_.setBounds(area.removeFromLeft(roll::NAVIGATOR));
     navigator_.setSize(roll::NAVIGATOR - spacing::MD, navigator_.preferred_height());
-    roll_.setBounds(area.reduced(spacing::XL, 0));
+    if (roll_ != nullptr)
+        roll_->setBounds(area.reduced(spacing::XL, 0));
 }
 } // namespace grms::ui

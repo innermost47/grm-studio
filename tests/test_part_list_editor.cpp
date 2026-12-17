@@ -4,11 +4,14 @@
 // An instrument's list of parts (session/parts/part_list_editor.hpp), on a hand pan's body: a new part blank, one bar
 // of its signature, named after the first free number; a part duplicated at the end, its name marked, nothing else
 // moved; renamed (never to nothing); another's content taken, its name kept; removed, the sections that played it
-// resting, those playing a later one following it, another instrument's untouched.
+// resting, those playing a later one following it, another instrument's untouched. Its bars and signature changed on
+// a hand pan's part and on a didgeridoo's, whose lanes loop into new bars and are cut to fewer.
 #include <variant>
 #include <vector>
 
+#include "instruments/didgeridoo/didgeridoo_lanes.hpp"
 #include "models/conductor.hpp"
+#include "models/didgeridoo/didgeridoo_body.hpp"
 #include "models/section.hpp"
 #include "session/parts/part_list_editor.hpp"
 #include "support/test_report.hpp"
@@ -61,5 +64,26 @@ int main()
                       conductor.sections[2].variants[0].parts == std::vector<int>{1, 0},
                   "the section that played it rests, the one playing a later part follows it, another instrument's "
                   "parts untouched");
+
+    // bars and signature, whatever the kind
+    PartListEditor::set_bars(body, 0, 3);
+    PartListEditor::set_signature(body, 0, {6, 8});
+    report.expect(PartListEditor::bars(body, 0) == 3 && PartListEditor::signature(body, 0) == TimeSignature{6, 8} &&
+                      parts[0].pattern.steps_per_beat == 2 && PartListEditor::bars(body, 9) == 0,
+                  "a hand pan's part: three bars of 6/8, its steps those the signature is offered with");
+    InstrumentBody blown = didgeridoo::DidgeridooBody{};
+    PartListEditor::add(blown, {4, 4});
+    auto& lanes = std::get<didgeridoo::DidgeridooBody>(blown).parts[0].lanes;
+    lanes.knots[0][0] = 0.25; // a breath written at the start
+    const std::size_t bar = lanes.knots[0].size();
+    PartListEditor::set_bars(blown, 0, 2);
+    const auto& longer = std::get<didgeridoo::DidgeridooBody>(blown).parts[0];
+    report.expect(PartListEditor::bars(blown, 0) == 2 && longer.lanes.knots[0].size() == 2 * bar &&
+                      longer.lanes.knots[0][bar] == 0.25 && didgeridoo::DidgeridooLanes::fits(longer),
+                  "a didgeridoo's part two bars long: its lanes as long, the first bar looping into the second");
+    PartListEditor::set_signature(blown, 0, {3, 4});
+    report.expect(PartListEditor::signature(blown, 0) == TimeSignature{3, 4} &&
+                      didgeridoo::DidgeridooLanes::fits(std::get<didgeridoo::DidgeridooBody>(blown).parts[0]),
+                  "in 3/4: its lanes cut to two bars of three beats, still a part that holds");
     return report.finish();
 }

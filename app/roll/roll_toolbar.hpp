@@ -35,6 +35,10 @@ public:
     // the width the buttons need
     static int preferred_width();
 
+    // command `command` offered (its button enabled) or not
+    void offer(Command command, bool offered) { buttons_[command].setEnabled(offered); }
+    bool offered(Command command) const { return buttons_[command].isEnabled(); }
+
     void resized() override;
 
 private:
